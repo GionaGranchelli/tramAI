@@ -813,7 +813,7 @@ class WorkflowAgentCliProcessEffectEvidenceTest {
 
         withExecutableScript(
             name = "fake-hermes-c12",
-            content = "#!/bin/sh\necho $$ > '${pidFile.toAbsolutePath()}'\nsleep 30",
+            content = "#!/bin/sh\necho $$ > '${pidFile.toAbsolutePath()}'\nexec sleep 30",
         ) { hermesCli ->
             val step = createHermesStep(cliPath = hermesCli.toString(), timeoutSeconds = 30)
             val admission = WorkflowProcessAdmission { sName, eKind -> WorkflowProcessPermit(sName, eKind, 1L) }
