@@ -1,7 +1,7 @@
 # Epic 0.7.2 — Classification, Trust Zones & Restrictive Policy
 
-**Branch:** `epic/0.7.2-policy-trust-zones`  
-**Status:** ⚪ Planned  
+**Branch:** `epic/0.7.2-policy-trust-zones` / `release/0.7.0`
+**Status:** ✅ Complete — 0.7.2b–e delivered on `epic/0.7.2-policy-trust-zones` (`655e607a`); P0-A1..A4 provider-input release decision, deterministic fail-closed projection, pre-transport sync/streaming enforcement, and content-free release evidence delivered on `release/0.7.0` (PRs #599, #600, #601, #602) and closed in [`AUDIT-0.7.0-P0A-CLOSURE.md`](AUDIT-0.7.0-P0A-CLOSURE.md)
 **Dependencies:** 0.7.1 SOFT
 
 ## Executive decision
