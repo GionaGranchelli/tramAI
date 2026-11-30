@@ -126,6 +126,6 @@ candidates deferred with explicit revival conditions — is recorded in
 
 The deferred half of the epic's criteria (provider-input minimization and the
 provider-bound projection, typed evidence/reasons, and enforcement of "release
-before invocation") belongs with 0.7.3 authorized selection, which depends on
-0.7.2 HARD. Those criteria cannot be enforced or tested until something actually
-selects a deployment and invokes a provider.
+before invocation") was initially deferred pending 0.7.3 authorized selection and
+has since been delivered on `release/0.7.0` via PRs #599 (P0-A1), #600 (P0-A2),
+#601 (P0-A3), and #602 (P0-A4) — see [`AUDIT-0.7.0-P0A-CLOSURE.md`](AUDIT-0.7.0-P0A-CLOSURE.md).
