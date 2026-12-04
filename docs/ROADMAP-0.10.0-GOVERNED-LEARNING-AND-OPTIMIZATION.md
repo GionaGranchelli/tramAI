@@ -125,6 +125,28 @@ See [GAP-000](strategy/governance-assurance/GAP-000.md) and [rebaseline](strateg
 
 ---
 
+## 5B. Sovereign durable workflow extensions (`SDO-3`, `SDO-4`, `SDO-5`, `SDO-6A/6B`)
+
+Delivered under a **Stage 1 (Light) → Stage 2 (Full Refinement)** model tracked in [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md):
+
+- **`SDO-3` — Governed Signals, Validated Updates & Mid-Flight Governance Control:**
+  - `awaitSignalStep` backed by an idempotent, cancellation-fenced, `SDO-2`-encrypted `WorkflowSignalStore` coupled atomically to `audit_outbox`.
+  - Synchronous `updateHandler` execution on suspended runs (reusing ADR-021 OIDC auth + `expectedRevision` CAS + `audit_outbox`, returning `409 RUN_ACTIVE_RETRY_LATER` if a worker holds an active lease — no worker RPC).
+  - Built-in governance control signals checked at every step boundary: monotonic `RECLASSIFY` (upgrades only; downgrades fail closed) and `PAUSE`. No Temporal-style worker RPC Queries (`GovernanceProjectionReadModel` already serves read-only inspection).
+- **`SDO-4` — Indexed Run Visibility & Audited Batch Operations:**
+  - 100% PostgreSQL/JDBC-native `WorkflowRunVisibilityStore` with typed `WorkflowRunFilter` and keyset pagination over extensible fixed canonical governance attributes (zero PII in cleartext columns).
+  - Initial batch action strictly scoped to `BATCH_CANCEL` over an extensible `BatchOperationService` and forensic-audit envelope (`tramai_batch_operations`, dry-run preview, mandatory `maxAffectedRuns` blast-radius cap, distinct `BATCH_CANCEL_WORKFLOW` capability, per-run CAS + per-run `audit_outbox` linked by `batchOperationId`).
+- **`SDO-5` — Governed Compensation:**
+  - Builds on 0.8.0 §2.9 `EffectReversibility` metadata (`IRREVERSIBLE`/`UNKNOWN` steps reject pretending compensators and emit `UNCOMPENSATABLE_EFFECT_EXPOSED`).
+  - Idempotent LIFO sequential compensators, **strictly policy-evaluated** (zero bypass paths), automatic on failure/denial when declared and manual on emergency cancel (preserving freeze-only `CANCELLED_UNCERTAIN` unless opted in), with honest terminal states (`COMPENSATED`, `PARTIALLY_COMPENSATED`, `COMPENSATION_FAILED`).
+- **`SDO-6A` & `SDO-6B` — Governed Sub-Workflows & Nested Branch Checkpointing:**
+  - Typed `childWorkflowStep<S, I, O>` with independent child trust-zone/queue placement (solving cross-zone isolation cleanly), `(parentRunId, rootRunId)` lineage, and `CANCEL_CHILD` default parent-close policy.
+  - Serializable `stepPath` cursor enabling suspension inside `branchStep`, plus `parallelChildWorkflowsStep` reusing `SDO-6A` for durable per-item fan-out.
+
+*(Note: `SDO-6D` — append-only checkpoint history & governed reset — is deferred to **Post-0.10 / 1.0-readiness**.)*
+
+---
+
 ## 6. Dependencies on earlier releases
 
 0.10 relies on earlier releases preserving:
@@ -136,7 +158,8 @@ See [GAP-000](strategy/governance-assurance/GAP-000.md) and [rebaseline](strateg
 - provider/model/tool evidence and reason paths;
 - control-plane query/reconstruction boundaries;
 - governance facts/semantic contracts where adopted;
-- enterprise identity, key, storage, and deployment boundaries where production learning data requires them.
+- enterprise identity, key, storage, and deployment boundaries where production learning data requires them;
+- 0.9.0 sovereign task queues (`SDO-1`) and zero-knowledge `PayloadProtectionCodec` (`SDO-2`) where signals, batch visibility, or sub-workflows rely on them.
 
 If an earlier release lacks a boundary required to keep learning or optimization safe, 0.10 must refine that prerequisite rather than bypass it locally.
 

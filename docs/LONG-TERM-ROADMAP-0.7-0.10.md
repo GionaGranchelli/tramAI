@@ -186,7 +186,15 @@ See [`ROADMAP-0.9.0-ENTERPRISE-DEPLOYMENT-AND-SECURITY.md`](ROADMAP-0.9.0-ENTERP
 - restart-safe re-encryption/migration;
 - retirement guard while persisted data still references an old key;
 - auditable privileged key lifecycle actions;
-- adapters for Vault/KMS/HSM systems as separately scoped integrations.
+- adapters for Vault/KMS/HSM systems as separately scoped integrations;
+- unified zero-knowledge `PayloadProtectionCodec` and AAD-bound `EncryptedPayloadEnvelope` (`SDO-2`) separating cleartext governance metadata from encrypted payloads, with fail-closed strict plaintext guard, safe `allowLegacyPlaintextRead = false` migration default, and OIDC-audited `REVEAL_PAYLOAD` control-plane reveal.
+
+### Sovereign worker routing and liveness
+
+- run-level sovereign task queues (`SDO-1`): `ExecutionPlacementRequirement`, store-enforced capability/version claiming in `WorkflowLeaseStore`/JDBC, `WorkerPlacementAuthority` attestation, and `QueueStarvationPolicy` (`ALERT_ONLY` default + opt-in `REQUIRE_RECOVERY`/`EXPIRE_TERMINAL`);
+- step-level progress heartbeats (`SDO-6C`): opt-in `heartbeatTimeout` and `stepContext.heartbeat(cursor?)` recorded on existing `StepAttemptRecord` for fast-fail deadlock detection.
+
+All `SDO-*` capabilities follow a **Stage 1 (Light) → Stage 2 (Full Refinement)** delivery model tracked in [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md).
 
 ### Reference deployment
 
@@ -277,6 +285,15 @@ Optimization may choose or further constrain. It may never create authority.
 - explainable optimization reasons;
 - explicit unknown/missing-price semantics.
 
+### Sovereign durable workflow extensions (staged Light → Full)
+
+- governed signals, validated updates on suspended runs, and monotonic mid-flight `RECLASSIFY`/`PAUSE` governance signals (`SDO-3`);
+- JDBC-native indexed run visibility over extensible fixed canonical governance attributes plus audited `BATCH_CANCEL` over an extensible forensic batch envelope (`SDO-4`);
+- governed LIFO compensation over 0.8 effect-reversibility metadata with zero policy bypass, automatic on failure/denial and manual on cancel (`SDO-5`);
+- governed typed sub-workflows with cross-zone isolation (`SDO-6A`) plus nested `branchStep` path-cursor checkpointing and child-based durable fan-out (`SDO-6B`).
+
+Detailed contracts and Stage 1 (Light) → Stage 2 (Full Refinement) tracking live in [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md).
+
 ---
 
 # 6. Architecture commitments across releases
@@ -300,6 +317,10 @@ Examples:
 | Governance simulation/testing | 0.7 deterministic policy/authorization evaluation must remain side-effect-free and reusable rather than embedding execution side effects into decision meaning |
 | Effect-aware governance/compensation | 0.7 cancellation and evidence must distinguish fencing future execution from reversing or compensating external effects that already occurred |
 | Enforcement provenance | 0.7 evidence/query contracts must preserve the difference between authoritative enforcement, partial instrumentation, observation, and imported evidence |
+| Sovereign worker routing (`SDO-1`) | Run-level `ExecutionPlacementRequirement` and store-enforced claiming in 0.9 must not leak `tramai-security` dependencies into `tramai-orchestration` |
+| Zero-knowledge payload codec (`SDO-2`) | `WorkflowStateCodec` stays a clean wrappable serialization boundary in 0.8 so encryption decorators and AAD context binding plug in cleanly in 0.9 |
+| Governed signals & updates (`SDO-3`) | 0.8 Workflow DSL 2.0 and approval lifecycle refinement must not hardcode approval-only suspension assumptions |
+| Governed compensation & sub-workflows (`SDO-5` / `SDO-6`) | 0.8 `EffectReversibility` metadata stays strictly separated from execution; cross-zone delegation relies on typed child workflows (`SDO-6A`) rather than shared-state step handoff |
 
 Core rule:
 
@@ -349,5 +370,7 @@ A 1.0 decision should instead evaluate whether TramAI has stable contracts for t
 - persistence/recovery compatibility;
 - security and deployment expectations;
 - upgrade/migration guarantees.
+
+Append-only checkpoint history with governed reset (`SDO-6D`) and Stage 2 refinements of `SDO-1..6` are tracked in [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md) as post-0.10 / 1.0-readiness maturity candidates.
 
 > **The goal is not to reach 1.0 quickly. The goal is to make a 1.0 compatibility promise worth trusting.**

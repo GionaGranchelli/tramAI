@@ -119,6 +119,29 @@ Potential adapters include:
 
 Not every backend must ship in the first 0.9 slice.
 
+## Zero-knowledge payload protection and least-privilege inspection (`SDO-2`)
+
+Building on the `KeyProvider / KeyRing` lifecycle above under a **Stage 1 (Light) → Stage 2 (Full Refinement)** delivery model (see [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md)):
+
+- **Metadata vs. payload split:** operational/governance metadata (`workflowName`, `workflowId`, `revision`, `lifecycleStatus`, `executionQueue`, `classification`, `policyDecision`, `reasonCodes`, actor digests) stays cleartext for control-plane indexing; confidential payloads (`WORKFLOW_STATE`, `APPROVAL_ARGUMENTS`, `RESUME_CREDENTIAL`, `EVIDENCE_ATTACHMENT`) are encrypted via a single canonical `EncryptedPayloadEnvelope` and `PayloadProtectionCodec` SPI.
+- **Cryptographic context binding & decorator seam:** authenticated encryption binds `(kind, workflowName, workflowId, classification)` as AAD; `EncryptingWorkflowStateCodec<S>` decorates `WorkflowStateCodec<S>` without complicating `WorkflowRunner`.
+- **Fail-closed defaults:** strict sovereign posture refuses persisting `CONFIDENTIAL`/`RESTRICTED` runs in plaintext when `PayloadProtectionCodec` is unconfigured; `allowLegacyPlaintextRead` defaults to `false` (safe by default).
+- **Least-privilege inspection:** the control plane and Dashboard 2.0 carry no decryption keys by default; revealing plaintext requires an explicit authenticated command (`POST .../payload/reveal`, capability `REVEAL_PAYLOAD`, target/classification policy check, non-blank `reason`) atomically coupled to `audit_outbox`. No standalone Codec Server microservice is required.
+
+---
+
+# 3A. Sovereign worker routing and step liveness (`SDO-1`, `SDO-6C`)
+
+Delivered as **Stage 1 (Light) → Stage 2 (Full Refinement)** slices tracked in [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md):
+
+- **Run-level sovereign task queues (`SDO-1`):**
+  - One run binds to one `ExecutionPlacementRequirement` (`queue`, `requiredCapabilities`, `requiredDefinitionVersion`/`Digest`), derived in `tramai-security` from `TrustZonePolicy` + `DataClassification`. Mid-run step-level cross-zone handoff over shared state `S` is intentionally excluded (cross-zone delegation uses typed sub-workflows in `SDO-6A`).
+  - `WorkflowLeaseStore` / JDBC atomically enforces queue, capabilities, and bound definition version at claim time (poller filtering is an optimization, never the security boundary). `tramai-orchestration` keeps zero dependency on `tramai-security`.
+  - Enterprise worker attestation (`WorkerPlacementAuthority`, Stage 2) prevents workers from self-asserting unauthorized queues or zones.
+  - `QueueStarvationPolicy` defaults to `ALERT_ONLY` (emits `WORKFLOW_QUEUE_STARVED` while keeping work queued), with per-workload policy opt-in to `REQUIRE_RECOVERY` or `EXPIRE_TERMINAL` — never falling back to a less-trusted zone.
+- **Step-level progress heartbeats (`SDO-6C`):**
+  - Opt-in `heartbeatTimeout` on long-running steps plus `stepContext.heartbeat(cursor?)` persisted on existing `StepAttemptRecord` (zero new tables), enabling fast-fail `STEP_HEARTBEAT_TIMEOUT` detection when an execution is deadlocked behind `LeaseRenewalLoop`.
+
 ---
 
 # 4. Reference deployment productization

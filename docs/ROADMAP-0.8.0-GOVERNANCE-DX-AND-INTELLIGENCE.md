@@ -152,6 +152,16 @@ No new generic regulation engine, full ISO clause catalogue, managed production 
 
 ---
 
+### 2.11 Architecture commitments for 0.9 / 0.10 durable orchestration (no added 0.8 scope)
+
+This section adds **zero new implementation scope** to 0.8.0; it preserves three lightweight compatibility seams required by [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md):
+
+1. **Suspension extensibility (§2.1, §2.7):** Workflow DSL 2.0 and Approval Lifecycle Refinement must not hardcode approval-only suspension assumptions so governed signals/updates (`SDO-3`) and nested branch path cursors (`SDO-6B`) plug in cleanly in 0.10.0.
+2. **Wrappable serialization boundary:** `WorkflowStateCodec` stays a clean, decorator-friendly serialization seam so zero-knowledge payload protection (`SDO-2`) wraps it cleanly in 0.9.0 without modifying `WorkflowRunner`.
+3. **Metadata-only effect semantics (§2.9):** `EffectReversibility` metadata remains strictly separated from execution so LIFO governed compensation (`SDO-5`) can build cleanly on it in 0.10.0.
+
+---
+
 ## 3. Dependencies on 0.7
 
 0.8 assumes 0.7 has established stable enough contracts for:

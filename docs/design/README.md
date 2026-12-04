@@ -21,6 +21,7 @@ These documents preserve detailed architecture, invariants, threat consideration
 | `GOVERNANCE-RECONSTRUCTION-AND-REPLAY.md` | **0.7:** forensic reconstruction; **0.8:** deterministic policy replay; later: sandbox execution replay |
 | `ADAPTIVE-ROUTING-AND-SELECTION.md` | **0.7:** authorization/viability/basic selection separation; **0.10:** rich adaptive/FinOps optimization |
 | `LEARNING-TRACES-AND-GOVERNED-DATASET-CAPTURE.md` | **0.10 — Governed Learning & Optimization** |
+| `SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md` | **0.8:** architecture commitments + effect reversibility metadata; **0.9:** SDO-1, SDO-2, SDO-6C; **0.10:** SDO-3, SDO-4, SDO-5, SDO-6A, SDO-6B; **Post-0.10 / 1.0-readiness:** SDO-6D (staged Light → Full) |
 
 ## Authority rule
 
