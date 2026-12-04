@@ -1,0 +1,9 @@
+{
+  "type": "about:blank",
+  "title": "Precondition failed",
+  "status": 412,
+  "detail": "The command was conditioned on state version 4, but the authoritative version is 5",
+  "instance": "/control-plane/workloads/claims/environments/production/deployments/stale-1/metadata",
+  "expectedVersion": 4,
+  "currentVersion": 5
+}

@@ -9,8 +9,15 @@ import com.nimbusds.jwt.SignedJWT
 import dev.tramai.core.operator.OperatorAuthorizationResult
 import dev.tramai.core.operator.OperatorCapability
 import dev.tramai.core.operator.OperatorPrincipal
+import dev.tramai.security.governance.query.GovernanceQueryResult
+import dev.tramai.security.governance.query.GovernanceQueryService
+import dev.tramai.security.reconstruction.EvidenceBackedReconstructor
+import dev.tramai.security.timeline.SemanticTimelineQuery
+import dev.tramai.spring.sovereign.ops.rest.GovernanceInspectionRestController
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.oauth2.jwt.JwtDecoder
@@ -45,6 +52,22 @@ open class OperatorAuthTestApplication {
 
     @Bean
     open fun operatorTestController(sideEffects: SideEffectRecorder) = OperatorTestController(sideEffects)
+
+    @Bean
+    open fun governanceQueryService(sideEffects: SideEffectRecorder): GovernanceQueryService =
+        GovernanceQueryService {
+            sideEffects.recordGovernanceRead()
+            GovernanceQueryResult.NotMaterialized
+        }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "tramai.sovereign.ops", name = ["governance-test-endpoint-enabled"], havingValue = "true")
+    open fun governanceInspectionRestController(
+        governanceQueries: ObjectProvider<GovernanceQueryService>,
+        timelineQueries: ObjectProvider<SemanticTimelineQuery>,
+        reconstructors: ObjectProvider<EvidenceBackedReconstructor>,
+        workloadQueries: ObjectProvider<dev.tramai.controlplane.WorkloadControlPlaneQueries>,
+    ) = GovernanceInspectionRestController(governanceQueries, timelineQueries, reconstructors, workloadQueries)
 
     /**
      * A deliberately permissive decoder of the kind a host application might define: it trusts the
@@ -128,6 +151,7 @@ class OperatorTestKeys private constructor(
 class SideEffectRecorder {
     private val invocations = AtomicInteger()
     private val mutations = AtomicInteger()
+    private val governanceReads = AtomicInteger()
 
     fun recordInvocation() {
         invocations.incrementAndGet()
@@ -137,13 +161,20 @@ class SideEffectRecorder {
         mutations.incrementAndGet()
     }
 
+    fun recordGovernanceRead() {
+        governanceReads.incrementAndGet()
+    }
+
     fun invocations(): Int = invocations.get()
 
     fun mutations(): Int = mutations.get()
 
+    fun governanceReads(): Int = governanceReads.get()
+
     fun reset() {
         invocations.set(0)
         mutations.set(0)
+        governanceReads.set(0)
     }
 }
 

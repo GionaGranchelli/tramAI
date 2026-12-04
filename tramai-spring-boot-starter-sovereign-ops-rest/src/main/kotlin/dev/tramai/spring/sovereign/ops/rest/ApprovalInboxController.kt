@@ -1,10 +1,11 @@
 package dev.tramai.spring.sovereign.ops.rest
 
+import dev.tramai.core.operator.OperatorCapability
+import dev.tramai.spring.sovereign.ops.OperatorAuthority
 import dev.tramai.spring.sovereign.ops.inbox.ApprovalInboxPage
 import dev.tramai.spring.sovereign.ops.inbox.ApprovalInboxQuery
 import dev.tramai.spring.sovereign.ops.inbox.ApprovalInboxQueryService
 import dev.tramai.spring.sovereign.ops.inbox.ApprovalInboxWorkItem
-import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
+import java.time.Instant
 
 /**
  * Preview REST inbox API for approval work queues.
@@ -33,7 +35,6 @@ import org.springframework.web.server.ResponseStatusException
 class ApprovalInboxController(
     private val queryService: ApprovalInboxQueryService,
 ) {
-
     @GetMapping
     fun search(
         @RequestParam(required = false) status: String?,
@@ -42,46 +43,74 @@ class ApprovalInboxController(
         @RequestParam(required = false) expiresBefore: Instant?,
         @RequestParam(defaultValue = "50") limit: Int,
         @RequestParam(required = false) cursor: String?,
-    ): ApprovalInboxListResponse = runBlocking {
-        if (limit < 1 || limit > 100) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "approval-inbox-limit-out-of-range")
-        }
-        val query = ApprovalInboxQuery(
-            status = try {
-                status?.let { dev.tramai.core.approval.ApprovalStatus.valueOf(it) }
-                    ?: dev.tramai.core.approval.ApprovalStatus.PENDING
+        authority: OperatorAuthority,
+    ): ResponseEntity<Any> =
+        runBlocking {
+            if (!authority.mayInspectApprovals()) return@runBlocking capabilityDenied()
+            if (limit < 1 || limit > 100) {
+                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "approval-inbox-limit-out-of-range")
+            }
+            val query =
+                ApprovalInboxQuery(
+                    status =
+                        try {
+                            status?.let {
+                                dev.tramai.core.approval.ApprovalStatus
+                                    .valueOf(it)
+                            }
+                                ?: dev.tramai.core.approval.ApprovalStatus.PENDING
+                        } catch (e: IllegalArgumentException) {
+                            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid-approval-inbox-status")
+                        },
+                    requiredRole =
+                        requiredRole?.let {
+                            try {
+                                dev.tramai.core.approval.gateway
+                                    .ApproverRole(it)
+                            } catch (e: IllegalArgumentException) {
+                                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid-approval-inbox-required-role")
+                            }
+                        },
+                    requestedBy = requestedBy,
+                    expiresBefore = expiresBefore,
+                    limit = limit,
+                    cursor = cursor,
+                )
+            try {
+                ResponseEntity.ok(queryService.search(query).toListResponse())
             } catch (e: IllegalArgumentException) {
-                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid-approval-inbox-status")
-            },
-            requiredRole = requiredRole?.let {
-                try {
-                    dev.tramai.core.approval.gateway.ApproverRole(it)
-                } catch (e: IllegalArgumentException) {
-                    throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid-approval-inbox-required-role")
-                }
-            },
-            requestedBy = requestedBy,
-            expiresBefore = expiresBefore,
-            limit = limit,
-            cursor = cursor,
-        )
-        try {
-            queryService.search(query).toListResponse()
-        } catch (e: IllegalArgumentException) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid-approval-inbox-request", e)
+                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid-approval-inbox-request", e)
+            }
         }
-    }
 
     @GetMapping("/{approvalId}/work-item")
     fun getWorkItem(
         @PathVariable approvalId: String,
-    ): ResponseEntity<ApprovalWorkItemResponse> = runBlocking {
-        val item = queryService.getWorkItem(
-            parseOrBadRequest { dev.tramai.core.approval.gateway.ApprovalId(approvalId) },
-        ) ?: return@runBlocking ResponseEntity.notFound().build()
-        ResponseEntity.ok(item.toWorkItemResponse())
-    }
+        authority: OperatorAuthority,
+    ): ResponseEntity<Any> =
+        runBlocking {
+            if (!authority.mayInspectApprovals()) return@runBlocking capabilityDenied()
+            val item =
+                queryService.getWorkItem(
+                    parseOrBadRequest {
+                        dev.tramai.core.approval.gateway
+                            .ApprovalId(approvalId)
+                    },
+                ) ?: return@runBlocking ResponseEntity.notFound().build()
+            ResponseEntity.ok<Any>(item.toWorkItemResponse())
+        }
 }
+
+private fun OperatorAuthority.mayInspectApprovals(): Boolean =
+    holds(OperatorCapability.INSPECT_GOVERNANCE) || holds(OperatorCapability.DECIDE_APPROVAL)
+
+private fun capabilityDenied(): ResponseEntity<Any> =
+    ResponseEntity.status(HttpStatus.FORBIDDEN).body(CapabilityDeniedResponse("UNAUTHORIZED", "missing-capability"))
+
+internal data class CapabilityDeniedResponse(
+    val status: String,
+    val message: String,
+)
 
 private fun ApprovalInboxPage.toListResponse(): ApprovalInboxListResponse =
     ApprovalInboxListResponse(

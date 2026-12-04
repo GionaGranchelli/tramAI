@@ -20,6 +20,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Instant
 
 class WorkflowCancellationControlPlaneControllerTest {
@@ -175,16 +177,23 @@ class WorkflowCancellationControlPlaneControllerTest {
                 reason = "Stale cancel",
             )
 
-        mockMvc
-            .perform(
-                post("/tramai/sovereign/workflows/deploy-pipeline/runs/run-103/cancel")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(mapper.writeValueAsString(requestBody)),
-            ).andExpect(status().isConflict)
-            .andExpect(jsonPath("$.status").value("STALE"))
-            .andExpect(jsonPath("$.expectedRevision").value(1))
-            .andExpect(jsonPath("$.currentRevision").value(5))
-            .andExpect(jsonPath("$.message").value("tramai-workflow-version-conflict"))
+        val response =
+            mockMvc
+                .perform(
+                    post("/tramai/sovereign/workflows/deploy-pipeline/runs/run-103/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(requestBody)),
+                ).andExpect(status().isConflict)
+                .andExpect(jsonPath("$.status").value("STALE"))
+                .andExpect(jsonPath("$.expectedRevision").value(1))
+                .andExpect(jsonPath("$.currentRevision").value(5))
+                .andExpect(jsonPath("$.message").value("tramai-workflow-version-conflict"))
+                .andReturn()
+
+        val fixture = Files.readString(Path.of("../docs/roadmap/0.7.8/fixtures/workflow-cancellation.json"))
+        org.assertj.core.api.Assertions
+            .assertThat(mapper.readTree(response.response.contentAsString))
+            .isEqualTo(mapper.readTree(fixture))
     }
 
     @Test

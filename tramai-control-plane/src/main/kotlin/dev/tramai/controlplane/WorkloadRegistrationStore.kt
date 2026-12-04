@@ -17,6 +17,12 @@ import dev.tramai.core.identity.WorkloadId
  * - [compareAndSet] is atomic — a stale writer never overwrites newer state.
  */
 interface WorkloadRegistrationStore {
+    /** Returns an authoritative snapshot of every registered workload deployment. */
+    suspend fun findAll(): List<RegisteredWorkload> =
+        throw UnsupportedOperationException(
+            "This WorkloadRegistrationStore implementation does not support authoritative inventory reads",
+        )
+
     /** Returns the authoritative registration for the deployment scope, if any. */
     suspend fun find(
         workloadId: WorkloadId,

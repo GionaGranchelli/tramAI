@@ -35,6 +35,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Instant
 
 @WebMvcTest(ApprovalControlPlaneController::class)
@@ -64,6 +66,9 @@ class ApprovalControlPlaneControllerTest {
                         approvalStore = approvalStore,
                         approvalContinuationStore = approvalContinuationStore,
                     ),
+                ).setMessageConverters(
+                    org.springframework.http.converter.json
+                        .MappingJackson2HttpMessageConverter(objectMapper),
                 ).setCustomArgumentResolvers(operatorAuthorityResolver())
                 .build()
     }
@@ -461,6 +466,40 @@ class ApprovalControlPlaneControllerTest {
     }
 
     @Test
+    fun `get approval denies caller without inspection or decision capability before store reads`() {
+        val deniedMvc =
+            org.springframework.test.web.servlet.setup.MockMvcBuilders
+                .standaloneSetup(
+                    ApprovalControlPlaneController(
+                        decisionControlPlane,
+                        resumeControlPlane,
+                        approvalStore,
+                        approvalContinuationStore,
+                    ),
+                ).setCustomArgumentResolvers(
+                    object : org.springframework.web.method.support.HandlerMethodArgumentResolver {
+                        override fun supportsParameter(parameter: org.springframework.core.MethodParameter) =
+                            parameter.parameterType == OperatorAuthority::class.java
+
+                        override fun resolveArgument(
+                            parameter: org.springframework.core.MethodParameter,
+                            mavContainer: org.springframework.web.method.support.ModelAndViewContainer?,
+                            webRequest: org.springframework.web.context.request.NativeWebRequest,
+                            binderFactory: org.springframework.web.bind.support.WebDataBinderFactory?,
+                        ) = OperatorAuthority(
+                            OperatorPrincipal("reader", "https://issuer.example", Instant.parse("2026-06-26T08:00:00Z"), emptySet()),
+                        )
+                    },
+                ).build()
+
+        deniedMvc
+            .perform(get("/tramai/sovereign/approvals/approval-1"))
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.message").value("missing-capability"))
+        org.mockito.Mockito.verifyNoInteractions(approvalStore, approvalContinuationStore)
+    }
+
+    @Test
     fun `resume Failed returns 500 with safe message not internal exception`() {
         runBlocking {
             doReturn(
@@ -630,23 +669,30 @@ class ApprovalControlPlaneControllerTest {
                 ),
             ).`when`(decisionControlPlane).approve(expectedCommand, fixtureAuthority)
 
-            mockMvc
-                .perform(
-                    post("/tramai/sovereign/approvals/approval-1/approve")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(
-                            objectMapper.writeValueAsString(
-                                ApproveDenyRequest(
-                                    comment = "stale",
-                                    expectedVersion = 0L,
+            val response =
+                mockMvc
+                    .perform(
+                        post("/tramai/sovereign/approvals/approval-1/approve")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(
+                                objectMapper.writeValueAsString(
+                                    ApproveDenyRequest(
+                                        comment = "stale",
+                                        expectedVersion = 0L,
+                                    ),
                                 ),
                             ),
-                        ),
-                ).andExpect(status().isConflict)
-                .andExpect(jsonPath("$.status").value("STALE"))
-                .andExpect(jsonPath("$.expectedVersion").value(0))
-                .andExpect(jsonPath("$.currentVersion").value(1))
-                .andExpect(jsonPath("$.version").doesNotExist())
+                    ).andExpect(status().isConflict)
+                    .andExpect(jsonPath("$.status").value("STALE"))
+                    .andExpect(jsonPath("$.expectedVersion").value(0))
+                    .andExpect(jsonPath("$.currentVersion").value(1))
+                    .andExpect(jsonPath("$.version").doesNotExist())
+                    .andReturn()
+
+            val fixture = Files.readString(Path.of("../docs/roadmap/0.7.8/fixtures/approval-decision.json"))
+            org.assertj.core.api.Assertions
+                .assertThat(objectMapper.readTree(response.response.contentAsString))
+                .isEqualTo(objectMapper.readTree(fixture))
 
             verify(decisionControlPlane).approve(expectedCommand, fixtureAuthority)
         }

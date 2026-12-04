@@ -1,0 +1,12 @@
+{
+  "workloadId": "claims",
+  "configurationId": "claims-prod",
+  "configurationVersion": "17",
+  "environmentId": "production",
+  "deploymentId": "eu-west-amsterdam-01",
+  "owner": "Claims Team",
+  "purpose": "Fraud review",
+  "lifecycle": "ACTIVE",
+  "stateVersion": 4,
+  "consistency": "AUTHORITATIVE"
+}

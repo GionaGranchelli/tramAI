@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "approvalId": "approval-1",
+      "workflowRunId": "run-1",
+      "toolName": "claim-payout",
+      "status": "PENDING",
+      "requestedBy": "claims-workflow",
+      "requestedAt": "2026-06-26T09:55:00Z",
+      "expiresAt": "2026-06-26T10:05:00Z",
+      "requiredRole": "medical-reviewer",
+      "riskLevel": "HIGH",
+      "subjectType": "claim",
+      "subjectId": "claim-1",
+      "recommendationType": "claim-payout",
+      "continuationStatus": "PENDING",
+      "version": 2
+    }
+  ],
+  "nextCursor": null
+}
