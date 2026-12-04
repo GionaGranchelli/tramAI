@@ -72,6 +72,7 @@ public final class dev/tramai/controlplane/InMemoryWorkloadRegistrationStore : d
 	public fun compareAndSet (Ldev/tramai/controlplane/RegisteredWorkload;Ldev/tramai/controlplane/RegisteredWorkload;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun create (Ldev/tramai/controlplane/RegisteredWorkload;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun find (Ldev/tramai/core/identity/WorkloadId;Ldev/tramai/core/identity/EnvironmentId;Ldev/tramai/core/identity/DeploymentId;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun findAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class dev/tramai/controlplane/LifecycleTransitionOutcome {
@@ -263,6 +264,8 @@ public abstract interface class dev/tramai/controlplane/WorkloadControlPlaneComm
 
 public abstract interface class dev/tramai/controlplane/WorkloadControlPlaneQueries {
 	public abstract fun authoritative (Ldev/tramai/core/identity/WorkloadId;Ldev/tramai/core/identity/EnvironmentId;Ldev/tramai/core/identity/DeploymentId;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listAuthoritative (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listAuthoritative$suspendImpl (Ldev/tramai/controlplane/WorkloadControlPlaneQueries;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun projection (Ldev/tramai/core/identity/WorkloadId;Ldev/tramai/core/identity/EnvironmentId;Ldev/tramai/core/identity/DeploymentId;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -316,6 +319,7 @@ public final class dev/tramai/controlplane/WorkloadLifecycleState : java/lang/En
 public final class dev/tramai/controlplane/WorkloadRegistrationAuthority : dev/tramai/controlplane/WorkloadControlPlaneCommands, dev/tramai/controlplane/WorkloadControlPlaneQueries {
 	public fun <init> (Ldev/tramai/controlplane/WorkloadRegistrationStore;)V
 	public fun authoritative (Ldev/tramai/core/identity/WorkloadId;Ldev/tramai/core/identity/EnvironmentId;Ldev/tramai/core/identity/DeploymentId;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listAuthoritative (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun projection (Ldev/tramai/core/identity/WorkloadId;Ldev/tramai/core/identity/EnvironmentId;Ldev/tramai/core/identity/DeploymentId;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun register (Ldev/tramai/core/identity/WorkloadDeploymentIdentity;Ldev/tramai/controlplane/ConfigurationFingerprint;Ldev/tramai/core/identity/WorkloadMetadata;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun resolveForNewRun (Ldev/tramai/core/identity/WorkloadDeploymentIdentity;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -327,6 +331,8 @@ public abstract interface class dev/tramai/controlplane/WorkloadRegistrationStor
 	public abstract fun compareAndSet (Ldev/tramai/controlplane/RegisteredWorkload;Ldev/tramai/controlplane/RegisteredWorkload;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun create (Ldev/tramai/controlplane/RegisteredWorkload;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun find (Ldev/tramai/core/identity/WorkloadId;Ldev/tramai/core/identity/EnvironmentId;Ldev/tramai/core/identity/DeploymentId;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun findAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun findAll$suspendImpl (Ldev/tramai/controlplane/WorkloadRegistrationStore;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/tramai/controlplane/WorkloadStateVersion {

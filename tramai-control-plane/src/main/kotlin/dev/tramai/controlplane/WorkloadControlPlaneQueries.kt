@@ -64,6 +64,10 @@ data class ClassifiedRead(
  * read path; on the command path it is a typed `NotFound` outcome.
  */
 interface WorkloadControlPlaneQueries {
+    /** Reads every deployment in deterministic scope order, or fails if inventory is unsupported. */
+    suspend fun listAuthoritative(): List<ClassifiedRead> =
+        throw UnsupportedOperationException("Authoritative workload inventory is not supported")
+
     /**
      * Reads current authoritative state. The result carries
      * [QueryConsistency.AUTHORITATIVE] and an [ClassifiedRead.observedVersion] equal to the

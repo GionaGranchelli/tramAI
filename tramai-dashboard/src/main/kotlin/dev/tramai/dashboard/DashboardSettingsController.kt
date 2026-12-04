@@ -19,31 +19,36 @@ class DashboardSettingsController(
     private val applicationContext: ApplicationContext,
     private val objectMapper: ObjectMapper,
 ) {
-
     @GetMapping("/tramai-settings.js", produces = ["text/javascript"])
     fun settings(request: HttpServletRequest): String {
         val contextPath = request.contextPath ?: ""
         val apiBaseUrl = "$contextPath"
-        val authRequired = applicationContext.environment
-            .getProperty("tramai.dashboard.auth.required", Boolean::class.java, false)
+        val authRequired =
+            applicationContext.environment
+                .getProperty("tramai.dashboard.auth.required", Boolean::class.java, false)
 
-        val settings = DashboardRuntimeSettings(
-            apiBaseUrl = apiBaseUrl,
-            features = DashboardFeatures(
-                auditLog = true,
-                workerManagement = true,
-                scheduleManagement = true,
-            ),
-            auth = DashboardAuthSettings(
-                required = authRequired,
-                provider = resolveAuthProvider(
-                    environment = applicationContext.environment,
-                    authRequired = authRequired,
-                ),
-            ),
-        )
+        val settings =
+            DashboardRuntimeSettings(
+                apiBaseUrl = apiBaseUrl,
+                features =
+                    DashboardFeatures(
+                        auditLog = true,
+                        workerManagement = true,
+                        scheduleManagement = true,
+                    ),
+                auth =
+                    DashboardAuthSettings(
+                        required = authRequired,
+                        provider =
+                            resolveAuthProvider(
+                                environment = applicationContext.environment,
+                                authRequired = authRequired,
+                            ),
+                    ),
+            )
 
-        return "window.__TRAMAI__ = ${objectMapper.writeValueAsString(settings)};"
+        val scriptSafeJson = objectMapper.writeValueAsString(settings).escapeForScriptElement()
+        return "window.__TRAMAI__ = $scriptSafeJson;"
     }
 
     private fun resolveAuthProvider(
@@ -56,14 +61,36 @@ class DashboardSettingsController(
 
         return when {
             applicationContext.getBeanNamesForTypeIfPresent("dev.tramai.platform.ApiKeyAuthenticator").isNotEmpty() -> "apikey"
+
             applicationContext.getBeanNamesForTypeIfPresent("org.springframework.security.oauth2.jwt.JwtDecoder").isNotEmpty() -> "oauth"
-            applicationContext.getBeanNamesForTypeIfPresent("org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector").isNotEmpty() -> "oauth"
-            applicationContext.getBeanNamesForTypeIfPresent("org.springframework.security.authentication.AuthenticationProvider").isNotEmpty() -> "custom"
-            applicationContext.getBeanNamesForTypeIfPresent("org.springframework.security.web.SecurityFilterChain").isNotEmpty() -> "spring-security"
+
+            applicationContext
+                .getBeanNamesForTypeIfPresent(
+                    "org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector",
+                ).isNotEmpty() -> "oauth"
+
+            applicationContext
+                .getBeanNamesForTypeIfPresent(
+                    "org.springframework.security.authentication.AuthenticationProvider",
+                ).isNotEmpty() -> "custom"
+
+            applicationContext
+                .getBeanNamesForTypeIfPresent(
+                    "org.springframework.security.web.SecurityFilterChain",
+                ).isNotEmpty() -> "spring-security"
+
             else -> environment.getProperty("tramai.dashboard.auth.provider", "custom")
         }
     }
 }
+
+/** Escapes JSON characters that can terminate or alter an inline script element. */
+private fun String.escapeForScriptElement(): String =
+    replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
 
 private data class DashboardRuntimeSettings(
     val apiBaseUrl: String,

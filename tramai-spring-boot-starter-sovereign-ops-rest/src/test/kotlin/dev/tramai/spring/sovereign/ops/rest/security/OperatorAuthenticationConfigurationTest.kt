@@ -77,19 +77,30 @@ class OperatorAuthenticationConfigurationTest {
     }
 
     @Test
-    fun `effectiveProtectedPaths structurally includes workflow cancellation route regardless of configured paths`() {
+    fun `effectiveProtectedPaths structurally includes governance and cancellation routes regardless of configured paths`() {
         val emptyPaths = emptyList<String>()
         val approvalOnly = listOf("/tramai/sovereign/approvals/**")
         val narrowProbe = listOf("/tramai/sovereign/workflows/probe-wf-*/runs/probe-run-*/cancel")
 
         assertThat(effectiveProtectedPaths(emptyPaths))
-            .containsExactly(WORKFLOW_CANCELLATION_ROUTE_PATTERN)
+            .containsExactly(
+                GOVERNANCE_INSPECTION_ROUTE_PATTERN,
+                WORKFLOW_CANCELLATION_ROUTE_PATTERN,
+                CONTROL_PLANE_WORKLOAD_ROUTE_PATTERN,
+            )
         assertThat(effectiveProtectedPaths(approvalOnly))
-            .containsExactly("/tramai/sovereign/approvals/**", WORKFLOW_CANCELLATION_ROUTE_PATTERN)
+            .containsExactly(
+                "/tramai/sovereign/approvals/**",
+                GOVERNANCE_INSPECTION_ROUTE_PATTERN,
+                WORKFLOW_CANCELLATION_ROUTE_PATTERN,
+                CONTROL_PLANE_WORKLOAD_ROUTE_PATTERN,
+            )
         assertThat(effectiveProtectedPaths(narrowProbe))
             .containsExactly(
                 "/tramai/sovereign/workflows/probe-wf-*/runs/probe-run-*/cancel",
+                GOVERNANCE_INSPECTION_ROUTE_PATTERN,
                 WORKFLOW_CANCELLATION_ROUTE_PATTERN,
+                CONTROL_PLANE_WORKLOAD_ROUTE_PATTERN,
             )
     }
 

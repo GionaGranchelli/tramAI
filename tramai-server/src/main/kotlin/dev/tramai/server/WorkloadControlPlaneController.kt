@@ -226,6 +226,14 @@ internal class WorkloadControlPlaneController(
 
     // ── Queries ─────────────────────────────────────────────────────
 
+    @GetMapping(BASE_PATH)
+    fun listAuthoritative(): List<WorkloadRegistrationResponse> =
+        runBlocking {
+            queries.listAuthoritative().map { read ->
+                WorkloadRegistrationResponse.from(read.exposure, read.consistency.name)
+            }
+        }
+
     @GetMapping("$BASE_PATH/{workloadId}/environments/{environmentId}/deployments/{deploymentId}")
     fun readAuthoritative(
         @PathVariable workloadId: String,

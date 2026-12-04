@@ -310,6 +310,8 @@ class GovernanceSourceUnavailabilityTest {
 private class UnavailableControlPlaneQueries(
     private val failure: RuntimeException,
 ) : WorkloadControlPlaneQueries {
+    override suspend fun listAuthoritative(): List<ClassifiedRead> = throw failure
+
     override suspend fun authoritative(
         workloadId: WorkloadId,
         environmentId: EnvironmentId,

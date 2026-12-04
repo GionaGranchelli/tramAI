@@ -1,7 +1,11 @@
 package dev.tramai.spring.sovereign.ops.rest
 
+import dev.tramai.controlplane.WorkloadControlPlaneQueries
 import dev.tramai.core.approval.ApprovalContinuationStore
 import dev.tramai.core.approval.ApprovalStore
+import dev.tramai.security.governance.query.GovernanceQueryService
+import dev.tramai.security.reconstruction.EvidenceBackedReconstructor
+import dev.tramai.security.timeline.SemanticTimelineQuery
 import dev.tramai.spring.sovereign.ops.ApprovalDecisionControlPlane
 import dev.tramai.spring.sovereign.ops.ApprovalResumeControlPlane
 import dev.tramai.spring.sovereign.ops.WorkflowCancellationControlPlane
@@ -79,6 +83,20 @@ class ApprovalControlPlaneRestAutoConfiguration {
             approvalStore = approvalStore,
             approvalContinuationStore = approvalContinuationStore,
         )
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(GovernanceInspectionRestController::class)
+    @ConditionalOnClass(name = ["dev.tramai.controlplane.WorkloadControlPlaneQueries"])
+    fun governanceInspectionRestController(
+        governanceQueries: ObjectProvider<GovernanceQueryService>,
+        timelineQueries: ObjectProvider<SemanticTimelineQuery>,
+        reconstructors: ObjectProvider<EvidenceBackedReconstructor>,
+        workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
+        operatorSecurity: OperatorSecurityProperties,
+    ): GovernanceInspectionRestController {
+        requireConfiguration(operatorSecurity.enabled.takeIf { it }, "tramai-rest-control-plane-requires-operator-security")
+        return GovernanceInspectionRestController(governanceQueries, timelineQueries, reconstructors, workloadQueries)
     }
 
     @Bean

@@ -1,0 +1,12 @@
+{
+  "workloadId": "claims",
+  "configurationId": "claims-prod",
+  "configurationVersion": "17",
+  "environmentId": "production",
+  "deploymentId": "fixture-only",
+  "owner": "Claims Team",
+  "purpose": "Fraud review",
+  "lifecycle": "ACTIVE",
+  "stateVersion": 1,
+  "consistency": "AUTHORITATIVE"
+}

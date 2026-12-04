@@ -59,6 +59,40 @@ class ApprovalControlPlaneRestAutoConfigurationTest {
                 TestInboxQueryServiceConfig::class.java,
             )
 
+    @Test
+    fun `boot discovers governance routes when secured rest control plane is enabled`() {
+        val candidates =
+            org.springframework.boot.context.annotation.ImportCandidates
+                .load(
+                    org.springframework.boot.autoconfigure.AutoConfiguration::class.java,
+                    javaClass.classLoader,
+                ).toList()
+        assertThat(candidates).contains(ApprovalControlPlaneRestAutoConfiguration::class.java.name)
+        org.springframework.boot.test.context.runner
+            .WebApplicationContextRunner()
+            .withConfiguration(
+                org.springframework.boot.autoconfigure.AutoConfigurations.of(
+                    org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration::class.java,
+                    ApprovalControlPlaneRestAutoConfiguration::class.java,
+                ),
+            ).withUserConfiguration(TestControlPlanesConfig::class.java, TestStoresConfig::class.java)
+            .withPropertyValues("tramai.sovereign.ops.rest-control-plane-enabled=true", "tramai.sovereign.ops.security.enabled=true")
+            .run { ctx ->
+                assertThat(ctx).hasSingleBean(GovernanceInspectionRestController::class.java)
+                val mappings = ctx.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java)
+                val routes =
+                    mappings.handlerMethods
+                        .filterValues { it.beanType == GovernanceInspectionRestController::class.java }
+                        .keys
+                        .flatMap { it.patternValues }
+                assertThat(routes).containsExactlyInAnyOrder(
+                    "/tramai/sovereign/governance/runs/{workflowRunId}",
+                    "/tramai/sovereign/governance/runs/{workflowRunId}/timeline",
+                    "/tramai/sovereign/governance/runs/{workflowRunId}/reconstruction",
+                )
+            }
+    }
+
     // ── Control plane controller ──────────────────────────────────
 
     @Test
