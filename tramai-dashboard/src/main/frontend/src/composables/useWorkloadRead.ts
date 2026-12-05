@@ -2,7 +2,7 @@ import { ref, shallowRef, watch } from 'vue'
 import type { createWorkloadsClient, WorkloadRegistrationView } from '../api'
 
 export function useWorkloadRead(
-  context: () => { path: string; params: Record<string, unknown> },
+  context: () => { path: string; params: Record<string, unknown>; inactive?: boolean },
   workloads: Pick<ReturnType<typeof createWorkloadsClient>, 'listWorkloads' | 'getWorkloadAuthoritative'>,
 ) {
   const rows = shallowRef<readonly WorkloadRegistrationView[]>([])
@@ -12,6 +12,7 @@ export function useWorkloadRead(
   const retry = ref(0)
 
   watch([() => context().path, retry], async (_, __, onCleanup) => {
+    if (context().inactive) return
     const request = new AbortController()
     onCleanup(() => request.abort())
     rows.value = []

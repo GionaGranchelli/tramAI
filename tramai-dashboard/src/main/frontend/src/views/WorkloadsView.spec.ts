@@ -2,7 +2,7 @@
 import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { expect, it, vi } from 'vitest'
-import WorkloadsView from './WorkloadsView.vue'
+import { workloadRoutes } from '../router/workloadRoutes'
 
 it('loads separate inventory and scoped detail responses through the typed transport', async () => {
   const east = {
@@ -19,12 +19,10 @@ it('loads separate inventory and scoped detail responses through the typed trans
   vi.stubGlobal('fetch', fetcher)
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [
-      { path: '/workloads', name: 'workloads', component: WorkloadsView },
-      { path: '/workloads/:workloadId/environments/:environmentId/deployments/:deploymentId', name: 'workload-detail', component: WorkloadsView },
-    ],
+    routes: workloadRoutes,
   })
   const container = document.createElement('div')
+  document.body.append(container)
   await router.push('/workloads')
   const app = createApp({ render: () => h(RouterView) }).use(router)
   try {
@@ -49,8 +47,13 @@ it('loads separate inventory and scoped detail responses through the typed trans
       ['/control-plane/workloads', 'GET'],
       ['/control-plane' + route, 'GET'],
     ])
+    await router.push({ name: "workloads" })
+    await vi.waitFor(() => {
+      expect(document.activeElement?.getAttribute("href")).toBe(route)
+    })
   } finally {
     app.unmount()
+    container.remove()
     vi.unstubAllGlobals()
   }
 })

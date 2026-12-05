@@ -1,18 +1,10 @@
+import { workloadRoutes } from './workloadRoutes'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    {
-      path: "/workloads",
-      name: "workloads",
-      component: () => import("@/views/WorkloadsView.vue"),
-    },
-    {
-      path: "/workloads/:workloadId/environments/:environmentId/deployments/:deploymentId",
-      name: "workload-detail",
-      component: () => import("@/views/WorkloadsView.vue"),
-    },
+    ...workloadRoutes,
     {
       path: '/',
       name: 'workflows',

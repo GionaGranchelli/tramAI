@@ -84,4 +84,10 @@ body {
   padding: 24px;
   overflow-y: auto;
 }
+@media (max-width: 640px) {
+  .dashboard-layout { flex-direction: column; }
+  .sidebar { width: auto; }
+  .sidebar-nav { flex-flow: row wrap; }
+  .main-content { padding: 16px; }
+}
 </style>
