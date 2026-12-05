@@ -100,7 +100,7 @@ entries:
   scannerClassification: scheduling_time
   disposition: COMPOSITION_BOUNDARY
   authority: Clock (engine clock injection)
-  occurrences: 4
+  occurrences: 5
   rationale: Public engine clock default — 8.3a wall-time authority composition point; callers inject Clock for determinism.
 - module: tramai-engine
   file: tramai-engine/src/main/kotlin/dev/tramai/engine/approval/DefaultApprovalGateway.kt
@@ -837,3 +837,84 @@ entries:
   occurrences: 2
   rationale: Public/injectable Clock.systemUTC() default — 8.3a wall-time authority composition point; callers supply their
     own Clock for determinism.
+- module: tramai-core
+  file: tramai-core/src/main/kotlin/dev/tramai/core/observation/attempt/AttemptRecordingObserver.kt
+  source: Clock.systemUTC()
+  category: clock
+  scannerClassification: scheduling_time
+  disposition: COMPOSITION_BOUNDARY
+  authority: AttemptRecordingObserver.clock
+  occurrences: 1
+  rationale: Default UTC clock for observational attempt timestamps. Callers can inject a clock.
+- module: tramai-orchestration
+  file: tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/WorkflowApprovalResumeAdmission.kt
+  source: Clock.systemUTC()
+  category: clock
+  scannerClassification: scheduling_time
+  disposition: COMPOSITION_BOUNDARY
+  authority: WorkflowApprovalResumeAdmission clock
+  occurrences: 5
+  rationale: UTC clock bound by convenience construction for approval resume admission.
+- module: tramai-spring-boot-starter-sovereign-ops
+  file: tramai-spring-boot-starter-sovereign-ops/src/main/kotlin/dev/tramai/spring/sovereign/ops/SovereignOpsWorkflowCancellationControlPlane.kt
+  source: Clock.systemUTC()
+  category: clock
+  scannerClassification: scheduling_time
+  disposition: COMPOSITION_BOUNDARY
+  authority: SovereignOpsWorkflowCancellationControlPlane.clock
+  occurrences: 1
+  rationale: Default UTC clock for operator cancellation. Callers can inject a clock.
+- module: tramai-spring-boot-starter-sovereign-ops
+  file: tramai-spring-boot-starter-sovereign-ops/src/main/kotlin/dev/tramai/spring/sovereign/ops/SovereignOpsWorkflowCancellationControlPlane.kt
+  source: UUID.randomUUID()
+  category: identity
+  scannerClassification: correlation_identity
+  disposition: CAPABILITY_AUTHORITY
+  authority: Workflow cancellation audit outbox identity
+  occurrences: 1
+  rationale: Allocates the durable identity of a cancellation audit outbox record.
+- module: tramai-spring-boot-starter-sovereign-ops
+  file: tramai-spring-boot-starter-sovereign-ops/src/main/kotlin/dev/tramai/spring/sovereign/ops/WorkflowCancellationControlPlaneAutoConfiguration.kt
+  source: Clock.systemUTC()
+  category: clock
+  scannerClassification: scheduling_time
+  disposition: COMPOSITION_BOUNDARY
+  authority: WorkflowCancellationControlPlaneAutoConfiguration clock
+  occurrences: 1
+  rationale: Fallback UTC clock when the host provides no clock bean.
+- module: tramai-spring-boot-starter-sovereign-ops
+  file: tramai-spring-boot-starter-sovereign-ops/src/main/kotlin/dev/tramai/spring/sovereign/ops/outbox/DefaultSovereignOpsAuditOutboxOperations.kt
+  source: Clock.systemUTC()
+  category: clock
+  scannerClassification: scheduling_time
+  disposition: COMPOSITION_BOUNDARY
+  authority: DefaultSovereignOpsAuditOutboxOperations.clock
+  occurrences: 1
+  rationale: Default UTC clock for audit outbox timing. Callers can inject a clock.
+- module: tramai-spring-boot-starter-sovereign-ops
+  file: tramai-spring-boot-starter-sovereign-ops/src/main/kotlin/dev/tramai/spring/sovereign/ops/outbox/RefusalEvidence.kt
+  source: UUID.randomUUID()
+  category: identity
+  scannerClassification: correlation_identity
+  disposition: CAPABILITY_AUTHORITY
+  authority: Refusal evidence audit outbox identity
+  occurrences: 1
+  rationale: Default identifier for refusal evidence delivery. Callers can supply the outbox identifier.
+- module: tramai-spring-boot-starter-sovereign-ops-rest
+  file: tramai-spring-boot-starter-sovereign-ops-rest/src/main/kotlin/dev/tramai/spring/sovereign/ops/rest/security/OperatorAuthenticationAutoConfiguration.kt
+  source: Clock.systemUTC()
+  category: clock
+  scannerClassification: scheduling_time
+  disposition: COMPOSITION_BOUNDARY
+  authority: OperatorAuthenticationAutoConfiguration.operatorClock
+  occurrences: 1
+  rationale: Default Spring clock bean for operator credential and policy evaluation.
+- module: tramai-spring-boot-starter-sovereign-persistence-jdbc
+  file: tramai-spring-boot-starter-sovereign-persistence-jdbc/src/main/kotlin/dev/tramai/spring/sovereign/persistence/jdbc/JdbcSovereignOpsWorkflowCancellationStore.kt
+  source: Clock.systemUTC()
+  category: clock
+  scannerClassification: scheduling_time
+  disposition: COMPOSITION_BOUNDARY
+  authority: JdbcSovereignOpsWorkflowCancellationStore.clock
+  occurrences: 1
+  rationale: Default UTC clock for persisted cancellation. Callers can inject a clock.

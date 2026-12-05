@@ -345,6 +345,7 @@ class TramaiDocsGuardsPluginTest {
             "config/quality",
             "docs",
             "ARCHITECTURE.md",
+            "tramai-security/src/main/kotlin/dev/tramai/security/evidence/RuntimeBoundaryProvenance.kt",
         )
         runTask(dir, "verifyModuleDocContract")
     }
