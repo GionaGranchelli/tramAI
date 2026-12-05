@@ -59,6 +59,20 @@ class JdbcWorkloadRegistrationStore(
             readScope(workloadId, environmentId, deploymentId)
         }
 
+    override suspend fun findAll(): List<RegisteredWorkload> =
+        withSafeJdbc({ "Database operation failed while listing workload registrations" }) {
+            val connection = dataSource.connection
+            connection.use { conn ->
+                conn.prepareStatement(SELECT_ALL_REGISTRATIONS).use { statement ->
+                    statement.executeQuery().use { rows ->
+                        buildList {
+                            while (rows.next()) add(rows.toRegisteredWorkload())
+                        }
+                    }
+                }
+            }
+        }
+
     private fun readScope(
         workloadId: WorkloadId,
         environmentId: EnvironmentId,
@@ -304,6 +318,19 @@ private const val SELECT_CONFIGURATION_FINGERPRINT =
     """
     SELECT fingerprint FROM tramai_configuration_revision
     WHERE configuration_id = ? AND configuration_version = ?
+    """
+
+private const val SELECT_ALL_REGISTRATIONS =
+    """
+    SELECT r.workload_id, r.environment_id, r.deployment_id,
+           r.configuration_id, r.configuration_version,
+           cr.fingerprint,
+           r.owner, r.purpose, r.lifecycle_state, r.state_version
+    FROM tramai_workload_registration r
+    JOIN tramai_configuration_revision cr
+      ON cr.configuration_id = r.configuration_id
+     AND cr.configuration_version = r.configuration_version
+    ORDER BY r.workload_id, r.environment_id, r.deployment_id
     """
 
 private const val INSERT_WORKLOAD_REGISTRATION =

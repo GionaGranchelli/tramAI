@@ -6,6 +6,10 @@ plugins {
     id("tramai.testing")
 }
 
+kotlin {
+    compilerOptions.freeCompilerArgs.add("-Xjvm-default=all")
+}
+
 dependencies {
     api(project(":tramai-core"))
 

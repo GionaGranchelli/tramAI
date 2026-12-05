@@ -132,10 +132,10 @@ class WorkloadExposureModelTest {
         val raw =
             ports
                 .flatMap { port ->
-                    port.methods.flatMap { method ->
+                    port.methods.filterNot { it.isSynthetic }.flatMap { method ->
                         method.parameterTypes
                             .filterNot { it.name == "kotlin.coroutines.Continuation" }
-                            .toList() + listOfNotNull(suspendReturn(method))
+                            .toList() + suspendReturnTypes(method)
                     }
                 }.toSet()
 
@@ -245,18 +245,19 @@ class WorkloadExposureModelTest {
     ): Set<Class<*>> {
         val seen = linkedSetOf<Class<*>>()
         val queue = ArrayDeque<Class<*>>()
-        ports.flatMap { it.methods.toList() }.forEach { method ->
+        ports.flatMap { it.methods.filterNot(Method::isSynthetic) }.forEach { method ->
             if (output) {
                 // Every port method is a suspend fun whose declared return type survives only in the
                 // synthetic Continuation parameter's generic signature. If it cannot be recovered the
                 // walk would silently skip that method, so fail loudly instead of falling back to the
                 // erased `Object` return type (review finding on the 0.7.1f discriminators).
-                queue.add(
-                    suspendReturn(method)
-                        ?: error(
+                queue.addAll(
+                    suspendReturnTypes(method).ifEmpty {
+                        error(
                             "port method '${method.name}' has no recoverable suspend return type; " +
                                 "the type-graph walk would silently skip it",
-                        ),
+                        )
+                    },
                 )
             } else {
                 method.parameterTypes.filterNot { it.name == "kotlin.coroutines.Continuation" }.forEach(queue::add)
@@ -287,14 +288,33 @@ class WorkloadExposureModelTest {
      */
     private fun isTerminalScalar(type: Class<*>): Boolean = type.isPrimitive || type == String::class.java
 
-    private fun suspendReturn(method: Method): Class<*>? =
+    private fun suspendReturnTypes(method: Method): List<Class<*>> =
         method.genericParameterTypes
             .lastOrNull()
             ?.let { it as? ParameterizedType }
             ?.actualTypeArguments
             ?.singleOrNull()
             ?.let { (it as? java.lang.reflect.WildcardType)?.lowerBounds?.singleOrNull() ?: it }
-            ?.let { it as? Class<*> }
+            ?.let { resultType ->
+                when (resultType) {
+                    is Class<*> -> {
+                        listOf(resultType)
+                    }
+
+                    is ParameterizedType -> {
+                        val raw = resultType.rawType as? Class<*>
+                        if (raw == List::class.java) {
+                            resultType.actualTypeArguments.mapNotNull { it as? Class<*> }
+                        } else {
+                            listOfNotNull(raw)
+                        }
+                    }
+
+                    else -> {
+                        emptyList()
+                    }
+                }
+            }.orEmpty()
 
     private fun getters(type: Class<*>): Map<String, Class<*>> =
         type.declaredMethods

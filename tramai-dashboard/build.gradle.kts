@@ -39,6 +39,33 @@ val buildDashboard by tasks.registering(NpxTask::class) {
     environment.set(mapOf("TRAMAI_DEV" to tramaiDev.get().toString()))
 }
 
+val dashboardTypecheck by tasks.registering(NpxTask::class) {
+    command.set("vue-tsc")
+    args.set(listOf("--noEmit", "-p", "tsconfig.json"))
+    dependsOn("npmInstall")
+    inputs.dir("src/main/frontend/src")
+    inputs.file("src/main/frontend/tsconfig.json")
+    inputs.file("src/main/frontend/tsconfig.node.json")
+    inputs.file("src/main/frontend/package.json")
+}
+
+val dashboardFrontendTest by tasks.registering(NpxTask::class) {
+    command.set("vitest")
+    args.set(listOf("run"))
+    dependsOn("npmInstall")
+    inputs.dir("src/main/frontend/src")
+    inputs.file("src/main/frontend/vitest.config.ts")
+    inputs.file("src/main/frontend/package.json")
+}
+
+tasks.named("check") {
+    dependsOn(dashboardTypecheck, dashboardFrontendTest)
+}
+
+tasks.named<Test>("test") {
+    useJUnitPlatform()
+}
+
 tasks.named<ProcessResources>("processResources") {
     dependsOn(buildDashboard)
     from("src/main/frontend/dist") {
@@ -49,4 +76,6 @@ tasks.named<ProcessResources>("processResources") {
 dependencies {
     implementation(libs.spring.boot.starter.web)
     compileOnly(libs.spring.boot.autoconfigure)
+    testImplementation(libs.spring.boot.starter.test)
+    testRuntimeOnly(libs.kotlin.test.junit5)
 }

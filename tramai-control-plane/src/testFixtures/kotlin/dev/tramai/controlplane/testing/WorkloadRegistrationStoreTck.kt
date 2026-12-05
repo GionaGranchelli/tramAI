@@ -77,6 +77,28 @@ abstract class WorkloadRegistrationStoreTck {
             ).isNull()
         }
 
+    @Test
+    fun `findAll returns all registrations in deterministic deployment scope order`() =
+        runBlocking<Unit> {
+            val later =
+                WorkloadRegistrationFixtures.registration(
+                    identity = WorkloadRegistrationFixtures.identity(workload = "z-workload"),
+                )
+            val earlier =
+                WorkloadRegistrationFixtures.registration(
+                    identity =
+                        WorkloadRegistrationFixtures.identity(
+                            workload = "a-workload",
+                            configurationId = "a-config",
+                        ),
+                    configurationFingerprint = WorkloadRegistrationFixtures.fingerprint("sha256:bbbb"),
+                )
+            store.create(later)
+            store.create(earlier)
+
+            assertThat(store.findAll()).containsExactly(earlier, later)
+        }
+
     // ── Idempotency (register is not an upsert) ─────────────────────
 
     @Test

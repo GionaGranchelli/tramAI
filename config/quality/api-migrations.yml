@@ -611,3 +611,48 @@ migrations:
       No consumer action required: existing ProviderRoutingConfiguration callers remain
       binary- and source-compatible.
 
+  - module: ":tramai-control-plane"
+    fromSha256: "71acccdcab31390b76032fc1979384dea72cce7dca8f6a5156254c2fb319e675"
+    toSha256: "1f332b40559d6b555f4875e972c727af6c8884ae388012af0bdeaf571719c7d9"
+    targetVersion: "0.7.0"
+    rationale: >-
+      TASK-0.7.8b adds authoritative workload inventory through WorkloadRegistrationStore.findAll()
+      and WorkloadControlPlaneQueries.listAuthoritative(), with fail-loud defaults for existing
+      implementations that do not support enumeration.
+    migration: >-
+      Additive JVM API. Existing store and query implementations remain binary-compatible; invoking
+      inventory on an implementation that does not override the default operation throws
+      UnsupportedOperationException. Persistence implementations that support inventory must
+      override findAll() and return the complete deterministic authoritative set.
+
+  - module: ":tramai-persistence-jdbc"
+    fromSha256: "358db1f31c4ab9f51032b04d8583dd453073a424b7fc20ad2d06772fb009f40e"
+    toSha256: "cbe4baf35c332ea81aa5a58517960ea4e85bc7f6abf6cbaf443cb7878acb3578"
+    targetVersion: "0.7.0"
+    rationale: >-
+      TASK-0.7.8b implements the additive authoritative workload inventory read on the JDBC
+      registration store and refreshes its committed API dump to match the current source.
+    migration: >-
+      Additive API. Consumers using JDBC workload registration should recompile against this
+      version to access findAll(); existing registration and mutation calls are unchanged.
+
+  - module: ":tramai-spring-boot-starter-sovereign-ops-rest"
+    fromSha256: "8d45270088477c823634a22d992ed82a220756b855c680f828c41c9c861ff7d7"
+    toSha256: "ede7e84973ba1f9fb96cafa2c2088b4cfd3d3c145879c85dad0026e8948bf0b0"
+    targetVersion: "0.7.0"
+    rationale: >-
+      TASK-0.7.8b adds the governance inspection HTTP adapter and typed response contracts,
+      enforces operator authority on approval reads, and updates operator filter configuration.
+      The API dump also records changed public controller and auto-configuration method
+      descriptors.
+    migration: >-
+      This transition removes or changes public JVM method descriptors and is not binary-compatible
+      for direct controller or configuration-method callers. Recompile and migrate direct callers:
+      ApprovalControlPlaneController.getApproval now requires OperatorAuthority;
+      ApprovalInboxController.getWorkItem now requires OperatorAuthority; and
+      ApprovalInboxController.search now requires OperatorAuthority and returns ResponseEntity<Any>
+      instead of ApprovalInboxListResponse, so callers must handle the HTTP status/body wrapper.
+      Explicit operatorSecurityFilterChain callers must also supply Clock (Spring injects it
+      normally). The new governance endpoints and response contracts are additive; existing HTTP
+      clients continue using the documented routes and wire contracts.
+

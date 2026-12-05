@@ -83,6 +83,15 @@ class WorkloadRegistrationAuthority(
         )
     }
 
+    override suspend fun listAuthoritative(): List<ClassifiedRead> =
+        store.findAll().map { registration ->
+            ClassifiedRead(
+                exposure = WorkloadExposure.from(registration),
+                consistency = QueryConsistency.AUTHORITATIVE,
+                observedVersion = registration.stateVersion,
+            )
+        }
+
     /**
      * Reads a projection snapshot (0.7.1e).
      *
