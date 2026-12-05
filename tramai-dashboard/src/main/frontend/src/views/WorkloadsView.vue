@@ -1,14 +1,26 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { createControlPlaneClient, type WorkloadRegistrationView } from '@/api'
+import { createControlPlaneClient, type WorkloadRegistrationView } from '../api'
 
-import { useWorkloadRead } from '@/composables/useWorkloadRead'
+import { useWorkloadRead } from '../composables/useWorkloadRead'
 
 import WorkloadRegistrationDetails from './WorkloadRegistrationDetails.vue'
 
 const route = useRoute()
+const heading = ref<HTMLHeadingElement>()
+watch(() => route.path, () => heading.value?.focus?.(), { flush: "post" })
 const { workloads } = createControlPlaneClient()
 const { rows, detail, loading, error, retry } = useWorkloadRead(() => route, workloads)
+
+const search = ref("")
+const visibleRows = computed(() => {
+  const query = search.value.trim().toLowerCase()
+  return rows.value.filter(workload =>
+    [workload.workloadId, workload.environmentId, workload.deploymentId, workload.owner, workload.lifecycle]
+      .some(value => value.toLowerCase().includes(query)),
+  )
+})
 
 function scope(workload: WorkloadRegistrationView) {
   return {
@@ -22,7 +34,7 @@ function scope(workload: WorkloadRegistrationView) {
 <template>
   <section class="workloads" aria-labelledby="workloads-title">
     <router-link v-if="route.name === 'workload-detail'" :to="{ name: 'workloads' }">Back to workloads</router-link>
-    <h1 id="workloads-title">{{ route.name === 'workload-detail' ? 'Workload detail' : 'Workloads' }}</h1>
+    <h1 ref="heading" tabindex="-1" id="workloads-title">{{ route.name === 'workload-detail' ? 'Workload detail' : 'Workloads' }}</h1>
     <p v-if="loading" role="status">Loading workload data…</p>
     <div v-else-if="error">
       <p role="alert">{{ error }}</p>
@@ -31,15 +43,21 @@ function scope(workload: WorkloadRegistrationView) {
     <template v-else-if="detail">
       <WorkloadRegistrationDetails :workload="detail" />
     </template>
-    <p v-else-if="rows.length === 0" role="status">No workload deployments are registered.</p>
+    <template v-else>
+      <label for="workload-filter">Filter workloads</label>
+      <input id="workload-filter" v-model="search" type="search" />
+      <button type="button" @click="retry++">Refresh inventory</button>
+      <p v-if="rows.length === 0" role="status">No workload deployments are registered.</p>
+      <p v-else-if="visibleRows.length === 0" role="status">No workloads match the filter.</p>
     <ul v-else class="inventory">
-      <li v-for="workload in rows" :key="JSON.stringify(scope(workload))">
+      <li v-for="workload in visibleRows" :key="JSON.stringify(scope(workload))">
         <router-link :to="{ name: 'workload-detail', params: scope(workload) }">
           {{ workload.workloadId }} · {{ workload.environmentId }} · {{ workload.deploymentId }}
         </router-link>
         <p>{{ workload.lifecycle }} · {{ workload.owner }} · {{ workload.consistency }} · State version {{ workload.stateVersion }}</p>
       </li>
     </ul>
+    </template>
   </section>
 </template>
 

@@ -6,8 +6,21 @@ import org.junit.jupiter.api.Test
 import org.springframework.context.support.StaticApplicationContext
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
 
 class DashboardSettingsControllerTest {
+    @Test
+    fun `settings resolve relative to the dashboard under a servlet context`() {
+        val controller = DashboardSettingsController(StaticApplicationContext(), ObjectMapper())
+        val mvc = MockMvcBuilders.standaloneSetup(controller).build()
+
+        val response = mvc.perform(get("/team/dashboard/tramai-settings.js").contextPath("/team")).andReturn().response
+
+        assertThat(response.status).isEqualTo(200)
+        assertThat(response.contentAsString).contains("\"apiBaseUrl\":\"/team\"")
+    }
+
     @Test
     fun `settings JavaScript escapes script terminators and line separators in runtime strings`() {
         val malicious = "</script><script>alert('x')</script>\u2028"

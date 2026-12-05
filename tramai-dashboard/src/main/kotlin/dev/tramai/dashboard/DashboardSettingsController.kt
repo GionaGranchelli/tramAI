@@ -19,7 +19,7 @@ class DashboardSettingsController(
     private val applicationContext: ApplicationContext,
     private val objectMapper: ObjectMapper,
 ) {
-    @GetMapping("/tramai-settings.js", produces = ["text/javascript"])
+    @GetMapping("/tramai-settings.js", "/dashboard/tramai-settings.js", produces = ["text/javascript"])
     fun settings(request: HttpServletRequest): String {
         val contextPath = request.contextPath ?: ""
         val apiBaseUrl = "$contextPath"

@@ -13,7 +13,7 @@ it('separates authoritative registration from unavailable enforcement evidence',
     },
   }))
   expect(html).toContain('<dt>Registration read consistency</dt><dd>AUTHORITATIVE</dd>')
-  expect(html).toContain('<dt>Enforcement provenance</dt><dd>Unavailable for this deployment</dd>')
+  expect(html).toContain('<dt>Enforcement provenance</dt><dd>Unavailable from workload registration</dd>')
   expect(html).toContain('&lt;script&gt;unsafe&lt;/script&gt;')
   expect(html).not.toContain('private-canary')
 })

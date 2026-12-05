@@ -19,9 +19,9 @@ defineProps<{ workload: WorkloadRegistrationView }>()
   </dl>
   <h2>Governance and operations</h2>
   <dl>
-    <dt>Governance posture</dt><dd>Unavailable for this deployment</dd>
-    <dt>Runtime and framework</dt><dd>Unavailable for this deployment</dd>
-    <dt>Enforcement provenance</dt><dd>Unavailable for this deployment</dd>
-    <dt>Recent operational state</dt><dd>Unavailable for this deployment</dd>
+    <dt>Governance posture</dt><dd>Unavailable from workload registration</dd>
+    <dt>Runtime and framework</dt><dd>Unavailable from workload registration</dd>
+    <dt>Enforcement provenance</dt><dd>Unavailable from workload registration</dd>
+    <dt>Recent operational state</dt><dd>Unavailable from workload registration</dd>
   </dl>
 </template>
