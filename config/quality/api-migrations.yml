@@ -646,8 +646,13 @@ migrations:
       The API dump also records changed public controller and auto-configuration method
       descriptors.
     migration: >-
-      Recompile code that directly constructs or invokes REST controller and auto-configuration
-      methods: approval read handlers now require OperatorAuthority, and operatorSecurityFilterChain
-      now accepts Clock. The new governance endpoints are additive; existing HTTP clients continue
-      using the documented routes and wire contracts.
+      This transition removes or changes public JVM method descriptors and is not binary-compatible
+      for direct controller or configuration-method callers. Recompile and migrate direct callers:
+      ApprovalControlPlaneController.getApproval now requires OperatorAuthority;
+      ApprovalInboxController.getWorkItem now requires OperatorAuthority; and
+      ApprovalInboxController.search now requires OperatorAuthority and returns ResponseEntity<Any>
+      instead of ApprovalInboxListResponse, so callers must handle the HTTP status/body wrapper.
+      Explicit operatorSecurityFilterChain callers must also supply Clock (Spring injects it
+      normally). The new governance endpoints and response contracts are additive; existing HTTP
+      clients continue using the documented routes and wire contracts.
 
