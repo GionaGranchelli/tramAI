@@ -174,6 +174,7 @@ class GovernanceInspectionRestController(
         }
         val service = timelineQueries ?: return unavailable(workflowRunId)
         val result = service.timeline(TimelineRequest(workflowRunId, scope.toQuery(workflowRunId)))
+        if (result.workflowRunId != workflowRunId) return scopeMismatch(workflowRunId)
         val snapshot = result.governance as? GovernanceSection.Snapshot
         if (snapshot != null &&
             !scope.matchesProjection(snapshot.view, workflowRunId, scopeBinding.registrationVersion)

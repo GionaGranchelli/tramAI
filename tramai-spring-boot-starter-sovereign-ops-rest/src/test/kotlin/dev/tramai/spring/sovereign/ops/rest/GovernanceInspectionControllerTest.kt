@@ -292,6 +292,41 @@ class GovernanceInspectionControllerTest {
     }
 
     @Test
+    fun `timeline from another run is withheld even when governance snapshot matches`() {
+        val governanceSections = listOf(GovernanceSection.Snapshot(projection()), GovernanceSection.NotMaterialized)
+        for (section in governanceSections) {
+            val query = SemanticTimelineQuery { mismatchedRunTimeline(section) }
+            val response =
+                mvc(controller(timelineQuery = query))
+                    .perform(scopedRequest(path = "$requestPath/timeline"))
+                    .andExpect(status().isConflict)
+                    .andExpect(jsonPath("$.status").value("SCOPE_MISMATCH"))
+                    .andExpect(jsonPath("$.timeline").doesNotExist())
+                    .andReturn()
+                    .response.contentAsString
+
+            assertThat(response).doesNotContain("other-run", "secret-invocation", "secret-provider")
+        }
+    }
+
+    private fun mismatchedRunTimeline(section: GovernanceSection) =
+        SemanticTimeline(
+            workflowRunId = "other-run",
+            history = AttemptHistoryState.RECORDED,
+            invocations =
+                listOf(
+                    dev.tramai.security.timeline.InvocationTimeline(
+                        "secret-invocation",
+                        null,
+                        listOf(unrelatedObservation().copy(workflowRunId = "other-run")),
+                    ),
+                ),
+            usage = null,
+            governance = section,
+            correlation = CorrelationEvidence.NONE,
+        )
+
+    @Test
     fun `unbound reconstruction and timeline outcomes withhold unrelated run evidence`() {
         val observation = unrelatedObservation()
         val outcomes = unboundOutcomes()
