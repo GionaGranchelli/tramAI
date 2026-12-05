@@ -58,7 +58,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class GovernanceInspectionControllerTest {
-    private val objectMapper = ObjectMapper().registerModule(JavaTimeModule()).disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+    private val objectMapper =
+        ObjectMapper().registerModule(JavaTimeModule()).disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
     private val requestPath = "/tramai/sovereign/governance/runs/run-1"
     private val scopeParams =
         mapOf(
@@ -292,48 +293,8 @@ class GovernanceInspectionControllerTest {
 
     @Test
     fun `unbound reconstruction and timeline outcomes withhold unrelated run evidence`() {
-        val observation =
-            dev.tramai.core.observation.attempt.ModelAttemptObservation(
-                invocationId = "secret-invocation",
-                attempt = 0,
-                workflowRunId = "run-1",
-                correlationId = null,
-                routeIndex = 0,
-                providerId = "secret-provider",
-                requestedModel = "model",
-                reportedModel = "model",
-                startedAt = Instant.parse("2026-10-21T10:00:00Z"),
-                completedAt = Instant.parse("2026-10-21T10:00:01Z"),
-                durationMillis = 1000,
-                outcome = dev.tramai.core.observation.attempt.AttemptOutcome.SUCCEEDED,
-                failureCategory = null,
-                finishReason = "STOP",
-                finishReasonReported = false,
-                inputTokens = 10,
-                outputTokens = 5,
-                thinkingTokens = null,
-                provenance = dev.tramai.core.observation.attempt.AttemptProvenance.OBSERVED_IN_PROCESS,
-            )
-        val outcomes =
-            listOf(
-                Triple(GovernanceSection.NotMaterialized, "NOT_AVAILABLE", 404),
-                Triple(GovernanceSection.NotConfigured, "NOT_AVAILABLE", 404),
-                Triple(GovernanceSection.NotQueried, "NOT_AVAILABLE", 404),
-                Triple(GovernanceSection.UnsupportedFormat("secret-format"), "UNSUPPORTED_FORMAT", 409),
-                Triple(GovernanceSection.InvalidStoredProjection("secret-invalid"), "INVALID_STORED_PROJECTION", 409),
-                Triple(
-                    GovernanceSection.InvalidStoredProjection(
-                        "stored governance projection identity does not match the requested scope: secret",
-                    ),
-                    "SCOPE_MISMATCH",
-                    409,
-                ),
-                Triple(
-                    GovernanceSection.Snapshot(projection().copy(identity = projection().identity.copy(workloadId = "other"))),
-                    "SCOPE_MISMATCH",
-                    409,
-                ),
-            )
+        val observation = unrelatedObservation()
+        val outcomes = unboundOutcomes()
         for ((section, expected, code) in outcomes) {
             val query =
                 SemanticTimelineQuery {
@@ -377,6 +338,52 @@ class GovernanceInspectionControllerTest {
             assertThat(timeline).doesNotContain("secret", "other", "invocation")
         }
     }
+
+    private fun unboundOutcomes() =
+        listOf(
+            Triple(GovernanceSection.NotMaterialized, "NOT_AVAILABLE", 404),
+            Triple(GovernanceSection.NotConfigured, "NOT_AVAILABLE", 404),
+            Triple(GovernanceSection.NotQueried, "NOT_AVAILABLE", 404),
+            Triple(GovernanceSection.UnsupportedFormat("secret-format"), "UNSUPPORTED_FORMAT", 409),
+            Triple(GovernanceSection.InvalidStoredProjection("secret-invalid"), "INVALID_STORED_PROJECTION", 409),
+            Triple(
+                GovernanceSection.InvalidStoredProjection(
+                    "stored governance projection identity does not match the requested scope: secret",
+                ),
+                "SCOPE_MISMATCH",
+                409,
+            ),
+            Triple(
+                GovernanceSection.Snapshot(
+                    projection().copy(identity = projection().identity.copy(workloadId = "other")),
+                ),
+                "SCOPE_MISMATCH",
+                409,
+            ),
+        )
+
+    private fun unrelatedObservation(): dev.tramai.core.observation.attempt.ModelAttemptObservation =
+        dev.tramai.core.observation.attempt.ModelAttemptObservation(
+            invocationId = "secret-invocation",
+            attempt = 0,
+            workflowRunId = "run-1",
+            correlationId = null,
+            routeIndex = 0,
+            providerId = "secret-provider",
+            requestedModel = "model",
+            reportedModel = "model",
+            startedAt = Instant.parse("2026-10-21T10:00:00Z"),
+            completedAt = Instant.parse("2026-10-21T10:00:01Z"),
+            durationMillis = 1000,
+            outcome = dev.tramai.core.observation.attempt.AttemptOutcome.SUCCEEDED,
+            failureCategory = null,
+            finishReason = "STOP",
+            finishReasonReported = false,
+            inputTokens = 10,
+            outputTokens = 5,
+            thinkingTokens = null,
+            provenance = dev.tramai.core.observation.attempt.AttemptProvenance.OBSERVED_IN_PROCESS,
+        )
 
     @Test
     fun `controller remains constructible when only governance service is wired`() {
@@ -438,7 +445,10 @@ class GovernanceInspectionControllerTest {
                     WorkloadExposure(
                         WorkloadDeploymentIdentity(
                             WorkloadId("claims"),
-                            WorkloadConfigurationIdentity(ConfigurationId("claims-prod"), ConfigurationVersion(version)),
+                            WorkloadConfigurationIdentity(
+                                ConfigurationId("claims-prod"),
+                                ConfigurationVersion(version),
+                            ),
                             EnvironmentId("production"),
                             DeploymentId("amsterdam-1"),
                         ),
@@ -481,7 +491,12 @@ class GovernanceInspectionControllerTest {
                 binderFactory: org.springframework.web.bind.support.WebDataBinderFactory?,
             ): Any =
                 OperatorAuthority(
-                    OperatorPrincipal("governance-reader", "https://issuer.example", Instant.parse("2026-06-26T08:00:00Z"), capabilities),
+                    OperatorPrincipal(
+                        "governance-reader",
+                        "https://issuer.example",
+                        Instant.parse("2026-06-26T08:00:00Z"),
+                        capabilities,
+                    ),
                 )
         }
 
@@ -491,7 +506,12 @@ class GovernanceInspectionControllerTest {
             formatVersion = "governance-read-model.v1",
             materializedAt = Instant.parse("2026-06-26T08:00:00Z"),
             provenance = GovernanceSourceProvenance(1L, 0L, null, "revision-1", ReadConsistency.INDEPENDENT_SOURCES),
-            currency = GovernanceCurrencyAssessment(SourceCurrency.UNKNOWN, SourceCurrency.UNKNOWN, "no fresh observation"),
+            currency =
+                GovernanceCurrencyAssessment(
+                    SourceCurrency.UNKNOWN,
+                    SourceCurrency.UNKNOWN,
+                    "no fresh observation",
+                ),
             registration = fact(FactAuthority.AUTHORITATIVE_PERSISTED, FactFreshness.CURRENT_AT_VERSION, 1L),
             declaredRunIdentity =
                 fact(

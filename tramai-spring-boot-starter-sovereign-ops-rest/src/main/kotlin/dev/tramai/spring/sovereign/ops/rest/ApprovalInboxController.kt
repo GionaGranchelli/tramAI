@@ -36,6 +36,7 @@ class ApprovalInboxController(
     private val queryService: ApprovalInboxQueryService,
 ) {
     @GetMapping
+    @Suppress("LongParameterList") // Spring binds these query parameters independently.
     fun search(
         @RequestParam(required = false) status: String?,
         @RequestParam(required = false) requiredRole: String?,
@@ -68,7 +69,10 @@ class ApprovalInboxController(
                                 dev.tramai.core.approval.gateway
                                     .ApproverRole(it)
                             } catch (e: IllegalArgumentException) {
-                                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid-approval-inbox-required-role")
+                                throw ResponseStatusException(
+                                    HttpStatus.BAD_REQUEST,
+                                    "invalid-approval-inbox-required-role",
+                                )
                             }
                         },
                     requestedBy = requestedBy,

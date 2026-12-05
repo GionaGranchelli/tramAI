@@ -91,7 +91,9 @@ class GovernanceProjectionTest {
         private val delegate: WorkloadControlPlaneQueries,
     ) : WorkloadControlPlaneQueries {
         override suspend fun listAuthoritative(): List<ClassifiedRead> =
-            delegate.listAuthoritative().map { ClassifiedRead(it.exposure, QueryConsistency.PROJECTION, it.observedVersion) }
+            delegate.listAuthoritative().map {
+                ClassifiedRead(it.exposure, QueryConsistency.PROJECTION, it.observedVersion)
+            }
 
         override suspend fun authoritative(
             workloadId: WorkloadId,

@@ -80,6 +80,8 @@ class GovernanceInspectionRestController(
     private val workloadQueries = workloadQueries.ifAvailable
 
     @GetMapping
+    // Spring binds each query parameter explicitly; early returns keep authorization failures visible.
+    @Suppress("LongParameterList", "ReturnCount")
     fun governance(
         @PathVariable workflowRunId: String,
         @RequestParam workloadId: String,
@@ -90,7 +92,10 @@ class GovernanceInspectionRestController(
         authority: OperatorAuthority,
     ): ResponseEntity<Any> {
         val scope =
-            validateScope(workflowRunId, workloadId, environmentId, deploymentId, configurationId, configurationVersion)
+            validateScope(
+                workflowRunId,
+                ValidatedGovernedScope(workloadId, environmentId, deploymentId, configurationId, configurationVersion),
+            )
                 ?: return invalidScope(workflowRunId)
         if (!authority.holds(OperatorCapability.INSPECT_GOVERNANCE)) return denied(workflowRunId)
         val scopeBinding = scope.authoritativeWorkloadBinding(workloadQueries)
@@ -120,7 +125,13 @@ class GovernanceInspectionRestController(
             is GovernanceQueryResult.UnsupportedFormat -> {
                 ResponseEntity
                     .status(HttpStatus.CONFLICT)
-                    .body(GovernanceInspectionResponse("UNSUPPORTED_FORMAT", workflowRunId, reasonCode = "UNSUPPORTED_FORMAT"))
+                    .body(
+                        GovernanceInspectionResponse(
+                            "UNSUPPORTED_FORMAT",
+                            workflowRunId,
+                            reasonCode = "UNSUPPORTED_FORMAT",
+                        ),
+                    )
             }
 
             is GovernanceQueryResult.InvalidStoredProjection -> {
@@ -137,6 +148,8 @@ class GovernanceInspectionRestController(
     }
 
     @GetMapping("/timeline")
+    // Spring binds each query parameter explicitly; early returns keep authorization failures visible.
+    @Suppress("LongParameterList", "ReturnCount")
     fun timeline(
         @PathVariable workflowRunId: String,
         @RequestParam workloadId: String,
@@ -147,7 +160,10 @@ class GovernanceInspectionRestController(
         authority: OperatorAuthority,
     ): ResponseEntity<Any> {
         val scope =
-            validateScope(workflowRunId, workloadId, environmentId, deploymentId, configurationId, configurationVersion)
+            validateScope(
+                workflowRunId,
+                ValidatedGovernedScope(workloadId, environmentId, deploymentId, configurationId, configurationVersion),
+            )
                 ?: return invalidScope(workflowRunId)
         if (!authority.holds(OperatorCapability.INSPECT_GOVERNANCE)) return denied(workflowRunId)
         val scopeBinding = scope.authoritativeWorkloadBinding(workloadQueries)
@@ -159,13 +175,17 @@ class GovernanceInspectionRestController(
         val service = timelineQueries ?: return unavailable(workflowRunId)
         val result = service.timeline(TimelineRequest(workflowRunId, scope.toQuery(workflowRunId)))
         val snapshot = result.governance as? GovernanceSection.Snapshot
-        if (snapshot != null && !scope.matchesProjection(snapshot.view, workflowRunId, scopeBinding.registrationVersion)) {
+        if (snapshot != null &&
+            !scope.matchesProjection(snapshot.view, workflowRunId, scopeBinding.registrationVersion)
+        ) {
             return scopeMismatch(workflowRunId)
         }
         return result.timelineResponse(workflowRunId)
     }
 
     @GetMapping("/reconstruction")
+    // Spring binds each query parameter explicitly; early returns keep authorization failures visible.
+    @Suppress("LongParameterList", "ReturnCount")
     fun reconstruction(
         @PathVariable workflowRunId: String,
         @RequestParam workloadId: String,
@@ -176,7 +196,10 @@ class GovernanceInspectionRestController(
         authority: OperatorAuthority,
     ): ResponseEntity<Any> {
         val scope =
-            validateScope(workflowRunId, workloadId, environmentId, deploymentId, configurationId, configurationVersion)
+            validateScope(
+                workflowRunId,
+                ValidatedGovernedScope(workloadId, environmentId, deploymentId, configurationId, configurationVersion),
+            )
                 ?: return invalidScope(workflowRunId)
         if (!authority.holds(OperatorCapability.INSPECT_GOVERNANCE)) return denied(workflowRunId)
         val scopeBinding = scope.authoritativeWorkloadBinding(workloadQueries)
@@ -206,7 +229,11 @@ class GovernanceInspectionRestController(
             is GovernanceSection.InvalidStoredProjection -> {
                 reconstructionFailure(
                     workflowRunId,
-                    if (governance.reason.startsWith(SCOPE_MISMATCH_REASON)) "SCOPE_MISMATCH" else "INVALID_STORED_PROJECTION",
+                    if (governance.reason.startsWith(SCOPE_MISMATCH_REASON)) {
+                        "SCOPE_MISMATCH"
+                    } else {
+                        "INVALID_STORED_PROJECTION"
+                    },
                     HttpStatus.CONFLICT,
                 )
             }
@@ -217,20 +244,25 @@ class GovernanceInspectionRestController(
         runId: String,
         status: String,
         httpStatus: HttpStatus,
-    ): ResponseEntity<Any> = ResponseEntity.status(httpStatus).body(ForensicReconstructionResponse(status, runId, reasonCode = status))
+    ): ResponseEntity<Any> =
+        ResponseEntity.status(httpStatus).body(
+            ForensicReconstructionResponse(status, runId, reasonCode = status),
+        )
 
     private fun validateScope(
         workflowRunId: String,
-        workloadId: String,
-        environmentId: String,
-        deploymentId: String,
-        configurationId: String,
-        configurationVersion: String,
+        scope: ValidatedGovernedScope,
     ): ValidatedGovernedScope? =
         runCatching {
-            listOf(workflowRunId, workloadId, environmentId, deploymentId, configurationId, configurationVersion)
-                .forEach { requireSafeScopeToken(it) }
-            ValidatedGovernedScope(workloadId, environmentId, deploymentId, configurationId, configurationVersion)
+            listOf(
+                workflowRunId,
+                scope.workloadId,
+                scope.environmentId,
+                scope.deploymentId,
+                scope.configurationId,
+                scope.configurationVersion,
+            ).forEach { requireSafeScopeToken(it) }
+            scope
         }.getOrNull()
 
     private fun invalidScope(runId: String): ResponseEntity<Any> =
@@ -264,7 +296,12 @@ private data class ValidatedGovernedScope(
     fun authoritativeWorkloadBinding(queries: WorkloadControlPlaneQueries?): WorkloadScopeBinding {
         if (queries == null) return WorkloadScopeBinding(ScopeMatch.UNAVAILABLE)
         return runBlocking {
-            val read = queries.authoritative(WorkloadId(workloadId), EnvironmentId(environmentId), DeploymentId(deploymentId))
+            val read =
+                queries.authoritative(
+                    WorkloadId(workloadId),
+                    EnvironmentId(environmentId),
+                    DeploymentId(deploymentId),
+                )
             val identity = read?.exposure?.identity
             if (identity == null) {
                 WorkloadScopeBinding(ScopeMatch.MISMATCH)

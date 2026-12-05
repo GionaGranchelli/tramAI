@@ -61,7 +61,11 @@ open class OperatorAuthTestApplication {
         }
 
     @Bean
-    @ConditionalOnProperty(prefix = "tramai.sovereign.ops", name = ["governance-test-endpoint-enabled"], havingValue = "true")
+    @ConditionalOnProperty(
+        prefix = "tramai.sovereign.ops",
+        name = ["governance-test-endpoint-enabled"],
+        havingValue = "true",
+    )
     open fun governanceInspectionRestController(
         governanceQueries: ObjectProvider<GovernanceQueryService>,
         timelineQueries: ObjectProvider<SemanticTimelineQuery>,

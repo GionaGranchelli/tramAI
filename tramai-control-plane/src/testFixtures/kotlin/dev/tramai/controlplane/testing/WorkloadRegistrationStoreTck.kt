@@ -86,7 +86,11 @@ abstract class WorkloadRegistrationStoreTck {
                 )
             val earlier =
                 WorkloadRegistrationFixtures.registration(
-                    identity = WorkloadRegistrationFixtures.identity(workload = "a-workload", configurationId = "a-config"),
+                    identity =
+                        WorkloadRegistrationFixtures.identity(
+                            workload = "a-workload",
+                            configurationId = "a-config",
+                        ),
                     configurationFingerprint = WorkloadRegistrationFixtures.fingerprint("sha256:bbbb"),
                 )
             store.create(later)

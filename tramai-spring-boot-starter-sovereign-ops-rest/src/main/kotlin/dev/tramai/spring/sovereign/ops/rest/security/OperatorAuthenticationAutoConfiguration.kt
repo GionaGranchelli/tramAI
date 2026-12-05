@@ -156,7 +156,10 @@ class OperatorAuthenticationAutoConfiguration {
     fun operatorPrincipalWebMvcConfigurer(
         properties: OperatorSecurityProperties,
         clock: Clock,
-    ): WebMvcConfigurer = OperatorPrincipalWebMvcConfigurer(operatorPrincipalResolver(properties, clock, approverRoleMapping(properties)))
+    ): WebMvcConfigurer =
+        OperatorPrincipalWebMvcConfigurer(
+            operatorPrincipalResolver(properties, clock, approverRoleMapping(properties)),
+        )
 
     /** Shape-validated approver-role mapping, shared by the policy bean and the identity chain. */
     private fun approverRoleMapping(properties: OperatorSecurityProperties): OperatorApproverRoleMapping =
@@ -207,7 +210,7 @@ class OperatorAuthenticationAutoConfiguration {
                 authorize.anyRequest().authenticated()
             }.exceptionHandling { exceptions ->
                 exceptions.accessDeniedHandler { _, response, _ ->
-                    response.status = 403
+                    response.status = jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN
                     response.contentType = "application/json"
                     response.writer.write("{\"status\":\"UNAUTHORIZED\",\"message\":\"missing-capability\"}")
                 }

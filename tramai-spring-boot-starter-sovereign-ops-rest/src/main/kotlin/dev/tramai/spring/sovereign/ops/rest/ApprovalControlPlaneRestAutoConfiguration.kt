@@ -95,7 +95,10 @@ class ApprovalControlPlaneRestAutoConfiguration {
         workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
         operatorSecurity: OperatorSecurityProperties,
     ): GovernanceInspectionRestController {
-        requireConfiguration(operatorSecurity.enabled.takeIf { it }, "tramai-rest-control-plane-requires-operator-security")
+        requireConfiguration(
+            operatorSecurity.enabled.takeIf { it },
+            "tramai-rest-control-plane-requires-operator-security",
+        )
         return GovernanceInspectionRestController(governanceQueries, timelineQueries, reconstructors, workloadQueries)
     }
 

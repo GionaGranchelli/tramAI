@@ -76,10 +76,15 @@ class ApprovalControlPlaneRestAutoConfigurationTest {
                     ApprovalControlPlaneRestAutoConfiguration::class.java,
                 ),
             ).withUserConfiguration(TestControlPlanesConfig::class.java, TestStoresConfig::class.java)
-            .withPropertyValues("tramai.sovereign.ops.rest-control-plane-enabled=true", "tramai.sovereign.ops.security.enabled=true")
-            .run { ctx ->
+            .withPropertyValues(
+                "tramai.sovereign.ops.rest-control-plane-enabled=true",
+                "tramai.sovereign.ops.security.enabled=true",
+            ).run { ctx ->
                 assertThat(ctx).hasSingleBean(GovernanceInspectionRestController::class.java)
-                val mappings = ctx.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java)
+                val mappings =
+                    ctx.getBean(
+                        org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java,
+                    )
                 val routes =
                     mappings.handlerMethods
                         .filterValues { it.beanType == GovernanceInspectionRestController::class.java }

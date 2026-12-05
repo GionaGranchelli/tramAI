@@ -487,7 +487,12 @@ class ApprovalControlPlaneControllerTest {
                             webRequest: org.springframework.web.context.request.NativeWebRequest,
                             binderFactory: org.springframework.web.bind.support.WebDataBinderFactory?,
                         ) = OperatorAuthority(
-                            OperatorPrincipal("reader", "https://issuer.example", Instant.parse("2026-06-26T08:00:00Z"), emptySet()),
+                            OperatorPrincipal(
+                                "reader",
+                                "https://issuer.example",
+                                Instant.parse("2026-06-26T08:00:00Z"),
+                                emptySet(),
+                            ),
                         )
                     },
                 ).build()

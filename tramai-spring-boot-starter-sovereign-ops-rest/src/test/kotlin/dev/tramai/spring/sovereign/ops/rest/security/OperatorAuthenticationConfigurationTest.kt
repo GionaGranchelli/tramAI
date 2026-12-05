@@ -77,7 +77,7 @@ class OperatorAuthenticationConfigurationTest {
     }
 
     @Test
-    fun `effectiveProtectedPaths structurally includes governance and cancellation routes regardless of configured paths`() {
+    fun `effective protected paths include governance and cancellation routes regardless of configured paths`() {
         val emptyPaths = emptyList<String>()
         val approvalOnly = listOf("/tramai/sovereign/approvals/**")
         val narrowProbe = listOf("/tramai/sovereign/workflows/probe-wf-*/runs/probe-run-*/cancel")
