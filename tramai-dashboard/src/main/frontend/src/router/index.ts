@@ -4,6 +4,16 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     {
+      path: "/workloads",
+      name: "workloads",
+      component: () => import("@/views/WorkloadsView.vue"),
+    },
+    {
+      path: "/workloads/:workloadId/environments/:environmentId/deployments/:deploymentId",
+      name: "workload-detail",
+      component: () => import("@/views/WorkloadsView.vue"),
+    },
+    {
       path: '/',
       name: 'workflows',
       component: () => import('@/views/WorkflowListView.vue'),
