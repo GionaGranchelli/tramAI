@@ -41,3 +41,24 @@ function pendingRead() {
   const promise = new Promise<ControlPlaneResult<WorkloadRegistrationView>>(done => { resolve = done })
   return { promise, resolve }
 }
+
+it('rejects a registration returned for a different deployment', async () => {
+  const request = pendingRead()
+  const scope = effectScope()
+  try {
+    const read = scope.run(() => useWorkloadRead(() => ({
+      path: '/west',
+      params: { ...registration, deploymentId: 'west' },
+    }), {
+      listWorkloads: vi.fn(),
+      getWorkloadAuthoritative: () => request.promise,
+    }))!
+    request.resolve({ ok: true, data: registration })
+    await request.promise
+    expect(read.detail.value).toBeUndefined()
+    expect(read.error.value).toBe('The server returned a different deployment scope.')
+    expect(read.loading.value).toBe(false)
+  } finally {
+    scope.stop()
+  }
+})
