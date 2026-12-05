@@ -38,8 +38,9 @@ The broader architecture work is intentionally split across later releases:
 | **0.8.0** | Governance DX & Intelligence |
 | **0.9.0** | Enterprise Deployment & Security |
 | **0.10.0** | Governed Learning & Optimization |
+| **0.11.0** | Durable Workflow Composition |
 
-See [`LONG-TERM-ROADMAP-0.7-0.10.md`](LONG-TERM-ROADMAP-0.7-0.10.md).
+See [`LONG-TERM-ROADMAP-0.7-0.11.md`](LONG-TERM-ROADMAP-0.7-0.11.md).
 
 A later feature may impose an architecture constraint on 0.7 without becoming a 0.7 implementation commitment.
 

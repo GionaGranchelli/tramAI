@@ -1,7 +1,8 @@
 # Sovereign Durable Orchestration Patterns (SDO)
 
-> **Status:** Supporting design material, not release scope authority.  
-> **Release ownership:** Defined by [`../LONG-TERM-ROADMAP-0.7-0.10.md`](../LONG-TERM-ROADMAP-0.7-0.10.md) and the authoritative release roadmaps: [`../ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md`](../ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md), [`../ROADMAP-0.9.0-ENTERPRISE-DEPLOYMENT-AND-SECURITY.md`](../ROADMAP-0.9.0-ENTERPRISE-DEPLOYMENT-AND-SECURITY.md), and [`../ROADMAP-0.10.0-GOVERNED-LEARNING-AND-OPTIMIZATION.md`](../ROADMAP-0.10.0-GOVERNED-LEARNING-AND-OPTIMIZATION.md).  
+> **Status:** Supporting design material, not release scope authority.
+>
+> **Release ownership:** Defined by [`../LONG-TERM-ROADMAP-0.7-0.11.md`](../LONG-TERM-ROADMAP-0.7-0.11.md) and the authoritative release roadmaps: [`../ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md`](../ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md), [`../ROADMAP-0.9.0-ENTERPRISE-DEPLOYMENT-AND-SECURITY.md`](../ROADMAP-0.9.0-ENTERPRISE-DEPLOYMENT-AND-SECURITY.md), [`../ROADMAP-0.10.0-GOVERNED-LEARNING-AND-OPTIMIZATION.md`](../ROADMAP-0.10.0-GOVERNED-LEARNING-AND-OPTIMIZATION.md), and [`../ROADMAP-0.11.0-DURABLE-WORKFLOW-COMPOSITION.md`](../ROADMAP-0.11.0-DURABLE-WORKFLOW-COMPOSITION.md).
 > **Purpose:** Define TramAI's sovereignty-first, governance-native durable orchestration extensions inspired by Temporal.io — staged as **Stage 1 (Light)** → **Stage 2 (Full Refinement)** — without adopting Temporal's mandatory server cluster, implicit event-sourced replay, or blind activity model.
 
 ---
@@ -49,14 +50,14 @@ Every `SDO-*` capability follows a disciplined two-stage lifecycle so TramAI nev
 | ID | Capability | Target Release | Stage 1 (Light) Scope | Stage 2 (Full Refinement) Scope | Prerequisites | Stage 1 Status | Stage 2 Status |
 |---|---|---|---|---|---|---|---|
 | `SDO-1` | Sovereign Task Queues & Trust-Zone Worker Routing | **0.9.0** | Run-level `ExecutionPlacementRequirement`, JDBC indexed claim filter (`WorkflowLeaseStore`), `WorkerConfig` + `WorkflowBindingRegistry` version/capability match, `ALERT_ONLY` starvation detection, TCK | Enterprise `WorkerPlacementAuthority` (OIDC/mTLS/DB-role attestation), `REQUIRE_RECOVERY` & `EXPIRE_TERMINAL` starvation policies, control-plane queue-health views | 0.7/0.8 trust-zone & workload identity contracts | `PLANNED` | `PLANNED` |
-| `SDO-2` | Zero-Knowledge Encrypted Payload Codec & Least-Privilege Inspection | **0.9.0** | `EncryptedPayloadEnvelope` + `PayloadProtectionCodec` SPI, local `KeyRing` AES-256-GCM with AAD binding, `EncryptingWorkflowStateCodec<S>`, strict fail-closed plaintext guard, `allowLegacyPlaintextRead = false`, TCK | Unified protection across approval args / resume credentials / evidence attachments, OIDC `POST .../payload/reveal` + audit outbox, Vault/KMS/HSM envelope adapters, bounded key-rotation re-encryption & retirement guards | 0.9.0 `KeyProvider`/`KeyRing` base contract | `PLANNED` | `PLANNED` |
+| `SDO-2` | Encrypted Payload Protection & Least-Privilege Inspection | **0.9.0** | `EncryptedPayloadEnvelope` + `PayloadProtectionCodec` SPI, local `KeyRing` AES-256-GCM with AAD binding, `EncryptingWorkflowStateCodec<S>`, strict fail-closed plaintext guard, `allowLegacyPlaintextRead = false`, TCK | Unified protection across approval args / resume credentials / evidence attachments, OIDC `POST .../payload/reveal` + audit outbox, Vault/KMS/HSM envelope adapters, bounded key-rotation re-encryption & retirement guards | 0.9.0 `KeyProvider`/`KeyRing` base contract | `PLANNED` | `PLANNED` |
 | `SDO-6C` | Step-Level Progress Heartbeats | **0.9.0** | Optional `heartbeatTimeout` + `stepContext.heartbeat(cursor?)` persisted on existing `StepAttemptRecord` (zero new tables), fast-fail `STEP_HEARTBEAT_TIMEOUT` | Built-in heartbeat integration in `codexStep`, `hermesStep`, streaming/batch LLM steps, OTel metrics | `StepAttemptRecord` & `LeaseRenewalLoop` | `PLANNED` | `PLANNED` |
 | `SDO-3` | Governed Signals, Validated Updates & Mid-Flight Governance Control | **0.10.0** *(0.8.0 arch commitment)* | `WorkflowSignalStore` (JDBC, idempotent, cancellation-fenced), `awaitSignalStep`, suspended-run `updateHandler` CAS + outbox, monotonic `RECLASSIFY` & `PAUSE` step-boundary check, TCK | OIDC REST signal & update endpoints, approval-with-amendment UI/inbox flow, SIEM/DLP webhook adapters for `RECLASSIFY`/`PAUSE`, `SemanticTimeline` enrichment | 0.8.0 Workflow DSL 2.0 & Approval Lifecycle; 0.9.0 `SDO-2` encryption | `PLANNED` | `PLANNED` |
 | `SDO-4` | Indexed Run Visibility & Audited Batch Operations | **0.10.0** | Indexed canonical governance columns + `WorkflowRunVisibilityStore` (fixed governance attributes, extensible filter model, keyset pagination), `BatchOperationService` with `BATCH_CANCEL` (`maxAffectedRuns` cap, per-run CAS + `batchOperationId` audit outbox), TCK | OIDC REST preview/submit/stop endpoints, Dashboard 2.0 fleet search & batch-incident UI, additional extensible batch actions (`BATCH_SIGNAL`, `BATCH_CLEAR_RECOVERY`) | `SDO-1` queue attribute; ADR-021 cancellation fence | `PLANNED` | `PLANNED` |
-| `SDO-5` | Governed Compensation & Saga Semantics | **0.10.0** *(builds on 0.8.0 §2.9)* | `CompensationStep` DSL + build-time idempotency/reversibility validation, durable LIFO compensation stack, `WorkflowRunner` policy-evaluated reverse traversal, auto on Fail/Deny + manual on Cancel, honest terminal states, TCK | OIDC `POST .../compensate` endpoint, `safeWhenForwardOutcomeUnknown` operator reconciliation flows, `SemanticTimeline` remediation manifest & Dashboard UI | 0.8.0 §2.9 `EffectReversibility` metadata | `PLANNED` | `PLANNED` |
-| `SDO-6A` | Governed Sub-Workflows | **0.10.0** | Typed `childWorkflowStep<S, I, O>`, independent child trust-zone/queue placement, `(parentRunId, rootRunId)` lineage, `CANCEL_CHILD` (default) / `ABANDON` parent-close policy, TCK | Cascading parent-budget enforcement, hierarchical `SemanticTimeline` tree view in control plane / Dashboard 2.0 | `SDO-1` run-level sovereign queues | `PLANNED` | `PLANNED` |
-| `SDO-6B` | Nested Branch Checkpointing & Child-Based Durable Fan-Out | **0.10.0** | Serializable `stepPath: List<StepCursor>` (backward-compatible with `nextStepIndex`) enabling suspension inside `branchStep`; `parallelChildWorkflowsStep` reusing `SDO-6A`, TCK | Concurrency/rate limits on child fan-out, partial-failure aggregation policies (`FAIL_FAST` vs `COLLECT_ALL`), Kotlin DSL 2.0 ergonomics | `SDO-6A` (`childWorkflowStep`) & 0.8.0 Workflow DSL 2.0 | `PLANNED` | `PLANNED` |
-| `SDO-6D` | Append-Only Checkpoint History & Governed Reset | **Post-0.10 / 1.0-readiness** | Optional append-only `tramai_workflow_checkpoint_history` (encrypted via `SDO-2`, bounded retention), `WorkflowResetService` forking a new run (`resetFromRunId`, `resetFromRevision`) and marking original `SUPERSEDED_BY_RESET` | OIDC `POST .../reset` (`RESET_WORKFLOW`), policy compatibility re-verification before fork, Dashboard 2.0 time-travel fork UX | `SDO-2` encryption + retention policy | `PLANNED` | `PLANNED` |
+| `SDO-5` | Governed Compensation & Saga Semantics | **0.11.0** *(builds on 0.8.0 §2.9)* | `CompensationStep` DSL + build-time idempotency/reversibility validation, durable LIFO compensation stack, `WorkflowRunner` policy-evaluated reverse traversal, auto on Fail/Deny + manual on Cancel, honest terminal states, TCK | OIDC `POST .../compensate` endpoint, `safeWhenForwardOutcomeUnknown` operator reconciliation flows, `SemanticTimeline` remediation manifest & Dashboard UI | 0.8.0 §2.9 `EffectReversibility` metadata | `PLANNED` | `PLANNED` |
+| `SDO-6A` | Governed Sub-Workflows | **0.11.0** | Typed `childWorkflowStep<S, I, O>`, independent child trust-zone/queue placement, `(parentRunId, rootRunId)` lineage, `CANCEL_CHILD` (default) / `ABANDON` parent-close policy, TCK | Cascading parent-budget enforcement, hierarchical `SemanticTimeline` tree view in control plane / Dashboard 2.0 | `SDO-1` run-level sovereign queues | `PLANNED` | `PLANNED` |
+| `SDO-6B` | Nested Branch Checkpointing & Child-Based Durable Fan-Out | **0.11.0** | Versioned serializable `stepPath: List<StepCursor>` with explicit legacy `nextStepIndex` decoding and rolling-upgrade fence; `parallelChildWorkflowsStep` reusing `SDO-6A`, TCK | Concurrency/rate limits on child fan-out, partial-failure aggregation policies (`FAIL_FAST` vs `COLLECT_ALL`), Kotlin DSL 2.0 ergonomics | `SDO-6A` (`childWorkflowStep`) & 0.8.0 Workflow DSL 2.0 | `PLANNED` | `PLANNED` |
+| `SDO-6D` | Append-Only Checkpoint History & Governed Reset | **Post-0.11 / 1.0-readiness** | Optional append-only `tramai_workflow_checkpoint_history` (encrypted via `SDO-2`, bounded retention), `WorkflowResetService` forking a new run (`resetFromRunId`, `resetFromRevision`) and marking original `SUPERSEDED_BY_RESET` | OIDC `POST .../reset` (`RESET_WORKFLOW`), policy compatibility re-verification before fork, Dashboard 2.0 time-travel fork UX | `SDO-2` encryption + retention policy | `PLANNED` | `PLANNED` |
 
 ---
 
@@ -96,14 +97,15 @@ TramAI currently enforces trust zones at the **provider boundary** (`TrustZonePo
    - `CheckpointPoller` scoping is an optimization, **never** the security boundary.
    - `WorkflowLeaseStore.claim(...)` / `JdbcWorkflowCheckpointStore` atomically enforces at claim time:
      1. `checkpoint.execution_queue IN (:authorizedQueues)`
-     2. `checkpoint.required_capabilities ⊆ :attestedCapabilities`
+     2. `checkpoint.required_capabilities ⊆ :authorizedCapabilities` (operator-controlled registration in Stage 1; verified placement authority in Stage 2)
      3. `(checkpoint.workflow_name, checkpoint.definition_version) IN (:boundDefinitions)`
      4. `checkpoint.lifecycle_status IS NULL` and `checkpoint.recovery_state = 'NORMAL'`
      5. `checkpoint.next_eligible_at <= :now`
    - Incompatible workers **never** acquire the lease and **never** decode `statePayload`.
-5. **Worker attestation (`WorkerPlacementAuthority` SPI):**
-   - Stage 1 uses `WorkerConfig` (`poolName`, `capabilityLabels`) + bound definitions from `WorkflowBindingRegistry`.
-   - Stage 2 adds `WorkerPlacementAuthority` (mapping verified OIDC workload identity / mTLS / DB role to maximum allowed queues & capabilities so a worker cannot self-assert an unauthorized zone).
+5. **Worker identity and capability trust boundary:**
+   - Stage 1 is scoped to one trusted deployment: operator-controlled worker registration/configuration supplies `WorkerConfig` (`poolName`, `capabilityLabels`) and bound definitions from `WorkflowBindingRegistry`. A worker process cannot choose or mutate its own registered capability labels.
+   - This configuration is an administrative trust assumption, not cryptographic attestation. Stage 1 does not claim isolation from a hostile worker process or compromised deployment credentials.
+   - Stage 2 adds `WorkerPlacementAuthority` (mapping verified OIDC workload identity / mTLS / DB role to maximum allowed queues & capabilities). For deployments with independently administered or untrusted workers, verified placement authority is required before claim results establish trust-zone identity.
 6. **Schedule-to-Start SLA (`QueueStarvationPolicy`):**
    - Defaults to `ALERT_ONLY` (emits `WORKFLOW_QUEUE_STARVED` event + metric + governance finding; keeps run queued so transient infra outages recover cleanly).
    - Time-sensitive workloads can opt into `REQUIRE_RECOVERY` or `EXPIRE_TERMINAL` via policy.
@@ -129,7 +131,7 @@ TramAI currently enforces trust zones at the **provider boundary** (`TrustZonePo
 
 ---
 
-## 4. `SDO-2`: Zero-Knowledge Encrypted Payload Codec & Least-Privilege Inspection (Target: `0.9.0`)
+## 4. `SDO-2`: Encrypted Payload Protection & Least-Privilege Inspection (Target: `0.9.0`)
 
 ### Problem Statement
 - `WorkflowStateCodec<S>` currently persists `statePayload` as plaintext in `tramai_workflow_checkpoints`.
@@ -155,7 +157,7 @@ TramAI currently enforces trust zones at the **provider boundary** (`TrustZonePo
        val workflowName: String,
        val workflowId: String,
        val classification: String? = null,
-       val tenantId: String? = null,
+       val tenantId: String,
    )
 
    data class EncryptedPayloadEnvelope(
@@ -172,7 +174,9 @@ TramAI currently enforces trust zones at the **provider boundary** (`TrustZonePo
    }
    ```
 3. **Cryptographic context binding (AAD):**
-   - Authenticated encryption (AES-256-GCM / KMS envelope) binds `(kind, workflowName, workflowId, classification)` as Associated Authenticated Data (AAD), preventing ciphertext transplantation across runs or record types.
+   - Authenticated encryption (AES-256-GCM / KMS envelope) binds `(kind, tenantId, workflowName, workflowId, classification)` as Associated Authenticated Data (AAD), preventing ciphertext transplantation across tenants, runs, or record types.
+   - `tenantId` is required in every `PayloadProtectionContext`, including single-tenant deployments (which use an explicit configured tenant identity). It is included in key selection and AAD and has one canonical non-empty encoding; missing or aliased tenant identities fail closed.
+   - The runtime must obtain plaintext and key access to execute a workflow. This design provides encryption at rest and opaque database/control-plane inspection by default; it is not zero-knowledge encryption. A control-plane reveal path requires separate authorization and audit.
 4. **Decorator integration (zero `WorkflowRunner` complexity):**
    - `EncryptingWorkflowStateCodec<S>` wraps any `WorkflowStateCodec<S>` inside `WorkflowPersistence<S>`; `WorkflowRunner` remains encryption-agnostic.
 5. **Fail-closed plaintext guard (default strict):**
@@ -197,7 +201,7 @@ TramAI currently enforces trust zones at the **provider boundary** (`TrustZonePo
 |---|---|
 | `CONFIDENTIAL`/`RESTRICTED` run admitted in sovereign strict posture without `PayloadProtectionCodec` | Refused fail-closed before persisting any state |
 | Legacy plaintext checkpoint encountered with default `allowLegacyPlaintextRead = false` | Fails closed with explicit codec error |
-| Ciphertext moved from `run-A` to `run-B` in DB | GCM/envelope AAD verification fails closed |
+| Ciphertext moved across tenant, run, or payload kind in DB | GCM/envelope AAD verification fails closed |
 | Historical `keyId` retired or unavailable | Fails closed (`MissingDecryptionKey`), never returns raw ciphertext |
 | Operator invokes `.../payload/reveal` without `REVEAL_PAYLOAD` or without `reason` | Existence-blind HTTP 403/400 + refusal audit outbox record |
 
@@ -276,7 +280,7 @@ External interactions with in-flight/suspended runs are currently limited to bin
 
 ---
 
-## 7. `SDO-5`: Governed Compensation & Saga Semantics (Target: `0.10.0`; Builds on `0.8.0` §2.9)
+## 7. `SDO-5`: Governed Compensation & Saga Semantics (Target: `0.11.0`; Builds on `0.8.0` §2.9)
 
 ### Problem Statement
 In [ADR-021](../adr/adr-021.md), cancelling a run after admitted effects (`admission_sequence > 0`) honestly marks it `CANCELLED_UNCERTAIN` without claiming rollback. Once 0.8.0 (§2.9) introduces `EffectReversibility` metadata (`READ_ONLY`, `REVERSIBLE`, `COMPENSATABLE`, `IRREVERSIBLE`, `UNKNOWN`), TramAI needs durable, policy-governed forward remediation for multi-step workflows.
@@ -321,18 +325,20 @@ In [ADR-021](../adr/adr-021.md), cancelling a run after admitted effects (`admis
 - **Problem:** `LeaseRenewalLoop` renews the workflow lease on a background timer even if a long-running LLM/`codexStep`/`hermesStep`/batch step is deadlocked.
 - **Design:** Opt-in `heartbeatTimeout` on step configs + `stepContext.heartbeat(cursor?)` updating `lastHeartbeatAt` and optional progress cursor on the **existing `StepAttemptRecord`** (zero new tables). Missing heartbeats fail fast with `STEP_HEARTBEAT_TIMEOUT`; idempotent retries can read the recorded cursor.
 
-### `SDO-6A`: Governed Sub-Workflows (Target: `0.10.0`)
+### `SDO-6A`: Governed Sub-Workflows (Target: `0.11.0`)
 - **Problem:** Workflows in a general zone sometimes need isolated compute in a stricter enclave without leaking full parent state `S` across trust zones (why `SDO-1` rejected mid-run step handoffs).
 - **Design:** `childWorkflowStep<S, I, O>` invokes a typed child workflow (optionally pinned to a stricter `ExecutionQueueId` and policy) with explicit typed input `I` and typed redacted output `O`. Parent checkpoints `(childWorkflowName, childWorkflowId)` and suspends; child records `(parentRunId, rootRunId)` for unified forensic lineage.
 - **Parent-close policy:** `CANCEL_CHILD` *(default — parent ADR-021 cancellation propagates governed cancellation to active children)* or `ABANDON` *(explicit opt-in)*.
 
-### `SDO-6B`: Nested Branch Checkpointing & Child-Based Durable Fan-Out (Target: `0.10.0`)
+### `SDO-6B`: Nested Branch Checkpointing & Child-Based Durable Fan-Out (Target: `0.11.0`)
 - **Problem:** `WorkflowBuilder` currently rejects suspending steps inside `branchStep` (`TOP_LEVEL_CHECKPOINT` only), and `ParallelWorkflowStep` runs in-memory via `async/awaitAll` (marked `UNSAFE` on crash).
 - **Design:**
-  - Replace flat `nextStepIndex: Int` with serializable `stepPath: List<StepCursor>` (backward-compatible with existing top-level integer checkpoints) so `branchStep` supports `delayStep`, `awaitSignalStep`, approval gates, and `childWorkflowStep`.
+  - Introduce an explicitly versioned checkpoint representation. Legacy records containing `nextStepIndex` decode as a top-level cursor; new writers emit a versioned `stepPath: List<StepCursor>`. Never infer a nested path from malformed, missing, or ambiguous legacy data.
+  - During rolling deployment, old workers may claim only legacy-compatible top-level checkpoints. The store or deployment version fence must prevent old workers from claiming nested-path checkpoints until every eligible worker understands the new format; new readers continue to decode legacy records for the declared migration window. Tests cover legacy decode, new-format round trips, mixed-version workers, and rejection of unsupported formats.
+  - With the versioned representation, `branchStep` can support `delayStep`, `awaitSignalStep`, approval gates, and `childWorkflowStep`.
   - Add `parallelChildWorkflowsStep` reusing `SDO-6A` for durable per-item fan-out (each branch item gets its own durable child run, checkpoint, retry, and budget — no second parallel execution engine).
 
-### `SDO-6D`: Append-Only Checkpoint History & Governed Reset (Target: `Post-0.10 / 1.0-readiness`)
+### `SDO-6D`: Append-Only Checkpoint History & Governed Reset (Target: `Post-0.11 / 1.0-readiness`)
 - **Problem:** `JdbcWorkflowCheckpointStore` overwrites checkpoint rows in place per revision, preventing recovery-by-fork from an earlier safe step after fixing a prompt or policy.
 - **Design:**
   - Optional append-only `tramai_workflow_checkpoint_history` table (encrypted via `SDO-2`, bounded by explicit retention policy).

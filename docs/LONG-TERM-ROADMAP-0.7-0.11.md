@@ -1,7 +1,7 @@
-# TramAI Long-Term Product Roadmap — 0.7.0 to 0.10.0
+# TramAI Long-Term Product Roadmap — 0.7.0 to 0.11.0
 
-> **Status:** Long-range product direction  
-> **Purpose:** Keep each release coherent while preserving the architectural direction already explored in the 0.7 roadmap work.  
+> **Status:** Long-range product direction
+> **Purpose:** Keep each release coherent while preserving the architectural direction already explored in the 0.7 roadmap work.
 > **Rule:** A future architectural concern may constrain an earlier design without becoming an earlier release commitment.
 
 ---
@@ -20,7 +20,7 @@ The cross-release Governance Assurance Program establishes: **GAP-100** regulato
 
 ## 1. Product progression
 
-TramAI should progress through four distinct product questions rather than attempt to answer all of them in one release.
+TramAI should progress through distinct product questions rather than attempt to answer all of them in one release.
 
 | Release | Theme | Product question | Authoritative roadmap |
 |---|---|---|---|
@@ -28,6 +28,7 @@ TramAI should progress through four distinct product questions rather than attem
 | **0.8.0** | **Governance DX & Intelligence** | Can developers define, test, simulate, and reason about governance easily? | [`ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md`](ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md) |
 | **0.9.0** | **Enterprise Deployment & Security** | Can an enterprise adopt, secure, and operate TramAI without building the surrounding platform layer itself? | [`ROADMAP-0.9.0-ENTERPRISE-DEPLOYMENT-AND-SECURITY.md`](ROADMAP-0.9.0-ENTERPRISE-DEPLOYMENT-AND-SECURITY.md) |
 | **0.10.0** | **Governed Learning & Optimization** | Can TramAI learn from and optimize governed execution without weakening governance? | [`ROADMAP-0.10.0-GOVERNED-LEARNING-AND-OPTIMIZATION.md`](ROADMAP-0.10.0-GOVERNED-LEARNING-AND-OPTIMIZATION.md) |
+| **0.11.0** | **Durable Workflow Composition** | Can governed workflows compose child executions and recover or compensate with explicit durable semantics? | [`ROADMAP-0.11.0-DURABLE-WORKFLOW-COMPOSITION.md`](ROADMAP-0.11.0-DURABLE-WORKFLOW-COMPOSITION.md) |
 
 Potential **1.0** work starts only when the critical public contracts required for a stable governed-AI platform are mature enough for a long-term compatibility commitment.
 
@@ -187,7 +188,7 @@ See [`ROADMAP-0.9.0-ENTERPRISE-DEPLOYMENT-AND-SECURITY.md`](ROADMAP-0.9.0-ENTERP
 - retirement guard while persisted data still references an old key;
 - auditable privileged key lifecycle actions;
 - adapters for Vault/KMS/HSM systems as separately scoped integrations;
-- unified zero-knowledge `PayloadProtectionCodec` and AAD-bound `EncryptedPayloadEnvelope` (`SDO-2`) separating cleartext governance metadata from encrypted payloads, with fail-closed strict plaintext guard, safe `allowLegacyPlaintextRead = false` migration default, and OIDC-audited `REVEAL_PAYLOAD` control-plane reveal.
+- unified encrypted-payload `PayloadProtectionCodec` and tenant-bound AAD `EncryptedPayloadEnvelope` (`SDO-2`) separating cleartext governance metadata from encrypted payloads, with fail-closed strict plaintext guard, safe `allowLegacyPlaintextRead = false` migration default, and OIDC-audited `REVEAL_PAYLOAD` control-plane reveal.
 
 ### Sovereign worker routing and liveness
 
@@ -289,14 +290,29 @@ Optimization may choose or further constrain. It may never create authority.
 
 - governed signals, validated updates on suspended runs, and monotonic mid-flight `RECLASSIFY`/`PAUSE` governance signals (`SDO-3`);
 - JDBC-native indexed run visibility over extensible fixed canonical governance attributes plus audited `BATCH_CANCEL` over an extensible forensic batch envelope (`SDO-4`);
-- governed LIFO compensation over 0.8 effect-reversibility metadata with zero policy bypass, automatic on failure/denial and manual on cancel (`SDO-5`);
-- governed typed sub-workflows with cross-zone isolation (`SDO-6A`) plus nested `branchStep` path-cursor checkpointing and child-based durable fan-out (`SDO-6B`).
+- compensation, child workflows, and nested checkpointing/fan-out are intentionally reserved for 0.11 (`SDO-5`, `SDO-6A`, `SDO-6B`).
 
 Detailed contracts and Stage 1 (Light) → Stage 2 (Full Refinement) tracking live in [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md).
 
 ---
 
-# 6. Architecture commitments across releases
+# 6. TramAI 0.11.0 — Durable Workflow Composition
+
+## Release thesis
+
+> **Compose durable workflows across explicit child boundaries, and recover from partial effects with honest, policy-governed semantics.**
+
+See [`ROADMAP-0.11.0-DURABLE-WORKFLOW-COMPOSITION.md`](ROADMAP-0.11.0-DURABLE-WORKFLOW-COMPOSITION.md).
+
+Candidate scope:
+
+- governed compensation and saga semantics built on 0.8 effect-reversibility metadata (`SDO-5`);
+- typed child workflows with independent placement and lineage (`SDO-6A`);
+- versioned nested branch checkpointing and child-based durable fan-out (`SDO-6B`).
+
+This is a candidate release boundary, not a feature-completion claim. Each implementation slice still requires an ADR where architectural boundaries change, threat review, migration contracts, and capacity/prioritization review.
+
+# 7. Architecture commitments across releases
 
 Later releases may influence earlier architecture only where a wrong earlier design would make the later capability unsafe or incompatible.
 
@@ -318,9 +334,9 @@ Examples:
 | Effect-aware governance/compensation | 0.7 cancellation and evidence must distinguish fencing future execution from reversing or compensating external effects that already occurred |
 | Enforcement provenance | 0.7 evidence/query contracts must preserve the difference between authoritative enforcement, partial instrumentation, observation, and imported evidence |
 | Sovereign worker routing (`SDO-1`) | Run-level `ExecutionPlacementRequirement` and store-enforced claiming in 0.9 must not leak `tramai-security` dependencies into `tramai-orchestration` |
-| Zero-knowledge payload codec (`SDO-2`) | `WorkflowStateCodec` stays a clean wrappable serialization boundary in 0.8 so encryption decorators and AAD context binding plug in cleanly in 0.9 |
+| Encrypted payload protection (`SDO-2`) | `WorkflowStateCodec` stays a clean wrappable serialization boundary in 0.8 so encryption decorators and tenant-bound AAD context binding plug in cleanly in 0.9 |
 | Governed signals & updates (`SDO-3`) | 0.8 Workflow DSL 2.0 and approval lifecycle refinement must not hardcode approval-only suspension assumptions |
-| Governed compensation & sub-workflows (`SDO-5` / `SDO-6`) | 0.8 `EffectReversibility` metadata stays strictly separated from execution; cross-zone delegation relies on typed child workflows (`SDO-6A`) rather than shared-state step handoff |
+| Governed compensation & sub-workflows (`SDO-5` / `SDO-6`) | 0.8 `EffectReversibility` metadata stays strictly separated from execution; cross-zone delegation relies on typed child workflows (`SDO-6A`, targeted for 0.11) rather than shared-state step handoff |
 
 Core rule:
 
@@ -328,7 +344,7 @@ Core rule:
 
 ---
 
-# 7. Release discipline
+# 8. Release discipline
 
 A proposed capability belongs in a release only when it answers that release's primary product question.
 
@@ -343,11 +359,11 @@ Default to the later release when the answer is uncertain.
 
 ---
 
-# 8. Documentation authority
+# 9. Documentation authority
 
 Release ownership is determined in this order:
 
-1. `LONG-TERM-ROADMAP-0.7-0.10.md` — cross-release sequence;
+1. `LONG-TERM-ROADMAP-0.7-0.11.md` — cross-release sequence;
 2. the release-specific top-level roadmap file — release scope and acceptance boundary;
 3. `design/` notes — supporting architecture, invariants, threat analysis, and implementation ideas.
 
@@ -355,9 +371,9 @@ Historical version labels inside `design/` notes never override the active relea
 
 ---
 
-# 9. Path toward 1.0
+# 10. Path toward 1.0
 
-1.0 should not be scheduled merely because 0.10 is complete.
+1.0 should not be scheduled merely because 0.11 is complete.
 
 A 1.0 decision should instead evaluate whether TramAI has stable contracts for the parts organizations must safely depend on, including:
 
@@ -371,6 +387,6 @@ A 1.0 decision should instead evaluate whether TramAI has stable contracts for t
 - security and deployment expectations;
 - upgrade/migration guarantees.
 
-Append-only checkpoint history with governed reset (`SDO-6D`) and Stage 2 refinements of `SDO-1..6` are tracked in [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md) as post-0.10 / 1.0-readiness maturity candidates.
+Append-only checkpoint history with governed reset (`SDO-6D`) and Stage 2 refinements of `SDO-1..6` are tracked in [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md) as post-0.11 / 1.0-readiness maturity candidates.
 
 > **The goal is not to reach 1.0 quickly. The goal is to make a 1.0 compatibility promise worth trusting.**

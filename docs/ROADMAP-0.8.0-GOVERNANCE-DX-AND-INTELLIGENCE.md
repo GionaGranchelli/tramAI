@@ -3,7 +3,7 @@
 > **Status:** Authoritative release roadmap for TramAI 0.8.0  
 > **Depends on:** TramAI 0.7.0 Governed AI Control Plane  
 > **Purpose:** Make governance easier to define, test, simulate, debug, and explain without creating parallel runtime semantics.  
-> **Long-term sequence:** [`LONG-TERM-ROADMAP-0.7-0.10.md`](LONG-TERM-ROADMAP-0.7-0.10.md)
+> **Long-term sequence:** [`LONG-TERM-ROADMAP-0.7-0.11.md`](LONG-TERM-ROADMAP-0.7-0.11.md)
 
 ---
 
@@ -152,13 +152,13 @@ No new generic regulation engine, full ISO clause catalogue, managed production 
 
 ---
 
-### 2.11 Architecture commitments for 0.9 / 0.10 durable orchestration (no added 0.8 scope)
+### 2.11 Architecture commitments for 0.9 / 0.10 / 0.11 durable orchestration (no added 0.8 scope)
 
 This section adds **zero new implementation scope** to 0.8.0; it preserves three lightweight compatibility seams required by [`design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md`](design/SOVEREIGN-DURABLE-ORCHESTRATION-PATTERNS.md):
 
-1. **Suspension extensibility (§2.1, §2.7):** Workflow DSL 2.0 and Approval Lifecycle Refinement must not hardcode approval-only suspension assumptions so governed signals/updates (`SDO-3`) and nested branch path cursors (`SDO-6B`) plug in cleanly in 0.10.0.
-2. **Wrappable serialization boundary:** `WorkflowStateCodec` stays a clean, decorator-friendly serialization seam so zero-knowledge payload protection (`SDO-2`) wraps it cleanly in 0.9.0 without modifying `WorkflowRunner`.
-3. **Metadata-only effect semantics (§2.9):** `EffectReversibility` metadata remains strictly separated from execution so LIFO governed compensation (`SDO-5`) can build cleanly on it in 0.10.0.
+1. **Suspension extensibility (§2.1, §2.7):** Workflow DSL 2.0 and Approval Lifecycle Refinement must not hardcode approval-only suspension assumptions so governed signals/updates (`SDO-3`) can integrate in 0.10.0 and nested branch path cursors (`SDO-6B`) can integrate in 0.11.0.
+2. **Wrappable serialization boundary:** `WorkflowStateCodec` stays a clean, decorator-friendly serialization seam so encrypted payload protection (`SDO-2`) wraps it cleanly in 0.9.0 without modifying `WorkflowRunner`.
+3. **Metadata-only effect semantics (§2.9):** `EffectReversibility` metadata remains strictly separated from execution so LIFO governed compensation (`SDO-5`) can build cleanly on it in 0.11.0.
 
 ---
 
@@ -228,4 +228,4 @@ The same inputs and policy semantics must not produce one meaning in simulation 
 
 Detailed documents under [`design/`](design/) preserve architecture explorations created during earlier roadmap work. Their internal historical version labels do not determine implementation ownership.
 
-This file and `LONG-TERM-ROADMAP-0.7-0.10.md` determine 0.8 scope.
+This file and `LONG-TERM-ROADMAP-0.7-0.11.md` determine 0.8 scope.
