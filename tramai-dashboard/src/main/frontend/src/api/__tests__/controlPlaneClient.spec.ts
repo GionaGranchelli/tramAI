@@ -189,6 +189,43 @@ describe('typed control-plane client', () => {
     expect(governance.ok && governance.data.projection?.decisions[0]?.rawCoverage.verifiedRange).toBeNull()
   })
 
+  it('preserves UnsupportedFormat vs InvalidStoredProjection in timeline governance sections', async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: 'FOUND',
+        workflowRunId: 'run-1',
+        timeline: {
+          workflowRunId: 'run-1',
+          history: 'EMPTY',
+          invocations: [],
+          usage: null,
+          governance: { type: 'UnsupportedFormat', reason: 'v99' },
+          correlation: 'NONE',
+          firstAttemptAt: null,
+        },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: 'FOUND',
+        workflowRunId: 'run-1',
+        timeline: {
+          workflowRunId: 'run-1',
+          history: 'EMPTY',
+          invocations: [],
+          usage: null,
+          governance: { type: 'InvalidStoredProjection', reason: 'corrupt-json' },
+          correlation: 'NONE',
+          firstAttemptAt: null,
+        },
+      }), { status: 200 }))
+    const client = createControlPlaneClient({ fetcher })
+
+    const unsupported = await client.timeline.getSemanticTimeline('run-1', scope)
+    const invalid = await client.timeline.getSemanticTimeline('run-1', scope)
+
+    expect(unsupported.ok && unsupported.data.timeline?.governance).toEqual({ type: 'UnsupportedFormat', reason: 'v99' })
+    expect(invalid.ok && invalid.data.timeline?.governance).toEqual({ type: 'InvalidStoredProjection', reason: 'corrupt-json' })
+  })
+
   it('retains explicit and message-based forbidden reason codes', async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'UNAUTHORIZED', message: 'role-not-permitted' }), { status: 403 }))

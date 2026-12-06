@@ -17,6 +17,7 @@ async function mountWorkloads(initialPath: string, fetcher: typeof fetch) {
     history: createMemoryHistory(),
     routes: [
       ...workloadRoutes,
+      { path: '/timeline', name: 'timeline', component: { render: () => h('div', 'Timeline') } },
       { path: '/other', name: 'other', component: { render: () => h('div', 'Other') } },
     ],
   })

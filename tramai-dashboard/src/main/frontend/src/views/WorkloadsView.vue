@@ -90,6 +90,22 @@ function scopeKey(workload: Pick<WorkloadRegistrationView, 'workloadId' | 'envir
     </div>
     <template v-else-if="detail">
       <WorkloadRegistrationDetails :workload="detail" />
+      <p>
+        <router-link
+          :to="{
+            path: '/timeline',
+            query: {
+              workloadId: detail.workloadId,
+              environmentId: detail.environmentId,
+              deploymentId: detail.deploymentId,
+              configurationId: detail.configurationId,
+              configurationVersion: detail.configurationVersion,
+            },
+          }"
+        >
+          Inspect run timeline for this deployment
+        </router-link>
+      </p>
     </template>
     <template v-else>
       <label for="workload-filter">Filter workloads</label>

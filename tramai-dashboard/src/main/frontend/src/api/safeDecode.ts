@@ -71,7 +71,10 @@ export function projectTimeline(value: unknown): unknown {
 function projectGovernanceSection(value: unknown): unknown {
   const source = projectObject(value, ['type', 'view', 'decisionKinds', 'reason'])
   if (source.view !== undefined) return { type: 'Snapshot', view: projectGovernanceProjection(source.view), decisionKinds: source.decisionKinds }
-  if (source.reason !== undefined) return { type: 'InvalidStoredProjection', reason: source.reason }
+  if (source.reason !== undefined) {
+    const type = source.type === 'UnsupportedFormat' ? 'UnsupportedFormat' : 'InvalidStoredProjection'
+    return { type, reason: source.reason }
+  }
   return source.type === 'NotQueried' || source.type === 'NotConfigured' || source.type === 'NotMaterialized'
     ? { type: source.type }
     : { type: 'NotMaterialized' }
