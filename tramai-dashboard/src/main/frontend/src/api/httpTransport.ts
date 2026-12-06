@@ -26,7 +26,7 @@ function configuredBaseUrl(): string {
 }
 
 export function createHttpTransport(options: TransportOptions = {}): ControlPlaneTransport {
-  const baseUrl = options.baseUrl ?? configuredBaseUrl()
+  const baseUrl = (options.baseUrl ?? configuredBaseUrl()).replace(/\/+$/, '')
   const fetcher = options.fetcher ?? fetch
   const tokenProvider = options.tokenProvider ?? getBearerToken
 

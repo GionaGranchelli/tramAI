@@ -76,9 +76,15 @@ it.each<{
     expectedMessage: 'Sign in through the host application to view workloads.',
   },
   {
-    label: '403 unauthorized scoped detail read',
+    label: '403 unauthorized scoped detail read with typed refusal code',
     scoped: true,
     error: { kind: 'UNAUTHORIZED', status: 403, reasonCode: 'missing-capability', message: 'forbidden' },
+    expectedMessage: 'Your account does not have permission to view workloads (missing-capability).',
+  },
+  {
+    label: '403 unauthorized inventory read with generic HTTP_ERROR',
+    scoped: false,
+    error: { kind: 'UNAUTHORIZED', status: 403, reasonCode: 'HTTP_ERROR', message: 'HTTP_ERROR' },
     expectedMessage: 'Your account does not have permission to view workloads.',
   },
   {
@@ -92,6 +98,24 @@ it.each<{
     scoped: false,
     error: { kind: 'NOT_FOUND', status: 404, reasonCode: 'not-found', message: 'not found' },
     expectedMessage: 'Workload inventory is unavailable.',
+  },
+  {
+    label: '501 not implemented inventory',
+    scoped: false,
+    error: { kind: 'TRANSPORT_ERROR', status: 501, message: 'not implemented' },
+    expectedMessage: 'Workload data is unavailable.',
+  },
+  {
+    label: '500 unexpected server error fallback',
+    scoped: true,
+    error: { kind: 'TRANSPORT_ERROR', status: 500, message: 'internal error' },
+    expectedMessage: 'Could not load workload data.',
+  },
+  {
+    label: '0 network failure fallback',
+    scoped: false,
+    error: { kind: 'TRANSPORT_ERROR', status: 0, message: 'network failure' },
+    expectedMessage: 'Could not load workload data.',
   },
 ])('maps $label to an explicit user-facing message', async ({ scoped, error, expectedMessage }) => {
   const failure = Promise.resolve<ControlPlaneResult<never>>({ ok: false, error })
@@ -145,6 +169,131 @@ it('maps 503 unavailability and recovers on retry', async () => {
     expect(read.error.value).toBe('')
     expect(read.rows.value).toEqual([registration])
     expect(read.loading.value).toBe(false)
+  } finally {
+    scope.stop()
+  }
+})
+
+it('ignores a late inventory response even when the transport does not abort', async () => {
+  let resolveFirst!: (value: ControlPlaneResult<readonly WorkloadRegistrationView[]>) => void
+  let resolveSecond!: (value: ControlPlaneResult<readonly WorkloadRegistrationView[]>) => void
+  const first = new Promise<ControlPlaneResult<readonly WorkloadRegistrationView[]>>(done => { resolveFirst = done })
+  const second = new Promise<ControlPlaneResult<readonly WorkloadRegistrationView[]>>(done => { resolveSecond = done })
+  const listWorkloads = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second)
+  const secondRow = { ...registration, deploymentId: 'west' }
+  const scope = effectScope()
+  try {
+    const read = scope.run(() => useWorkloadRead(() => ({
+      path: '/workloads',
+      params: {},
+    }), {
+      listWorkloads,
+      getWorkloadAuthoritative: vi.fn(),
+    }))!
+    read.retry.value++
+    expect(listWorkloads.mock.calls[0][0].aborted).toBe(true)
+    resolveSecond({ ok: true, data: [secondRow] })
+    await second
+    resolveFirst({ ok: true, data: [registration] })
+    await first
+    expect(read.rows.value).toEqual([secondRow])
+    expect(read.loading.value).toBe(false)
+  } finally {
+    scope.stop()
+  }
+})
+
+it.each([
+  { label: 'workloadId mismatch', override: { workloadId: 'other-workload' } },
+  { label: 'environmentId mismatch', override: { environmentId: 'staging' } },
+])('rejects a detail response on $label', async ({ override }) => {
+  const request = pendingRead()
+  const scope = effectScope()
+  try {
+    const read = scope.run(() => useWorkloadRead(() => ({
+      path: '/workloads/ledger/environments/prod/deployments/east',
+      params: { ...registration },
+      scoped: true,
+    }), {
+      listWorkloads: vi.fn(),
+      getWorkloadAuthoritative: () => request.promise,
+    }))!
+    request.resolve({ ok: true, data: { ...registration, ...override } })
+    await request.promise
+    expect(read.detail.value).toBeUndefined()
+    expect(read.error.value).toBe('The server returned a different deployment scope.')
+    expect(read.loading.value).toBe(false)
+  } finally {
+    scope.stop()
+  }
+})
+
+it.each([
+  { label: 'array route param', params: { workloadId: ['ledger'], environmentId: 'prod', deploymentId: 'east' } },
+  { label: 'missing deploymentId param', params: { workloadId: 'ledger', environmentId: 'prod' } },
+  { label: 'dot-segment param', params: { workloadId: 'ledger', environmentId: 'prod', deploymentId: '..' } },
+])('fails closed without falling back to listWorkloads on $label', async ({ params }) => {
+  const listWorkloads = vi.fn()
+  const getWorkloadAuthoritative = vi.fn()
+  const scope = effectScope()
+  try {
+    const read = scope.run(() => useWorkloadRead(() => ({
+      path: '/workloads/ledger/environments/prod/deployments/invalid',
+      params,
+      scoped: true,
+    }), {
+      listWorkloads,
+      getWorkloadAuthoritative,
+    }))!
+    expect(listWorkloads).not.toHaveBeenCalled()
+    expect(getWorkloadAuthoritative).not.toHaveBeenCalled()
+    expect(read.error.value).toBe('Invalid workload deployment scope.')
+    expect(read.loading.value).toBe(false)
+  } finally {
+    scope.stop()
+  }
+})
+
+it('skips loading when inactive and loads when activated', async () => {
+  const listWorkloads = vi.fn(async () => ({ ok: true as const, data: [registration] }))
+  const inactive = ref(true)
+  const scope = effectScope()
+  try {
+    const read = scope.run(() => useWorkloadRead(() => ({
+      path: '/workloads',
+      params: {},
+      inactive: inactive.value,
+    }), {
+      listWorkloads,
+      getWorkloadAuthoritative: vi.fn(),
+    }))!
+    expect(listWorkloads).not.toHaveBeenCalled()
+    expect(read.loading.value).toBe(false)
+
+    inactive.value = false
+    await vi.waitFor(() => {
+      expect(read.rows.value).toEqual([registration])
+      expect(read.loading.value).toBe(false)
+    })
+  } finally {
+    scope.stop()
+  }
+})
+
+it('clears loading and surfaces fallback error if the injected client rejects', async () => {
+  const scope = effectScope()
+  try {
+    const read = scope.run(() => useWorkloadRead(() => ({
+      path: '/workloads',
+      params: {},
+    }), {
+      listWorkloads: () => Promise.reject(new Error('unexpected-rejection')),
+      getWorkloadAuthoritative: vi.fn(),
+    }))!
+    await vi.waitFor(() => {
+      expect(read.loading.value).toBe(false)
+      expect(read.error.value).toBe('Could not load workload data.')
+    })
   } finally {
     scope.stop()
   }

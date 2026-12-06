@@ -260,13 +260,96 @@ describe('typed control-plane client', () => {
     expect(result.ok).toBe(true)
     if (result.ok) expect(JSON.stringify(result.data)).not.toContain('resumeToken')
   })
-})
 
-it('rejects nested data masquerading as workload metadata', async () => {
-  const fetcher = vi.fn<typeof fetch>(async () =>
-    Response.json([{ ...workloadFixture, owner: { secret: 'private-canary' } }]),
-  )
-  const result = await createControlPlaneClient({ fetcher }).workloads.listWorkloads()
-  expect(result).toMatchObject({ ok: false, error: { kind: 'TRANSPORT_ERROR' } })
-  expect(JSON.stringify(result)).not.toContain('private-canary')
+  it('rejects nested data masquerading as workload metadata', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json([{ ...workloadFixture, owner: { secret: 'private-canary' } }]),
+    )
+    const result = await createControlPlaneClient({ fetcher: fetcher as typeof fetch }).workloads.listWorkloads()
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: 'TRANSPORT_ERROR', status: 200, message: 'response-has-invalid-workload-fields' },
+    })
+    expect(JSON.stringify(result)).not.toContain('private-canary')
+  })
+
+  it.each([
+    { label: 'invalid lifecycle', patch: { lifecycle: 'UNKNOWN' } },
+    { label: 'zero stateVersion', patch: { stateVersion: 0 } },
+    { label: 'negative stateVersion', patch: { stateVersion: -1 } },
+    { label: 'fractional stateVersion', patch: { stateVersion: 1.5 } },
+    { label: 'string stateVersion', patch: { stateVersion: '1' } },
+    { label: 'unsafe integer stateVersion', patch: { stateVersion: Number.MAX_SAFE_INTEGER + 1 } },
+    { label: 'invalid consistency', patch: { consistency: 'STALE' } },
+  ])('rejects workload payloads with $label', async ({ patch }) => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({ ...workloadFixture, ...patch }),
+    )
+    const result = await createControlPlaneClient({ fetcher: fetcher as typeof fetch }).workloads.getWorkloadAuthoritative({
+      workloadId: 'claims', environmentId: 'production', deploymentId: 'eu-west-amsterdam-01',
+    })
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: 'TRANSPORT_ERROR', status: 200, message: 'response-has-invalid-workload-fields' },
+    })
+  })
+
+  it.each([
+    { lifecycle: 'SUSPENDED' as const, consistency: 'PROJECTION' as const },
+    { lifecycle: 'RETIRED' as const, consistency: 'AUTHORITATIVE' as const },
+  ])('decodes valid $lifecycle / $consistency workload states', async ({ lifecycle, consistency }) => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({ ...workloadFixture, lifecycle, consistency }),
+    )
+    const result = await createControlPlaneClient({ fetcher: fetcher as typeof fetch }).workloads.getWorkloadAuthoritative({
+      workloadId: 'claims', environmentId: 'production', deploymentId: 'eu-west-amsterdam-01',
+    })
+    expect(result).toMatchObject({ ok: true, data: { lifecycle, consistency } })
+  })
+
+  it('encodes special characters in workload path segments', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(workloadFixture))
+    await createControlPlaneClient({ fetcher: fetcher as typeof fetch }).workloads.getWorkloadAuthoritative({
+      workloadId: 'team/claims', environmentId: 'prod?1', deploymentId: 'eu #1',
+    })
+    expect(fetcher.mock.calls[0]?.[0]).toBe(
+      '/control-plane/workloads/team%2Fclaims/environments/prod%3F1/deployments/eu%20%231',
+    )
+  })
+
+  it.each([
+    { workloadId: '', environmentId: 'prod', deploymentId: 'east' },
+    { workloadId: '   ', environmentId: 'prod', deploymentId: 'east' },
+    { workloadId: 'claims', environmentId: '.', deploymentId: 'east' },
+    { workloadId: 'claims', environmentId: 'prod', deploymentId: '..' },
+  ])('fails closed before fetch on invalid workload scope %o', async invalidScope => {
+    const fetcher = vi.fn<typeof fetch>()
+    const client = createControlPlaneClient({ fetcher: fetcher as typeof fetch })
+    const readResult = await client.workloads.getWorkloadAuthoritative(invalidScope)
+    const metaResult = await client.workloads.updateWorkloadMetadata({
+      ...invalidScope, expectedVersion: 1, owner: 'ops', purpose: 'review',
+    })
+    const lifecycleResult = await client.workloads.transitionWorkloadLifecycle({
+      ...invalidScope, expectedVersion: 1, lifecycle: 'SUSPENDED',
+    })
+    expect(fetcher).not.toHaveBeenCalled()
+    for (const result of [readResult, metaResult, lifecycleResult]) {
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          kind: 'BAD_REQUEST',
+          status: 400,
+          reasonCode: 'invalid-workload-scope',
+          message: 'Valid workloadId, environmentId, and deploymentId are required',
+        },
+      })
+    }
+  })
+
+  it('normalizes trailing slashes on transport baseUrl', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json([]))
+    const transport = createHttpTransport({ baseUrl: '/', fetcher: fetcher as typeof fetch })
+    await transport.request('/control-plane/workloads')
+    expect(fetcher.mock.calls[0]?.[0]).toBe('/control-plane/workloads')
+  })
 })
