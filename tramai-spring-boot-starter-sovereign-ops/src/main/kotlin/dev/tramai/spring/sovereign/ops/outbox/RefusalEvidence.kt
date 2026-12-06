@@ -6,7 +6,6 @@ import java.io.DataOutputStream
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Instant
-import java.util.UUID
 
 /**
  * The privileged transition a refusal was about. Part of the canonical key, so an approve refusal and a
@@ -123,7 +122,7 @@ data class RefusalEvidence(
      */
     fun toOutboxRecord(
         createdAt: Instant,
-        outboxId: String = UUID.randomUUID().toString(),
+        outboxId: String = newAuditOutboxId(),
     ): SovereignOpsAuditOutboxRecord =
         SovereignOpsAuditOutboxRecord(
             outboxId = outboxId,

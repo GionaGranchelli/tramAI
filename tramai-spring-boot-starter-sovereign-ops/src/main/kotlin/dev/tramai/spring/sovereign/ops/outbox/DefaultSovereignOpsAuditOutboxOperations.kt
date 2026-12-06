@@ -1,5 +1,8 @@
+@file:OptIn(dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi::class)
+
 package dev.tramai.spring.sovereign.ops.outbox
 
+import dev.tramai.core.time.defaultRuntimeClock
 import dev.tramai.spring.sovereign.ops.SovereignOpsProperties
 import kotlinx.coroutines.CancellationException
 import java.time.Clock
@@ -28,7 +31,7 @@ class DefaultSovereignOpsAuditOutboxOperations(
     private val outboxDispatcher: SovereignOpsAuditOutboxDispatcher?,
     private val properties: SovereignOpsProperties,
     private val recoveryResolver: SovereignOpsApprovalRecoveryResolver,
-    private val clock: Clock = Clock.systemUTC(),
+    private val clock: Clock = defaultRuntimeClock(),
 ) : SovereignOpsAuditOutboxOperations {
     private companion object {
         private val SAFE_ERROR_CODE = Regex("[A-Za-z0-9][A-Za-z0-9._:@+-]{0,127}")

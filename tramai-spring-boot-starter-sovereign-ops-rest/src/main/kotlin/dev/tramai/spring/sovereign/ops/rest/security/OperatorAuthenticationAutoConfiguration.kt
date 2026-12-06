@@ -1,8 +1,11 @@
+@file:OptIn(dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi::class)
+
 package dev.tramai.spring.sovereign.ops.rest.security
 
 import dev.tramai.core.approval.gateway.ApproverRole
 import dev.tramai.core.operator.OperatorAuthorizationResult
 import dev.tramai.core.operator.OperatorCapability
+import dev.tramai.core.time.defaultRuntimeClock
 import dev.tramai.spring.sovereign.ops.ApprovalDecisionControlPlaneAutoConfiguration
 import dev.tramai.spring.sovereign.ops.OperatorApprovalPolicy
 import dev.tramai.spring.sovereign.ops.OperatorWorkflowCancellationPolicy
@@ -134,7 +137,7 @@ class OperatorAuthenticationAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    fun operatorClock(): Clock = Clock.systemUTC()
+    fun operatorClock(): Clock = defaultRuntimeClock()
 
     /**
      * The operator identity chain (0.7.6e §1.2/§3), constructed in one place from configuration.

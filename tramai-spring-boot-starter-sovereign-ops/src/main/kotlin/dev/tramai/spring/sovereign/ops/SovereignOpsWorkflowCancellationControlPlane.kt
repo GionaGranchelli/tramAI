@@ -1,7 +1,10 @@
+@file:OptIn(dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi::class)
+
 package dev.tramai.spring.sovereign.ops
 
 import dev.tramai.core.operator.ActorIdentityDigest
 import dev.tramai.core.operator.OperatorCapability
+import dev.tramai.core.time.defaultRuntimeClock
 import dev.tramai.spring.sovereign.ops.outbox.RefusalEvidence
 import dev.tramai.spring.sovereign.ops.outbox.RefusalOperation
 import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsAuditEvidenceKind
@@ -11,10 +14,10 @@ import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsRefusalRecorder
 import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsWorkflowCancellationConflictException
 import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsWorkflowCancellationStore
 import dev.tramai.spring.sovereign.ops.outbox.UnconfiguredRefusalRecorder
+import dev.tramai.spring.sovereign.ops.outbox.newAuditOutboxId
 import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
 import java.time.Clock
-import java.util.UUID
 
 /**
  * Transactional control plane implementation for authoritative workflow run cancellation (0.7.7m).
@@ -28,7 +31,7 @@ import java.util.UUID
 class SovereignOpsWorkflowCancellationControlPlane(
     private val mutationStore: SovereignOpsWorkflowCancellationStore,
     private val cancellationPolicy: OperatorWorkflowCancellationPolicy,
-    private val clock: Clock = Clock.systemUTC(),
+    private val clock: Clock = defaultRuntimeClock(),
     private val refusalRecorder: SovereignOpsRefusalRecorder = UnconfiguredRefusalRecorder,
 ) : WorkflowCancellationControlPlane {
     @Suppress("LongMethod", "ReturnCount", "TooGenericExceptionCaught")
@@ -99,7 +102,7 @@ class SovereignOpsWorkflowCancellationControlPlane(
         val actorDigest = ActorIdentityDigest.of(authority.issuer, authority.subject)
         val auditIntent =
             SovereignOpsAuditOutboxRecord(
-                outboxId = UUID.randomUUID().toString(),
+                outboxId = newAuditOutboxId(),
                 aggregateType = "workflow",
                 aggregateIdDigest = sha256Hex("${command.workflowName}:${command.runId}"),
                 operation = "cancelWorkflow",
