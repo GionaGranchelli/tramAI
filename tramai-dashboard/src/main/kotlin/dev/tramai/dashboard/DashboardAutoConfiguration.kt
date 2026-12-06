@@ -14,6 +14,10 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 @ConditionalOnClass(DashboardMarker::class)
 @ConditionalOnProperty(prefix = "tramai.dashboard", name = ["enabled"], havingValue = "true", matchIfMissing = true)
 class DashboardAutoConfiguration : WebMvcConfigurer {
+    /**
+     * Redirects `/dashboard` to `/dashboard/` relative to the servlet context path and forwards
+     * `/dashboard/` to the bundled SPA entrypoint (`index.html`).
+     */
     override fun addViewControllers(registry: ViewControllerRegistry) {
         registry.addRedirectViewController("/dashboard", "/dashboard/").setContextRelative(true)
         registry.addViewController("/dashboard/").setViewName("forward:/dashboard/index.html")
