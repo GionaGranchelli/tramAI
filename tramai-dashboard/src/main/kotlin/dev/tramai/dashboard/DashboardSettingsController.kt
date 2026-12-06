@@ -23,9 +23,12 @@ class DashboardSettingsController(
     fun settings(request: HttpServletRequest): String {
         val contextPath = (request.contextPath ?: "").trimEnd('/')
         val apiBaseUrl = contextPath
-        val authRequired =
-            applicationContext.environment
-                .getProperty("tramai.dashboard.auth.required", Boolean::class.java, false)
+        val environment = applicationContext.environment
+        val explicitAuthRequired =
+            environment.getProperty("tramai.dashboard.auth.required", Boolean::class.java)
+        val operatorSecurityEnabled =
+            environment.getProperty("tramai.sovereign.ops.security.enabled", Boolean::class.java, false)
+        val authRequired = explicitAuthRequired ?: operatorSecurityEnabled
 
         val settings =
             DashboardRuntimeSettings(
@@ -41,8 +44,9 @@ class DashboardSettingsController(
                         required = authRequired,
                         provider =
                             resolveAuthProvider(
-                                environment = applicationContext.environment,
+                                environment = environment,
                                 authRequired = authRequired,
+                                operatorSecurityEnabled = operatorSecurityEnabled,
                             ),
                     ),
             )
@@ -54,6 +58,7 @@ class DashboardSettingsController(
     private fun resolveAuthProvider(
         environment: Environment,
         authRequired: Boolean,
+        operatorSecurityEnabled: Boolean,
     ): String {
         if (!authRequired) {
             return "none"
@@ -61,6 +66,12 @@ class DashboardSettingsController(
 
         return when {
             applicationContext.getBeanNamesForTypeIfPresent("dev.tramai.platform.ApiKeyAuthenticator").isNotEmpty() -> "apikey"
+
+            operatorSecurityEnabled ||
+                applicationContext
+                    .getBeanNamesForTypeIfPresent(
+                        "dev.tramai.spring.sovereign.ops.rest.security.OperatorAuthenticationAutoConfiguration",
+                    ).isNotEmpty() -> "oauth"
 
             applicationContext.getBeanNamesForTypeIfPresent("org.springframework.security.oauth2.jwt.JwtDecoder").isNotEmpty() -> "oauth"
 
