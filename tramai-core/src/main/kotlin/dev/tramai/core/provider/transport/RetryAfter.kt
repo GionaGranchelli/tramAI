@@ -1,5 +1,8 @@
+@file:OptIn(dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi::class)
+
 package dev.tramai.core.provider.transport
 
+import dev.tramai.core.time.defaultRuntimeClock
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -21,7 +24,7 @@ import java.time.format.DateTimeFormatter
 @ExperimentalProviderTransportApi
 fun parseRetryAfterMillis(
     value: String?,
-    clock: Clock = Clock.systemUTC(),
+    clock: Clock = defaultRuntimeClock(),
 ): Long? {
     val trimmed = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     trimmed.toLongOrNull()?.let { seconds ->
@@ -31,9 +34,10 @@ fun parseRetryAfterMillis(
         return seconds * 1_000
     }
 
-    val retryAt = runCatching {
-        Instant.from(DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC).parse(trimmed))
-    }.getOrNull() ?: return null
+    val retryAt =
+        runCatching {
+            Instant.from(DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC).parse(trimmed))
+        }.getOrNull() ?: return null
 
     return (retryAt.toEpochMilli() - clock.millis()).coerceAtLeast(0L)
 }

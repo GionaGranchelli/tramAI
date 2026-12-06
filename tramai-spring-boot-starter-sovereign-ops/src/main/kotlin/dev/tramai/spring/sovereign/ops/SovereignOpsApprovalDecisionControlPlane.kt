@@ -18,9 +18,9 @@ import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsAuditOutboxRecord
 import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsAuditOutboxStatus
 import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsRefusalRecorder
 import dev.tramai.spring.sovereign.ops.outbox.UnconfiguredRefusalRecorder
+import dev.tramai.spring.sovereign.ops.outbox.newAuditOutboxId
 import java.security.MessageDigest
 import java.time.Clock
-import java.util.UUID
 
 /**
  * Transactional [ApprovalDecisionControlPlane] backed by the existing
@@ -343,7 +343,7 @@ private fun auditIntentFor(
     now: java.time.Instant,
 ): SovereignOpsAuditOutboxRecord =
     SovereignOpsAuditOutboxRecord(
-        outboxId = UUID.randomUUID().toString(),
+        outboxId = newAuditOutboxId(),
         aggregateType = "approval",
         operation = eventKeyFor(command, decisionType),
         aggregateIdDigest = sha256Hex(command.approvalId.value),
