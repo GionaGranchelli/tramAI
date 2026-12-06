@@ -27,17 +27,18 @@ fun parseRetryAfterMillis(
     clock: Clock = defaultRuntimeClock(),
 ): Long? {
     val trimmed = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    trimmed.toLongOrNull()?.let { seconds ->
-        // Guard against millisecond multiplication overflow so the documented
-        // non-negative contract holds for any parseable Long value.
-        if (seconds < 0 || seconds > Long.MAX_VALUE / 1_000) return null
-        return seconds * 1_000
+    val seconds = trimmed.toLongOrNull()
+    return if (seconds == null) {
+        parseRetryDateDelay(trimmed, clock)
+    } else {
+        // Check before converting to milliseconds so large values cannot overflow.
+        seconds.takeIf { it in 0..Long.MAX_VALUE / 1_000 }?.times(1_000)
     }
-
-    val retryAt =
-        runCatching {
-            Instant.from(DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC).parse(trimmed))
-        }.getOrNull() ?: return null
-
-    return (retryAt.toEpochMilli() - clock.millis()).coerceAtLeast(0L)
 }
+
+private fun parseRetryDateDelay(value: String, clock: Clock): Long? =
+    runCatching {
+        Instant.from(DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC).parse(value))
+    }.getOrNull()?.let { retryAt ->
+        (retryAt.toEpochMilli() - clock.millis()).coerceAtLeast(0L)
+    }
