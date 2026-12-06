@@ -35,6 +35,9 @@ val buildDashboard by tasks.registering(NpxTask::class) {
     args.set(listOf("build", "--emptyOutDir"))
     dependsOn("npmInstall")
     inputs.dir("src/main/frontend/src")
+    inputs.file("src/main/frontend/index.html")
+    inputs.file("src/main/frontend/vite.config.ts")
+    inputs.file("src/main/frontend/package.json")
     outputs.dir("src/main/frontend/dist")
     environment.set(mapOf("TRAMAI_DEV" to tramaiDev.get().toString()))
 }

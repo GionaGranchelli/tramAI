@@ -80,6 +80,55 @@ class DashboardSettingsControllerTest {
         assertThat(response).doesNotContain("</script>", "<script>", "&", "\u2028", "\u2029")
     }
 
+    @Test
+    fun `dashboard auto-configuration redirects root path and forwards trailing slash to index`() {
+        val wac =
+            AnnotationConfigWebApplicationContext().apply {
+                servletContext = MockServletContext()
+                register(TestDashboardWebConfig::class.java)
+                refresh()
+            }
+        wac.use { context ->
+            val mvc = MockMvcBuilders.webAppContextSetup(context).build()
+
+            val rootRedirect = mvc.perform(get("/dashboard")).andReturn().response
+            val contextRedirect = mvc.perform(get("/team/dashboard").contextPath("/team")).andReturn().response
+            val trailingSlashForward = mvc.perform(get("/dashboard/")).andReturn().response
+
+            assertThat(rootRedirect.status).isEqualTo(302)
+            assertThat(rootRedirect.redirectedUrl).isEqualTo("/dashboard/")
+            assertThat(contextRedirect.status).isEqualTo(302)
+            assertThat(contextRedirect.redirectedUrl).isEqualTo("/team/dashboard/")
+            assertThat(trailingSlashForward.status).isEqualTo(200)
+            assertThat(trailingSlashForward.forwardedUrl).isEqualTo("/dashboard/index.html")
+        }
+    }
+
+    @Test
+    fun `settings infer oauth auth requirement when sovereign operator security is enabled`() {
+        val environment =
+            MockEnvironment()
+                .withProperty("tramai.sovereign.ops.security.enabled", "true")
+        val context = StaticApplicationContext().apply { setEnvironment(environment) }
+
+        val response = DashboardSettingsController(context, ObjectMapper()).settings(MockHttpServletRequest())
+
+        assertThat(response).contains("\"required\":true", "\"provider\":\"oauth\"")
+    }
+
+    @Test
+    fun `explicit dashboard auth property overrides sovereign operator security default`() {
+        val environment =
+            MockEnvironment()
+                .withProperty("tramai.sovereign.ops.security.enabled", "true")
+                .withProperty("tramai.dashboard.auth.required", "false")
+        val context = StaticApplicationContext().apply { setEnvironment(environment) }
+
+        val response = DashboardSettingsController(context, ObjectMapper()).settings(MockHttpServletRequest())
+
+        assertThat(response).contains("\"required\":false", "\"provider\":\"none\"")
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
     @Import(DashboardAutoConfiguration::class)
