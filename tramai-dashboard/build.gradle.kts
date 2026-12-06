@@ -58,6 +58,12 @@ val dashboardFrontendTest by tasks.registering(NpxTask::class) {
     inputs.file("src/main/frontend/package.json")
 }
 
+// Gradle tracks the scanner input tree at src/main, which also contains frontend outputs.
+val installDashboardDependencies = tasks.named("npmInstall")
+rootProject.tasks.named("verifyCancellationSafety") {
+    mustRunAfter(installDashboardDependencies, buildDashboard)
+}
+
 tasks.named("check") {
     dependsOn(dashboardTypecheck, dashboardFrontendTest)
 }
