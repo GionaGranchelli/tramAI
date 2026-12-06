@@ -1,6 +1,6 @@
 import { effectScope, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
-import type { ControlPlaneResult, WorkloadRegistrationView } from '../api'
+import type { ControlPlaneError, ControlPlaneResult, WorkloadRegistrationView } from '../api'
 import { useWorkloadRead } from './useWorkloadRead'
 
 const registration: WorkloadRegistrationView = {
@@ -57,6 +57,93 @@ it('rejects a registration returned for a different deployment', async () => {
     await request.promise
     expect(read.detail.value).toBeUndefined()
     expect(read.error.value).toBe('The server returned a different deployment scope.')
+    expect(read.loading.value).toBe(false)
+  } finally {
+    scope.stop()
+  }
+})
+
+it.each<{
+  label: string
+  scoped: boolean
+  error: ControlPlaneError
+  expectedMessage: string
+}>([
+  {
+    label: '401 unauthenticated inventory read',
+    scoped: false,
+    error: { kind: 'UNAUTHENTICATED', status: 401, message: 'unauthorized' },
+    expectedMessage: 'Sign in through the host application to view workloads.',
+  },
+  {
+    label: '403 unauthorized scoped detail read',
+    scoped: true,
+    error: { kind: 'UNAUTHORIZED', status: 403, reasonCode: 'missing-capability', message: 'forbidden' },
+    expectedMessage: 'Your account does not have permission to view workloads.',
+  },
+  {
+    label: '404 missing scoped deployment',
+    scoped: true,
+    error: { kind: 'NOT_FOUND', status: 404, reasonCode: 'workload-not-found', message: 'not found' },
+    expectedMessage: 'Workload deployment not found or unavailable.',
+  },
+  {
+    label: '404 unavailable inventory',
+    scoped: false,
+    error: { kind: 'NOT_FOUND', status: 404, reasonCode: 'not-found', message: 'not found' },
+    expectedMessage: 'Workload inventory is unavailable.',
+  },
+])('maps $label to an explicit user-facing message', async ({ scoped, error, expectedMessage }) => {
+  const failure = Promise.resolve<ControlPlaneResult<never>>({ ok: false, error })
+  const scope = effectScope()
+  try {
+    const read = scope.run(() => useWorkloadRead(() => ({
+      path: scoped ? '/workloads/ledger/environments/prod/deployments/east' : '/workloads',
+      params: scoped ? { workloadId: 'ledger', environmentId: 'prod', deploymentId: 'east' } : {},
+    }), {
+      listWorkloads: () => failure,
+      getWorkloadAuthoritative: () => failure,
+    }))!
+    await failure
+    expect(read.detail.value).toBeUndefined()
+    expect(read.rows.value).toEqual([])
+    expect(read.error.value).toBe(expectedMessage)
+    expect(read.loading.value).toBe(false)
+  } finally {
+    scope.stop()
+  }
+})
+
+it('maps 503 unavailability and recovers on retry', async () => {
+  const unavailable = Promise.resolve<ControlPlaneResult<readonly WorkloadRegistrationView[]>>({
+    ok: false,
+    error: { kind: 'TRANSPORT_ERROR', status: 503, message: 'service unavailable' },
+  })
+  const recovered = Promise.resolve<ControlPlaneResult<readonly WorkloadRegistrationView[]>>({
+    ok: true,
+    data: [registration],
+  })
+  const listWorkloads = vi.fn()
+    .mockReturnValueOnce(unavailable)
+    .mockReturnValueOnce(recovered)
+  const scope = effectScope()
+  try {
+    const read = scope.run(() => useWorkloadRead(() => ({
+      path: '/workloads',
+      params: {},
+    }), {
+      listWorkloads,
+      getWorkloadAuthoritative: vi.fn(),
+    }))!
+    await unavailable
+    expect(read.error.value).toBe('Workload data is unavailable.')
+    expect(read.rows.value).toEqual([])
+    expect(read.loading.value).toBe(false)
+
+    read.retry.value++
+    await recovered
+    expect(read.error.value).toBe('')
+    expect(read.rows.value).toEqual([registration])
     expect(read.loading.value).toBe(false)
   } finally {
     scope.stop()
