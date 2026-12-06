@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController
  * Serves a small JavaScript snippet that bootstraps the dashboard SPA with
  * runtime configuration (API base URL, feature flags, and auth settings).
  *
- * The SPA loads this via a `<script src="/tramai-settings.js">` tag in its
+ * The SPA loads this via a `<script src="./tramai-settings.js">` tag in its
  * `index.html` before the Vue app mounts.
  */
 @RestController
@@ -19,10 +19,10 @@ class DashboardSettingsController(
     private val applicationContext: ApplicationContext,
     private val objectMapper: ObjectMapper,
 ) {
-    @GetMapping("/tramai-settings.js", produces = ["text/javascript"])
+    @GetMapping("/tramai-settings.js", "/dashboard/tramai-settings.js", produces = ["text/javascript"])
     fun settings(request: HttpServletRequest): String {
-        val contextPath = request.contextPath ?: ""
-        val apiBaseUrl = "$contextPath"
+        val contextPath = (request.contextPath ?: "").trimEnd('/')
+        val apiBaseUrl = contextPath
         val authRequired =
             applicationContext.environment
                 .getProperty("tramai.dashboard.auth.required", Boolean::class.java, false)
