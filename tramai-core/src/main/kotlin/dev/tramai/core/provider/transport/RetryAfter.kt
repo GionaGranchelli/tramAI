@@ -36,7 +36,10 @@ fun parseRetryAfterMillis(
     }
 }
 
-private fun parseRetryDateDelay(value: String, clock: Clock): Long? =
+private fun parseRetryDateDelay(
+    value: String,
+    clock: Clock,
+): Long? =
     runCatching {
         Instant.from(DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC).parse(value))
     }.getOrNull()?.let { retryAt ->
