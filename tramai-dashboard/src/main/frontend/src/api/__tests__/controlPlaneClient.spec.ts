@@ -261,3 +261,12 @@ describe('typed control-plane client', () => {
     if (result.ok) expect(JSON.stringify(result.data)).not.toContain('resumeToken')
   })
 })
+
+it('rejects nested data masquerading as workload metadata', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json([{ ...workloadFixture, owner: { secret: 'private-canary' } }]),
+  )
+  const result = await createControlPlaneClient({ fetcher }).workloads.listWorkloads()
+  expect(result).toMatchObject({ ok: false, error: { kind: 'TRANSPORT_ERROR' } })
+  expect(JSON.stringify(result)).not.toContain('private-canary')
+})

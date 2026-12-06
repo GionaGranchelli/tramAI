@@ -6,7 +6,17 @@ import { projectObject, requireFields } from '../safeDecode'
 const WORKLOAD_FIELDS = ['workloadId', 'configurationId', 'configurationVersion', 'environmentId', 'deploymentId', 'owner', 'purpose', 'lifecycle', 'stateVersion', 'consistency'] as const
 const decodeWorkload = (payload: unknown) => {
   requireFields(payload, WORKLOAD_FIELDS)
-  return projectObject(payload, WORKLOAD_FIELDS)
+  const workload = projectObject(payload, WORKLOAD_FIELDS)
+  const { lifecycle, stateVersion, consistency, ...textFields } = workload
+  if (
+    !Object.values(textFields).every(value => typeof value === "string") ||
+    (lifecycle !== "ACTIVE" && lifecycle !== "SUSPENDED" && lifecycle !== "RETIRED") ||
+    typeof stateVersion !== "number" || !Number.isSafeInteger(stateVersion) || stateVersion < 1 ||
+    (consistency !== "AUTHORITATIVE" && consistency !== "PROJECTION")
+  ) {
+    throw new Error("response-has-invalid-workload-fields")
+  }
+  return workload
 }
 
 export function createWorkloadsClient(transport: ControlPlaneTransport) {
