@@ -2,9 +2,11 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createControlPlaneClient } from '../api'
+import { useReconstructionRead } from '../composables/useReconstructionRead'
 import { type TimelineQueryTarget, useTimelineRead } from '../composables/useTimelineRead'
 import GovernanceSnapshotPanel from './GovernanceSnapshotPanel.vue'
 import InvocationTimelineList from './InvocationTimelineList.vue'
+import ReconstructionEvidencePanel from './ReconstructionEvidencePanel.vue'
 import TimelineSummaryPanel from './TimelineSummaryPanel.vue'
 
 const route = useRoute()
@@ -101,6 +103,18 @@ const { timeline, loading, error, retry } = useTimelineRead(
   }),
   timelineClient,
 )
+const {
+  reconstruction,
+  loading: reconstructionLoading,
+  error: reconstructionError,
+  loadReconstruction,
+  reset: resetReconstruction,
+} = useReconstructionRead(timelineClient)
+
+watch(
+  () => route.fullPath,
+  () => resetReconstruction(),
+)
 
 onMounted(() => {
   if (isTimelineRoute.value) heading.value?.focus()
@@ -163,6 +177,14 @@ function submitScope() {
         <button v-if="activeTarget" type="button" :aria-disabled="loading" @click="!loading && retry++">
           Refresh timeline
         </button>
+        <button
+          v-if="activeTarget"
+          type="button"
+          :aria-disabled="reconstructionLoading"
+          @click="!reconstructionLoading && activeTarget && loadReconstruction(activeTarget)"
+        >
+          Load forensic reconstruction
+        </button>
       </div>
     </form>
 
@@ -174,6 +196,10 @@ function submitScope() {
       <GovernanceSnapshotPanel :governance="timeline.governance" />
     </template>
     <p v-else role="status">Enter a workflow run ID and governed workload scope to inspect its semantic timeline.</p>
+
+    <p v-if="reconstructionLoading" role="status">Loading forensic reconstruction…</p>
+    <p v-else-if="reconstructionError" role="alert" class="error-banner">{{ reconstructionError }}</p>
+    <ReconstructionEvidencePanel v-else-if="reconstruction" :reconstruction="reconstruction" />
   </section>
 </template>
 
@@ -189,7 +215,7 @@ function submitScope() {
   border-radius: 0.35rem;
   margin-bottom: 1rem;
 }
-.form-actions { grid-column: 1 / -1; display: flex; gap: 0.75rem; margin-top: 0.25rem; }
+.form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.25rem; }
 .error-banner { background: #fee2e2; color: #991b1b; padding: 0.75rem; border-radius: 0.35rem; }
 .timeline-page :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .timeline-page [aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
