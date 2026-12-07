@@ -48,14 +48,20 @@ These capabilities were not included in the original 0.4.0 Sovereign Runtime RC,
 | Regulated claim triage JDBC E2E proof | ✅ Implemented on master |
 | Approved-resume lifecycle JDBC E2E proof | ✅ Implemented on master |
 
+### Preview Capabilities on `epic/0.7.8-dashboard-integration`
+
+| Capability | Current Status |
+|------------|---------------|
+| Headless sovereign control plane & Dashboard 2.0 HTTP bootstrap E2E proof (`examples:spring-sovereign-starter` `DashboardControlPlaneReleaseProofE2ETest`) | ✅ Implemented on `epic/0.7.8-dashboard-integration` (preview; fake model provider & test governance-read-model stub, Vue 3 SPA verified via Vitest) |
+
 ## Not Included — Explicitly Deferred
 
 These capabilities remain intentionally deferred and are not claimed as complete, stable, or production-ready in 0.5.0:
 
 - Stable 1.0 public API
 - Maven Central release of sovereign runtime modules (not verified)
-- Broad REST/Actuator operational control endpoints
-- Full dashboard integration and production monitoring runbook
+- Broad REST/Actuator operational control endpoints beyond the scoped sovereign approval, workflow-cancellation, and governance-inspection control plane
+- Production monitoring runbook (preview Dashboard 2.0 HTTP bootstrap + headless sovereign control-plane integration is verified by `DashboardControlPlaneReleaseProofE2ETest` and Vitest; `tramai-dashboard` remains an internal non-Maven-Central module)
 - Key rotation
 - Complete API reference documentation
 
