@@ -1,3 +1,4 @@
+import { controlRoutes } from './controlRoutes'
 import { timelineRoutes } from './timelineRoutes'
 import { workloadRoutes } from './workloadRoutes'
 import { createRouter, createWebHashHistory } from 'vue-router'
@@ -7,6 +8,7 @@ const router = createRouter({
   routes: [
     ...workloadRoutes,
     ...timelineRoutes,
+    ...controlRoutes,
     {
       path: '/',
       name: 'workflows',
