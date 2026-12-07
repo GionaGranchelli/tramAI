@@ -1,5 +1,6 @@
 import { ref, shallowRef, watch } from 'vue'
 import type { ControlPlaneError, createWorkloadsClient, WorkloadRegistrationView } from '../api'
+import { isValidScopeSegment, safeReasonSuffix } from './scopeValidation'
 
 export function useWorkloadRead(
   context: () => { path: string; params: Record<string, unknown>; scoped?: boolean; inactive?: boolean },
@@ -57,17 +58,11 @@ export function useWorkloadRead(
   return { rows, detail, loading, error, retry }
 }
 
-function isValidScopeSegment(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0 && value !== '.' && value !== '..'
-}
-
 function readError(error: ControlPlaneError, scoped: boolean): string {
   if (error.status === 401) return 'Sign in through the host application to view workloads.'
   if (error.status === 403) {
-    if (error.kind === 'UNAUTHORIZED' && error.reasonCode !== 'HTTP_ERROR' && /^[a-z0-9][a-z0-9._-]*$/i.test(error.reasonCode)) {
-      return `Your account does not have permission to view workloads (${error.reasonCode}).`
-    }
-    return 'Your account does not have permission to view workloads.'
+    const suffix = error.kind === 'UNAUTHORIZED' ? safeReasonSuffix(error.reasonCode) : ''
+    return `Your account does not have permission to view workloads${suffix}.`
   }
   if (error.status === 400) return scoped ? 'Invalid workload deployment scope.' : 'Could not load workload data.'
   if (error.status === 404) return scoped ? 'Workload deployment not found or unavailable.' : 'Workload inventory is unavailable.'

@@ -39,7 +39,9 @@ export function projectGovernanceProjection(value: unknown): unknown {
     currency: ['registration', 'audit', 'note'],
     registration: FACT_SUMMARY_FIELDS,
     declaredRunIdentity: FACT_SUMMARY_FIELDS,
-    decisions: (items) => projectArrayRecords(items, DECISION_FACT_FIELDS),
+    decisions: (items) => projectArrayRecords(items, DECISION_FACT_FIELDS).map(decision =>
+      decision.reasonExposure !== 'EXPOSED' ? { ...decision, reasonCode: null } : decision,
+    ),
     telemetry: FACT_SUMMARY_FIELDS,
   })
 }
@@ -70,11 +72,21 @@ export function projectTimeline(value: unknown): unknown {
 
 function projectGovernanceSection(value: unknown): unknown {
   const source = projectObject(value, ['type', 'view', 'decisionKinds', 'reason'])
-  if (source.view !== undefined) return { type: 'Snapshot', view: projectGovernanceProjection(source.view), decisionKinds: source.decisionKinds }
-  if (source.reason !== undefined) return { type: 'InvalidStoredProjection', reason: source.reason }
-  return source.type === 'NotQueried' || source.type === 'NotConfigured' || source.type === 'NotMaterialized'
-    ? { type: source.type }
-    : { type: 'NotMaterialized' }
+  if (source.view !== undefined) {
+    if (!Array.isArray(source.decisionKinds) || !source.decisionKinds.every(kind => typeof kind === 'string')) {
+      throw new Error('response-has-invalid-decision-kinds')
+    }
+    return { type: 'Snapshot', view: projectGovernanceProjection(source.view), decisionKinds: source.decisionKinds }
+  }
+  if (source.reason !== undefined) {
+    const type = source.type === 'UnsupportedFormat' ? 'UnsupportedFormat' : 'InvalidStoredProjection'
+    return { type, reason: source.reason }
+  }
+  if (source.type === 'NotQueried' || source.type === 'NotConfigured' || source.type === 'NotMaterialized') {
+    return { type: source.type }
+  }
+  if (isRecord(value) && Object.keys(value).length === 0) return { type: 'NotMaterialized' }
+  throw new Error('response-has-invalid-governance-section')
 }
 
 export function projectReconstruction(value: unknown): unknown {

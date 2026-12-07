@@ -7,6 +7,7 @@
       <nav class="sidebar-nav" aria-label="Primary">
         <router-link to="/">Workflows</router-link>
         <router-link :to="{ name: 'workloads' }">Workloads</router-link>
+        <router-link :to="{ name: 'timeline' }">Run Timeline</router-link>
         <router-link to="/workers">Workers</router-link>
         <router-link to="/schedules">Schedules</router-link>
         <router-link to="/audit">Audit Log</router-link>

@@ -17,6 +17,7 @@ async function mountWorkloads(initialPath: string, fetcher: typeof fetch) {
     history: createMemoryHistory(),
     routes: [
       ...workloadRoutes,
+      { path: '/timeline', name: 'timeline', component: { render: () => h('div', 'Timeline') } },
       { path: '/other', name: 'other', component: { render: () => h('div', 'Other') } },
     ],
   })
@@ -71,6 +72,20 @@ describe('WorkloadsView', () => {
       expect(view.container.textContent).toContain('Back to workloads')
       expect(view.container.textContent).not.toContain('Inventory purpose')
       expect(view.container.textContent).not.toContain('private-canary')
+
+      const timelineLink = Array.from(view.container.querySelectorAll<HTMLAnchorElement>('a')).find(
+        anchor => anchor.textContent?.trim() === 'Inspect run timeline for this deployment',
+      )
+      expect(timelineLink).toBeDefined()
+      const timelineUrl = new URL(timelineLink!.getAttribute('href')!, 'http://localhost')
+      expect(timelineUrl.pathname).toBe('/timeline')
+      expect(Object.fromEntries(timelineUrl.searchParams.entries())).toEqual({
+        workloadId: 'ledger',
+        environmentId: 'prod',
+        deploymentId: 'west',
+        configurationId: 'config',
+        configurationVersion: '1',
+      })
 
       await view.router.push({ name: 'workloads' })
       await vi.waitFor(() => {
