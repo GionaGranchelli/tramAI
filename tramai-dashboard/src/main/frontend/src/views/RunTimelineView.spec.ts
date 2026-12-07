@@ -550,4 +550,262 @@ describe('RunTimelineView', () => {
       }
     }
   })
+
+  it('loads side-effect-free forensic reconstruction, renders limitations and historical config, and resets on route change', async () => {
+    const bareView = await mountTimeline('/timeline', vi.fn())
+    try {
+      const bareButtons = Array.from(bareView.container.querySelectorAll('button')).map(b => b.textContent?.trim())
+      expect(bareButtons).not.toContain('Load forensic reconstruction')
+    } finally {
+      bareView.cleanup()
+    }
+
+    const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+      if (String(url).includes('/timeline?')) {
+        return Response.json({
+          status: 'FOUND',
+          workflowRunId: 'run-42',
+          timeline: {
+            workflowRunId: 'run-42',
+            history: 'EMPTY',
+            correlation: 'NONE',
+            firstAttemptAt: null,
+            usage: null,
+            invocations: [],
+            governance: { type: 'NotMaterialized' },
+          },
+        })
+      }
+      if (url === '/tramai/sovereign/governance/runs/run-42/reconstruction?workloadId=claims&environmentId=prod&deploymentId=east&configurationId=cfg&configurationVersion=1') {
+        expect(init?.method ?? 'GET').toBe('GET')
+        return Response.json({
+          status: 'RECONSTRUCTED',
+          workflowRunId: 'run-42',
+          reconstruction: {
+            request: {
+              timeline: {
+                workflowRunId: 'run-42',
+                governanceScope: { workloadId: 'claims', environmentId: 'prod', deploymentId: 'east', workflowRunId: 'run-42' },
+              },
+              historicalConfiguration: {},
+            },
+            timeline: {
+              workflowRunId: 'run-42',
+              history: 'UNINSTRUMENTED',
+              invocations: [],
+              usage: null,
+              governance: { type: 'NotMaterialized' },
+              correlation: 'NONE',
+              firstAttemptAt: null,
+            },
+            governance: { type: 'NotMaterialized' },
+            attempts: 'UNINSTRUMENTED',
+            historicalConfiguration: {
+              configuration: { id: 'cfg', version: '1' },
+              policyVersion: 'pol-9',
+              workflowDigest: 'sha256:digest',
+            },
+            status: 'PARTIAL',
+            limitations: ['ATTEMPTS_UNINSTRUMENTED', 'GOVERNANCE_NOT_OBSERVED'],
+          },
+        })
+      }
+      throw new Error(`Unexpected URL: ${String(url)}`)
+    })
+
+    const view = await mountTimeline(
+      '/workloads/claims/environments/prod/deployments/east/runs/run-42/timeline?configurationId=cfg&configurationVersion=1',
+      fetcher,
+    )
+    try {
+      await vi.waitFor(() => expect(view.container.textContent).toContain('Execution Summary'))
+      const loadRecBtn = Array.from(view.container.querySelectorAll('button')).find(
+        b => b.textContent?.trim() === 'Load forensic reconstruction',
+      )!
+      loadRecBtn.click()
+
+      await vi.waitFor(() =>
+        expect(view.container.querySelector('section[aria-labelledby="reconstruction-title"]')).not.toBeNull(),
+      )
+      const panel = view.container.querySelector('section[aria-labelledby="reconstruction-title"]')!
+      expect(panel.textContent).toContain('Side-effect-free historical reconstruction')
+      const entries = dlEntries(panel)
+      expect(entries['Reconstruction status']).toBe('PARTIAL')
+      expect(entries['Attempt history']).toBe('UNINSTRUMENTED')
+      expect(entries['Correlation evidence']).toBe('NONE')
+      expect(entries['Governance evidence']).toBe('NotMaterialized')
+      expect(entries['Historical configuration']).toContain('Config: cfg@1 · Policy: pol-9 · Workflow digest: sha256:digest')
+      const limitations = Array.from(panel.querySelectorAll('.limitation-list li')).map(li => li.textContent)
+      expect(limitations).toEqual(['ATTEMPTS_UNINSTRUMENTED', 'GOVERNANCE_NOT_OBSERVED'])
+
+      await view.router.push('/timeline')
+      await vi.waitFor(() =>
+        expect(view.container.querySelector('section[aria-labelledby="reconstruction-title"]')).toBeNull(),
+      )
+    } finally {
+      view.cleanup()
+    }
+  })
+
+  it('renders [role="alert"] when forensic reconstruction fails and aborts on route change', async () => {
+    const fetcher = vi.fn<typeof fetch>(async url => {
+      if (String(url).includes('/timeline?')) {
+        return Response.json({
+          status: 'FOUND',
+          workflowRunId: 'run-42',
+          timeline: {
+            workflowRunId: 'run-42',
+            history: 'EMPTY',
+            correlation: 'NONE',
+            firstAttemptAt: null,
+            usage: null,
+            invocations: [],
+            governance: { type: 'NotQueried' },
+          },
+        })
+      }
+      return Response.json(
+        { status: 'NOT_AVAILABLE', workflowRunId: 'run-42', reasonCode: 'NOT_AVAILABLE' },
+        { status: 404 },
+      )
+    })
+
+    const view = await mountTimeline(
+      '/workloads/claims/environments/prod/deployments/east/runs/run-42/timeline?configurationId=cfg&configurationVersion=1',
+      fetcher,
+    )
+    try {
+      await vi.waitFor(() => expect(view.container.textContent).toContain('Execution Summary'))
+      const loadRecBtn = Array.from(view.container.querySelectorAll('button')).find(
+        b => b.textContent?.trim() === 'Load forensic reconstruction',
+      )!
+      loadRecBtn.click()
+
+      await vi.waitFor(() =>
+        expect(view.container.querySelector('[role="alert"]')?.textContent).toContain(
+          'Forensic reconstruction is not available for this run.',
+        ),
+      )
+
+      await view.router.push('/timeline')
+      await vi.waitFor(() => expect(view.container.querySelector('[role="alert"]')).toBeNull())
+    } finally {
+      view.cleanup()
+    }
+  })
+
+  it('guards Load forensic reconstruction while loading and renders NotRecorded, SUPPORTED/UNSUPPORTED, and null Recorded fields', async () => {
+    let resolveRec!: (value: Response) => void
+    let recCalls = 0
+    const fetcher = vi.fn<typeof fetch>(async url => {
+      if (String(url).includes('/timeline?')) {
+        return Response.json({
+          status: 'FOUND',
+          workflowRunId: 'run-42',
+          timeline: {
+            workflowRunId: 'run-42',
+            history: 'EMPTY',
+            correlation: 'SAME_WORKFLOW_RUN',
+            firstAttemptAt: null,
+            usage: null,
+            invocations: [],
+            governance: { type: 'NotMaterialized' },
+          },
+        })
+      }
+      recCalls++
+      if (recCalls === 1) {
+        return new Promise<Response>(r => {
+          resolveRec = r
+        })
+      }
+      return Response.json({
+        status: 'RECONSTRUCTED',
+        workflowRunId: 'run-42',
+        reconstruction: {
+          request: {
+            timeline: { workflowRunId: 'run-42', governanceScope: null },
+            historicalConfiguration: {},
+          },
+          timeline: {
+            workflowRunId: 'run-42',
+            history: 'RECORDED',
+            invocations: [],
+            usage: null,
+            governance: { type: 'NotQueried' },
+            correlation: 'SAME_WORKFLOW_RUN',
+            firstAttemptAt: null,
+          },
+          governance: { type: 'NotQueried' },
+          attempts: 'RECORDED',
+          historicalConfiguration: { configuration: null, policyVersion: null, workflowDigest: null },
+          status: 'UNSUPPORTED',
+          limitations: [],
+        },
+      })
+    })
+
+    const view = await mountTimeline(
+      '/workloads/claims/environments/prod/deployments/east/runs/run-42/timeline?configurationId=cfg&configurationVersion=1',
+      fetcher,
+    )
+    try {
+      await vi.waitFor(() => expect(view.container.textContent).toContain('Execution Summary'))
+      const findBtn = () =>
+        Array.from(view.container.querySelectorAll('button')).find(
+          b => b.textContent?.trim() === 'Load forensic reconstruction',
+        )!
+      expect(findBtn().getAttribute('aria-disabled')).toBe('false')
+
+      findBtn().click()
+      await vi.waitFor(() => {
+        expect(findBtn().getAttribute('aria-disabled')).toBe('true')
+        expect(view.container.textContent).toContain('Loading forensic reconstruction…')
+      })
+      findBtn().click()
+      expect(recCalls).toBe(1)
+
+      resolveRec(
+        Response.json({
+          status: 'RECONSTRUCTED',
+          workflowRunId: 'run-42',
+          reconstruction: {
+            request: { timeline: { workflowRunId: 'run-42', governanceScope: null }, historicalConfiguration: {} },
+            timeline: {
+              workflowRunId: 'run-42',
+              history: 'RECORDED',
+              invocations: [],
+              usage: null,
+              governance: { type: 'NotMaterialized' },
+              correlation: 'SAME_WORKFLOW_RUN',
+              firstAttemptAt: null,
+            },
+            governance: { type: 'NotMaterialized' },
+            attempts: 'RECORDED',
+            historicalConfiguration: {},
+            status: 'SUPPORTED',
+            limitations: [],
+          },
+        }),
+      )
+
+      await vi.waitFor(() => expect(findBtn().getAttribute('aria-disabled')).toBe('false'))
+      let panel = view.container.querySelector('section[aria-labelledby="reconstruction-title"]')!
+      let entries = dlEntries(panel)
+      expect(entries['Reconstruction status']).toBe('SUPPORTED')
+      expect(entries['Historical configuration']).toBe('Not recorded')
+      expect(entries.Limitations).toBe('None')
+
+      findBtn().click()
+      await vi.waitFor(() => {
+        panel = view.container.querySelector('section[aria-labelledby="reconstruction-title"]')!
+        expect(dlEntries(panel)['Reconstruction status']).toBe('UNSUPPORTED')
+      })
+      entries = dlEntries(panel)
+      expect(entries['Historical configuration']).toBe('Config: Unavailable · Policy: Unavailable · Workflow digest: Unavailable')
+      expect(entries.Limitations).toBe('None')
+    } finally {
+      view.cleanup()
+    }
+  })
 })
