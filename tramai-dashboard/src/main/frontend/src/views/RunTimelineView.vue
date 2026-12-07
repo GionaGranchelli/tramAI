@@ -17,16 +17,29 @@ function firstString(value: unknown): string {
   return ''
 }
 
+type ScopeFields = {
+  workflowRunId: string
+  workloadId: string
+  environmentId: string
+  deploymentId: string
+  configurationId: string
+  configurationVersion: string
+}
+
+function allScopeFields(f: ScopeFields): readonly string[] {
+  return [f.workflowRunId, f.workloadId, f.environmentId, f.deploymentId, f.configurationId, f.configurationVersion]
+}
+
 const routeFields = computed(() => ({
-  workflowRunId: firstString(route.params.workflowRunId) || firstString(route.query.workflowRunId),
-  workloadId: firstString(route.params.workloadId) || firstString(route.query.workloadId),
-  environmentId: firstString(route.params.environmentId) || firstString(route.query.environmentId),
-  deploymentId: firstString(route.params.deploymentId) || firstString(route.query.deploymentId),
-  configurationId: firstString(route.query.configurationId),
-  configurationVersion: firstString(route.query.configurationVersion),
+  workflowRunId: firstString(route.params.workflowRunId).trim() || firstString(route.query.workflowRunId).trim(),
+  workloadId: firstString(route.params.workloadId).trim() || firstString(route.query.workloadId).trim(),
+  environmentId: firstString(route.params.environmentId).trim() || firstString(route.query.environmentId).trim(),
+  deploymentId: firstString(route.params.deploymentId).trim() || firstString(route.query.deploymentId).trim(),
+  configurationId: firstString(route.query.configurationId).trim(),
+  configurationVersion: firstString(route.query.configurationVersion).trim(),
 }))
 
-const form = reactive({
+const form = reactive<ScopeFields>({
   workflowRunId: '',
   workloadId: '',
   environmentId: '',
@@ -34,6 +47,14 @@ const form = reactive({
   configurationId: '',
   configurationVersion: '',
 })
+const formError = ref('')
+
+watch(
+  () => route.fullPath,
+  () => {
+    formError.value = ''
+  },
+)
 
 watch(
   routeFields,
@@ -50,8 +71,7 @@ watch(
 
 const activeTarget = computed<TimelineQueryTarget | null>(() => {
   const f = routeFields.value
-  const all = [f.workflowRunId, f.workloadId, f.environmentId, f.deploymentId, f.configurationId, f.configurationVersion]
-  if (all.some(value => value.trim().length === 0)) return null
+  if (allScopeFields(f).some(value => value.trim().length === 0)) return null
   return {
     workflowRunId: f.workflowRunId,
     scope: {
@@ -66,8 +86,7 @@ const activeTarget = computed<TimelineQueryTarget | null>(() => {
 
 const hasPartialInput = computed(() => {
   const f = routeFields.value
-  const all = [f.workflowRunId, f.workloadId, f.environmentId, f.deploymentId, f.configurationId, f.configurationVersion]
-  return activeTarget.value === null && all.some(value => value.trim().length > 0)
+  return activeTarget.value === null && allScopeFields(f).some(value => value.trim().length > 0)
 })
 
 const isTimelineRoute = computed(() => route.name === 'timeline' || route.name === 'workload-run-timeline')
@@ -96,16 +115,22 @@ watch(
 )
 
 function submitScope() {
+  const trimmed: ScopeFields = {
+    workflowRunId: form.workflowRunId.trim(),
+    workloadId: form.workloadId.trim(),
+    environmentId: form.environmentId.trim(),
+    deploymentId: form.deploymentId.trim(),
+    configurationId: form.configurationId.trim(),
+    configurationVersion: form.configurationVersion.trim(),
+  }
+  if (allScopeFields(trimmed).some(value => value.length === 0)) {
+    formError.value = 'Provide a workflow run ID and complete governed workload scope.'
+    return
+  }
+  formError.value = ''
   router.push({
     name: 'timeline',
-    query: {
-      workflowRunId: form.workflowRunId.trim(),
-      workloadId: form.workloadId.trim(),
-      environmentId: form.environmentId.trim(),
-      deploymentId: form.deploymentId.trim(),
-      configurationId: form.configurationId.trim(),
-      configurationVersion: form.configurationVersion.trim(),
-    },
+    query: trimmed,
   })
 }
 </script>
@@ -142,7 +167,7 @@ function submitScope() {
     </form>
 
     <p v-if="loading" role="status">Loading semantic run timeline…</p>
-    <p v-else-if="error" role="alert" class="error-banner">{{ error }}</p>
+    <p v-else-if="formError || error" role="alert" class="error-banner">{{ formError || error }}</p>
     <template v-else-if="timeline">
       <TimelineSummaryPanel :timeline="timeline" />
       <InvocationTimelineList :invocations="timeline.invocations" :history="timeline.history" />
@@ -153,7 +178,7 @@ function submitScope() {
 </template>
 
 <style scoped>
-.timeline-page { max-width: 72rem; overflow-wrap: anywhere; }
+.timeline-page { max-width: 70rem; overflow-wrap: anywhere; }
 .timeline-page h1 { margin-block: 0.75rem; }
 .scope-form {
   display: grid;
@@ -165,14 +190,7 @@ function submitScope() {
   margin-bottom: 1rem;
 }
 .form-actions { grid-column: 1 / -1; display: flex; gap: 0.75rem; margin-top: 0.25rem; }
-.timeline-page :deep(.panel) { background: white; padding: 1rem; border-radius: 0.35rem; margin-block: 0.75rem; }
-.timeline-page :deep(dl) { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 0.35rem 1rem; margin-block: 0.5rem; }
-.timeline-page :deep(dt) { font-weight: 600; }
-.timeline-page :deep(.invocation-list), .timeline-page :deep(.decision-list) { list-style: none; }
-.timeline-page :deep(.attempt-list) { padding-left: 1.25rem; margin-top: 0.5rem; }
-.timeline-page :deep(.invocation-card), .timeline-page :deep(.decision-card) { border-top: 1px solid #e5e7eb; padding-top: 0.75rem; margin-top: 0.75rem; }
-.timeline-page :deep(.badge) { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 0.25rem; background: #eef2ff; font-size: 0.8rem; margin-left: 0.4rem; }
-.timeline-page :deep(.note) { color: #555; font-size: 0.9rem; margin-top: 0.5rem; }
 .error-banner { background: #fee2e2; color: #991b1b; padding: 0.75rem; border-radius: 0.35rem; }
 .timeline-page :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.timeline-page [aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
 </style>

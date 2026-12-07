@@ -1,8 +1,69 @@
 // @vitest-environment jsdom
-import { createApp, h } from 'vue'
+import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { timelineRoutes } from '../router/timelineRoutes'
+
+const timelineRoutePath =
+  '/workloads/claims/environments/prod/deployments/east/runs/run-42/timeline?configurationId=cfg&configurationVersion=1'
+
+function dlEntries(root: ParentNode): Record<string, string> {
+  const entries: Record<string, string> = {}
+  for (const dt of root.querySelectorAll('dt')) {
+    const dd = dt.nextElementSibling
+    if (dd?.tagName === 'DD') {
+      entries[dt.textContent?.trim() ?? ''] = dd.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+    }
+  }
+  return entries
+}
+
+function makeSnapshotView(decisions: readonly Record<string, unknown>[] = []) {
+  return {
+    identity: { workloadId: 'claims', environmentId: 'prod', deploymentId: 'east', workflowRunId: 'run-42' },
+    formatVersion: '1',
+    materializedAt: '2026-12-07T00:00:09Z',
+    provenance: {
+      registrationVersion: 3,
+      auditHeadPosition: 10,
+      auditHeadHash: 'sha256:abc',
+      classificationRevision: 'rev-1',
+      readConsistency: 'INDEPENDENT_SOURCES',
+    },
+    currency: { registration: 'CURRENT', audit: 'CURRENT', note: 'Up to date' },
+    registration: {
+      authority: 'AUTHORITATIVE_PERSISTED',
+      freshness: 'CURRENT_AT_VERSION',
+      established: 'Workload registered',
+      mustNotInfer: [],
+      valuePresent: true,
+      observedVersion: 3,
+      sourceVersion: 3,
+      watermark: null,
+    },
+    declaredRunIdentity: {
+      authority: 'PRODUCER_DECLARED',
+      freshness: 'HISTORICAL',
+      established: 'Run ID declared',
+      mustNotInfer: ['Does not prove workload authorization'],
+      valuePresent: true,
+      observedVersion: null,
+      sourceVersion: null,
+      watermark: null,
+    },
+    telemetry: {
+      authority: 'TELEMETRY',
+      freshness: 'EVENTUAL_KNOWN_LAG',
+      established: 'In-process telemetry observed',
+      mustNotInfer: ['Does not prove durable retention'],
+      valuePresent: true,
+      observedVersion: null,
+      sourceVersion: null,
+      watermark: null,
+    },
+    decisions,
+  }
+}
 
 async function mountTimeline(initialPath: string, fetcher: typeof fetch) {
   vi.stubGlobal('fetch', fetcher)
@@ -104,109 +165,76 @@ describe('RunTimelineView', () => {
           governance: {
             type: 'Snapshot',
             decisionKinds: ['POLICY_DECISION'],
-            view: {
-              identity: { workloadId: 'claims', environmentId: 'prod', deploymentId: 'east', workflowRunId: 'run-42' },
-              formatVersion: '1',
-              materializedAt: '2026-12-07T00:00:09Z',
-              provenance: {
-                registrationVersion: 3,
-                auditHeadPosition: 10,
-                auditHeadHash: 'sha256:abc',
-                classificationRevision: 'rev-1',
-                readConsistency: 'INDEPENDENT_SOURCES',
-              },
-              currency: { registration: 'CURRENT', audit: 'CURRENT', note: 'Up to date' },
-              registration: {
-                authority: 'AUTHORITATIVE_PERSISTED',
-                freshness: 'CURRENT_AT_VERSION',
-                established: 'Workload registered',
-                mustNotInfer: [],
-                valuePresent: true,
-                observedVersion: 3,
-                sourceVersion: 3,
-                watermark: null,
-              },
-              declaredRunIdentity: {
-                authority: 'PRODUCER_DECLARED',
-                freshness: 'HISTORICAL',
-                established: 'Run ID declared',
-                mustNotInfer: [],
-                valuePresent: true,
-                observedVersion: null,
-                sourceVersion: null,
-                watermark: null,
-              },
-              telemetry: {
-                authority: 'TELEMETRY',
-                freshness: 'EVENTUAL_KNOWN_LAG',
-                established: 'In-process telemetry observed',
-                mustNotInfer: ['Does not prove durable retention'],
-                valuePresent: true,
-                observedVersion: null,
-                sourceVersion: null,
-                watermark: null,
-              },
-              decisions: [
-                {
-                  kind: 'POLICY_DECISION',
-                  fact: {
-                    authority: 'POLICY_AUTHORIZATION_RECORD',
-                    freshness: 'HISTORICAL',
-                    established: 'Zone release allowed',
-                    mustNotInfer: ['Authorization does not prove provider response completion'],
-                    valuePresent: true,
-                    observedVersion: 1,
-                    sourceVersion: 1,
-                    watermark: 10,
-                  },
-                  rawCoverage: { verifiedRange: { firstPosition: 1, lastPosition: 10, span: 10 }, observedHeadHash: 'sha256:abc' },
-                  recordCoverage: {
-                    completeness: 'GAPS_PRESENT',
-                    accountedPositions: 9,
-                    unrecordedDecisionPositions: [4],
-                    unclassifiedPositions: [],
-                    classificationRevision: 'rev-1',
-                  },
-                  decision: 'ALLOW',
-                  reasonCode: 'secret-reason',
-                  boundaryId: 'zone-eu',
-                  boundaryStrength: 'HARD',
-                  duplicatesIgnored: 0,
-                  staleIgnored: 0,
-                  reasonExposure: 'WITHHELD',
+            view: makeSnapshotView([
+              {
+                kind: 'POLICY_DECISION',
+                fact: {
+                  authority: 'POLICY_AUTHORIZATION_RECORD',
+                  freshness: 'HISTORICAL',
+                  established: 'Zone release allowed',
+                  mustNotInfer: ['Authorization does not prove provider response completion'],
+                  valuePresent: true,
+                  observedVersion: 1,
+                  sourceVersion: 1,
+                  watermark: 10,
                 },
-              ],
-            },
+                rawCoverage: { verifiedRange: { firstPosition: 1, lastPosition: 10, span: 10 }, observedHeadHash: 'sha256:abc' },
+                recordCoverage: {
+                  completeness: 'GAPS_PRESENT',
+                  accountedPositions: 9,
+                  unrecordedDecisionPositions: [4],
+                  unclassifiedPositions: [],
+                  classificationRevision: 'rev-1',
+                },
+                decision: 'ALLOW',
+                reasonCode: 'secret-reason',
+                boundaryId: 'zone-eu',
+                boundaryStrength: 'HARD',
+                duplicatesIgnored: 0,
+                staleIgnored: 0,
+                reasonExposure: 'WITHHELD',
+              },
+            ]),
           },
         },
       })
     })
 
-    const view = await mountTimeline(
-      '/workloads/claims/environments/prod/deployments/east/runs/run-42/timeline?configurationId=cfg&configurationVersion=1',
-      fetcher,
-    )
+    const view = await mountTimeline(timelineRoutePath, fetcher)
     try {
       await vi.waitFor(() => expect(view.container.textContent).toContain('Invocation inv-1'))
       const text = view.container.textContent ?? ''
 
-      expect(text).toContain('Attempt #1')
-      expect(text).toContain('Attempt #2')
-      expect(text).toContain('RETRY')
-      expect(text).toContain('TIMED_OUT')
-      expect(text).toContain('PROVIDER_TIMEOUT')
-      expect(text).toContain('OBSERVED_IN_PROCESS')
-      expect(text).toContain('o3-mini-2025-01-31')
-      expect(text).toContain('Input: Unavailable ·')
-      expect(text).toContain('Input tokens250')
-      expect(text).toContain('Output tokens100')
-      expect(text).toContain('Thinking tokens30')
-      expect(text).not.toContain('Output tokens130')
+      const summarySection = view.container.querySelector('section[aria-labelledby="timeline-summary-title"]')!
+      const summaryEntries = dlEntries(summarySection)
+      expect(summaryEntries['Input tokens']).toBe('250')
+      expect(summaryEntries['Output tokens']).toBe('100')
+      expect(summaryEntries['Thinking tokens']).toBe('30')
+
+      const attemptRows = view.container.querySelectorAll('.attempt-row')
+      expect(attemptRows).toHaveLength(2)
+      expect(attemptRows[0].textContent).toContain('Attempt #1')
+      expect(attemptRows[0].textContent).toContain('TIMED_OUT')
+      expect(attemptRows[0].textContent).toContain('PROVIDER_TIMEOUT')
+      expect(dlEntries(attemptRows[0]).Tokens).toBe('Input: Unavailable · Output: Unavailable · Thinking: Unavailable')
+
+      expect(attemptRows[1].textContent).toContain('Attempt #2')
+      expect(attemptRows[1].textContent).toContain('RETRY')
+      expect(attemptRows[1].textContent).toContain('OBSERVED_IN_PROCESS')
+      expect(attemptRows[1].textContent).toContain('o3-mini-2025-01-31')
+      expect(dlEntries(attemptRows[1]).Tokens).toBe('Input: 250 · Output: 100 · Thinking: 30')
+
+      const governanceSection = view.container.querySelector('section[aria-labelledby="governance-title"]')!
+      const governanceEntries = dlEntries(governanceSection)
+      expect(governanceEntries['Declared run identity']).toBe('PRODUCER_DECLARED (HISTORICAL)')
+      expect(governanceEntries['Declared run identity caveats']).toBe('Does not prove workload authorization')
+      expect(governanceEntries['Telemetry caveats']).toBe('Does not prove durable retention')
+      expect(governanceEntries['Must not infer']).toBe('Authorization does not prove provider response completion')
+
       expect(text).toContain('TTFT and billed cost are not instrumented in 0.7.0')
       expect(text).toContain('GAPS_PRESENT')
       expect(text).toContain('Withheld (WITHHELD)')
       expect(text).not.toContain('secret-reason')
-      expect(text).toContain('Authorization does not prove provider response completion')
     } finally {
       view.cleanup()
     }
@@ -253,6 +281,273 @@ describe('RunTimelineView', () => {
       expect(text).not.toContain('0 violations')
     } finally {
       view.cleanup()
+    }
+  })
+
+  it('renders Refresh timeline only for an active target, refetches on click, and ignores clicks while loading', async () => {
+    let resolveSecond!: (value: Response) => void
+    const secondFetch = new Promise<Response>(done => {
+      resolveSecond = done
+    })
+    const emptyRunPayload = () =>
+      Response.json({
+        status: 'FOUND',
+        workflowRunId: 'run-42',
+        timeline: {
+          workflowRunId: 'run-42',
+          history: 'EMPTY',
+          correlation: 'SAME_WORKFLOW_RUN',
+          firstAttemptAt: null,
+          usage: null,
+          invocations: [],
+          governance: { type: 'NotQueried' },
+        },
+      })
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(emptyRunPayload())
+      .mockReturnValueOnce(secondFetch)
+
+    const findRefreshButton = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+        button => button.textContent?.trim() === 'Refresh timeline',
+      )
+
+    const view = await mountTimeline('/timeline', fetcher)
+    try {
+      expect(findRefreshButton(view.container)).toBeUndefined()
+
+      await view.router.push(timelineRoutePath)
+      await vi.waitFor(() => expect(view.container.textContent).toContain('No model invocation attempts were recorded.'))
+      const refreshButton = findRefreshButton(view.container)!
+      expect(refreshButton).toBeDefined()
+      expect(refreshButton.getAttribute('aria-disabled')).toBe('false')
+
+      refreshButton.click()
+      await nextTick()
+      expect(fetcher).toHaveBeenCalledTimes(2)
+      expect(refreshButton.getAttribute('aria-disabled')).toBe('true')
+      expect(view.container.querySelector('[role="status"]')?.textContent).toBe('Loading semantic run timeline…')
+
+      refreshButton.click()
+      expect(fetcher).toHaveBeenCalledTimes(2)
+
+      resolveSecond(emptyRunPayload())
+      await vi.waitFor(() => {
+        expect(refreshButton.getAttribute('aria-disabled')).toBe('false')
+        expect(view.container.textContent).toContain('No model invocation attempts were recorded.')
+      })
+    } finally {
+      view.cleanup()
+    }
+  })
+
+  it('renders [role="alert"] error banners for whitespace-only submit, partial query params, workflowRunId mismatch, and HTTP 403 / 404', async () => {
+    const fetcher = vi.fn<typeof fetch>()
+    const bareView = await mountTimeline('/timeline', fetcher)
+    try {
+      for (const selector of [
+        '#timeline-run-id',
+        '#timeline-workload-id',
+        '#timeline-environment-id',
+        '#timeline-deployment-id',
+        '#timeline-config-id',
+        '#timeline-config-version',
+      ]) {
+        const input = bareView.container.querySelector<HTMLInputElement>(selector)!
+        input.value = '   '
+        input.dispatchEvent(new Event('input'))
+      }
+      bareView.container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await nextTick()
+      expect(bareView.container.querySelector('[role="alert"]')?.textContent).toBe(
+        'Provide a workflow run ID and complete governed workload scope.',
+      )
+      expect(fetcher).not.toHaveBeenCalled()
+    } finally {
+      bareView.cleanup()
+    }
+
+    const partialView = await mountTimeline('/timeline?workflowRunId=run-42&workloadId=claims', fetcher)
+    try {
+      expect(partialView.container.querySelector('[role="alert"]')?.textContent).toBe(
+        'Provide a workflow run ID and complete governed workload scope.',
+      )
+      expect(fetcher).not.toHaveBeenCalled()
+    } finally {
+      partialView.cleanup()
+    }
+
+    const mismatchFetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        status: 'FOUND',
+        workflowRunId: 'run-other',
+        timeline: {
+          workflowRunId: 'run-other',
+          history: 'EMPTY',
+          correlation: 'NONE',
+          firstAttemptAt: null,
+          usage: null,
+          invocations: [],
+          governance: { type: 'NotQueried' },
+        },
+      }),
+    )
+    const mismatchView = await mountTimeline(timelineRoutePath, mismatchFetcher)
+    try {
+      await vi.waitFor(() => {
+        expect(mismatchView.container.querySelector('[role="alert"]')?.textContent).toBe(
+          'The server returned a timeline for a different workflow run.',
+        )
+      })
+    } finally {
+      mismatchView.cleanup()
+    }
+
+    for (const [status, body, expectedAlert] of [
+      [
+        403,
+        { reasonCode: 'missing-capability' },
+        'Your account does not have permission to inspect run timelines (missing-capability).',
+      ],
+      [
+        404,
+        { reasonCode: 'RUN_NOT_FOUND' },
+        'Semantic timeline is not materialized for this workflow run (RUN_NOT_FOUND).',
+      ],
+    ] as const) {
+      const errorFetcher = vi.fn<typeof fetch>(async () => Response.json(body, { status }))
+      const errorView = await mountTimeline(timelineRoutePath, errorFetcher)
+      try {
+        await vi.waitFor(() => {
+          expect(errorView.container.querySelector('[role="alert"]')?.textContent).toBe(expectedAlert)
+        })
+      } finally {
+        errorView.cleanup()
+      }
+    }
+  })
+
+  it('renders EMPTY history copy and all GovernanceSnapshotPanel variants', async () => {
+    const cases: Array<{
+      governance: Record<string, unknown>
+      assert: (container: HTMLElement) => void
+    }> = [
+      {
+        governance: { type: 'NotQueried' },
+        assert: container => {
+          expect(container.querySelector('section[aria-labelledby="governance-title"] [role="status"]')?.textContent).toBe(
+            'Governance projection was not queried.',
+          )
+        },
+      },
+      {
+        governance: { type: 'NotConfigured' },
+        assert: container => {
+          expect(container.querySelector('section[aria-labelledby="governance-title"] [role="status"]')?.textContent).toBe(
+            'Governance query service is not configured.',
+          )
+        },
+      },
+      {
+        governance: { type: 'UnsupportedFormat', reason: 'v99' },
+        assert: container => {
+          expect(container.querySelector('section[aria-labelledby="governance-title"] [role="alert"]')?.textContent?.trim()).toBe(
+            'Unsupported governance projection format: v99',
+          )
+        },
+      },
+      {
+        governance: { type: 'InvalidStoredProjection', reason: 'corrupt-checksum' },
+        assert: container => {
+          expect(container.querySelector('section[aria-labelledby="governance-title"] [role="alert"]')?.textContent?.trim()).toBe(
+            'Invalid stored governance projection: corrupt-checksum',
+          )
+        },
+      },
+      {
+        governance: {
+          type: 'Snapshot',
+          decisionKinds: [],
+          view: makeSnapshotView([]),
+        },
+        assert: container => {
+          expect(container.querySelector('section[aria-labelledby="governance-title"] [role="status"]')?.textContent).toBe(
+            'No governance decision facts folded.',
+          )
+        },
+      },
+      {
+        governance: {
+          type: 'Snapshot',
+          decisionKinds: ['POLICY_DECISION'],
+          view: makeSnapshotView([
+            {
+              kind: 'POLICY_DECISION',
+              fact: {
+                authority: 'POLICY_AUTHORIZATION_RECORD',
+                freshness: 'HISTORICAL',
+                established: 'Zone release allowed',
+                mustNotInfer: [],
+                valuePresent: true,
+                observedVersion: 1,
+                sourceVersion: 1,
+                watermark: null,
+              },
+              rawCoverage: { verifiedRange: null, observedHeadHash: null },
+              recordCoverage: {
+                completeness: 'COMPLETE',
+                accountedPositions: 0,
+                unrecordedDecisionPositions: [],
+                unclassifiedPositions: [],
+                classificationRevision: 'rev-1',
+              },
+              decision: 'ALLOW',
+              reasonCode: null,
+              boundaryId: 'zone-eu',
+              boundaryStrength: 'HARD',
+              duplicatesIgnored: 0,
+              staleIgnored: 0,
+              reasonExposure: 'NOT_RECORDED',
+            },
+          ]),
+        },
+        assert: container => {
+          const decisionCard = container.querySelector('.decision-card')!
+          const entries = dlEntries(decisionCard)
+          expect(entries.Reason).toBe('Not recorded (NOT_RECORDED)')
+          expect(entries['Verified stream range']).toBe('Unavailable')
+        },
+      },
+    ]
+
+    for (const testCase of cases) {
+      const fetcher = vi.fn<typeof fetch>(async () =>
+        Response.json({
+          status: 'FOUND',
+          workflowRunId: 'run-42',
+          timeline: {
+            workflowRunId: 'run-42',
+            history: 'EMPTY',
+            correlation: 'SAME_WORKFLOW_RUN',
+            firstAttemptAt: null,
+            usage: null,
+            invocations: [],
+            governance: testCase.governance,
+          },
+        }),
+      )
+      const view = await mountTimeline(timelineRoutePath, fetcher)
+      try {
+        await vi.waitFor(() =>
+          expect(view.container.textContent).toContain('No model invocation attempts were recorded.'),
+        )
+        expect(view.container.querySelector('section[aria-labelledby="invocations-title"] [role="status"]')?.textContent).toBe(
+          'No model invocation attempts recorded for this run.',
+        )
+        testCase.assert(view.container)
+      } finally {
+        view.cleanup()
+      }
     }
   })
 })

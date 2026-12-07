@@ -1,5 +1,6 @@
 import { ref, shallowRef, watch } from 'vue'
 import type { ControlPlaneError, createTimelineClient, GovernedRunScope, SemanticTimeline } from '../api'
+import { isValidScopeSegment, safeReasonSuffix } from './scopeValidation'
 
 export interface TimelineQueryTarget {
   readonly workflowRunId: string
@@ -57,7 +58,18 @@ export function useTimelineRead(
         return
       }
 
-      if (!hasValidScope(current.target)) {
+      const trimmedTarget: TimelineQueryTarget = {
+        workflowRunId: current.target.workflowRunId.trim(),
+        scope: {
+          workloadId: current.target.scope.workloadId.trim(),
+          environmentId: current.target.scope.environmentId.trim(),
+          deploymentId: current.target.scope.deploymentId.trim(),
+          configurationId: current.target.scope.configurationId.trim(),
+          configurationVersion: current.target.scope.configurationVersion.trim(),
+        },
+      }
+
+      if (!hasValidScope(trimmedTarget)) {
         loading.value = false
         status.value = 'ERROR'
         error.value = 'Invalid workflow run ID or governed workload scope.'
@@ -68,13 +80,16 @@ export function useTimelineRead(
       loading.value = true
 
       try {
-        const result = await timelineClient.getSemanticTimeline(current.target.workflowRunId, current.target.scope, request.signal)
+        const result = await timelineClient.getSemanticTimeline(trimmedTarget.workflowRunId, trimmedTarget.scope, request.signal)
         if (request.signal.aborted) return
         if (!result.ok) {
           const mapped = mapTransportError(result.error)
           status.value = mapped.status
           error.value = mapped.message
-        } else if (result.data.workflowRunId !== current.target.workflowRunId) {
+        } else if (
+          result.data.workflowRunId !== trimmedTarget.workflowRunId ||
+          (result.data.timeline && result.data.timeline.workflowRunId !== trimmedTarget.workflowRunId)
+        ) {
           status.value = 'SCOPE_MISMATCH'
           error.value = 'The server returned a timeline for a different workflow run.'
         } else if (result.data.status === 'FOUND') {
@@ -104,19 +119,7 @@ export function useTimelineRead(
   return { timeline, status, loading, error, retry }
 }
 
-function targetKey(target: TimelineQueryTarget | null): string {
-  if (!target) return ''
-  return JSON.stringify([
-    target.workflowRunId,
-    target.scope.workloadId,
-    target.scope.environmentId,
-    target.scope.deploymentId,
-    target.scope.configurationId,
-    target.scope.configurationVersion,
-  ])
-}
-
-function hasValidScope(target: TimelineQueryTarget): boolean {
+function scopeSegments(target: TimelineQueryTarget): readonly string[] {
   return [
     target.workflowRunId,
     target.scope.workloadId,
@@ -124,16 +127,16 @@ function hasValidScope(target: TimelineQueryTarget): boolean {
     target.scope.deploymentId,
     target.scope.configurationId,
     target.scope.configurationVersion,
-  ].every(isValidSegment)
+  ]
 }
 
-function isValidSegment(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0 && value !== '.' && value !== '..'
+function targetKey(target: TimelineQueryTarget | null): string {
+  if (!target) return ''
+  return JSON.stringify(scopeSegments(target))
 }
 
-function safeReasonSuffix(reasonCode: string | undefined): string {
-  if (!reasonCode || reasonCode === 'HTTP_ERROR' || !/^[a-z0-9][a-z0-9._-]*$/i.test(reasonCode)) return ''
-  return ` (${reasonCode})`
+function hasValidScope(target: TimelineQueryTarget): boolean {
+  return scopeSegments(target).every(isValidScopeSegment)
 }
 
 function statusMessage(status: Exclude<TimelineReadStatus, 'IDLE' | 'FOUND' | 'ERROR'>, reasonCode?: string): string {

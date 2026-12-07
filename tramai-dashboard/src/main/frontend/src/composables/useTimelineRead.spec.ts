@@ -1,7 +1,7 @@
 import { nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
-import type { ControlPlaneResult, SemanticTimelineResponse } from '../api'
-import { type TimelineReadContext, useTimelineRead } from './useTimelineRead'
+import type { ControlPlaneError, ControlPlaneResult, SemanticTimelineResponse } from '../api'
+import { type TimelineReadContext, type TimelineReadStatus, useTimelineRead } from './useTimelineRead'
 
 const scope = {
   workloadId: 'claims',
@@ -134,17 +134,70 @@ describe('useTimelineRead', () => {
     expect(read.error.value).toContain('different workflow run')
   })
 
-  it.each([
-    [401, 'UNAUTHENTICATED', 'HTTP_ERROR', 'ERROR', 'Sign in through the host application'],
-    [403, 'UNAUTHORIZED', 'missing-capability', 'ERROR', 'missing-capability'],
-    [404, 'NOT_FOUND', 'NOT_MATERIALIZED', 'NOT_MATERIALIZED', 'not materialized'],
-    [404, 'NOT_FOUND', 'NOT_AVAILABLE', 'NOT_AVAILABLE', 'unavailable'],
-    [409, 'DOMAIN_CONFLICT', 'SCOPE_MISMATCH', 'SCOPE_MISMATCH', 'does not match'],
-    [409, 'DOMAIN_CONFLICT', 'UNSUPPORTED_FORMAT', 'UNSUPPORTED_FORMAT', 'unsupported format'],
-  ] as const)('maps HTTP %i (%s / %s) to explicit status and error message', async (status, kind, reasonCode, expectedStatus, expectedText) => {
+  it.each<{
+    error: ControlPlaneError
+    expectedStatus: TimelineReadStatus
+    expectedText: string
+  }>([
+    {
+      error: { kind: 'UNAUTHENTICATED', status: 401, message: 'HTTP_ERROR' },
+      expectedStatus: 'ERROR',
+      expectedText: 'Sign in through the host application',
+    },
+    {
+      error: { kind: 'UNAUTHORIZED', status: 403, reasonCode: 'missing-capability', message: 'missing-capability' },
+      expectedStatus: 'ERROR',
+      expectedText: 'missing-capability',
+    },
+    {
+      error: { kind: 'BAD_REQUEST', status: 400, reasonCode: 'INVALID_SCOPE', message: 'bad-request' },
+      expectedStatus: 'ERROR',
+      expectedText: 'Invalid workflow run ID or governed workload scope',
+    },
+    {
+      error: { kind: 'NOT_FOUND', status: 404, reasonCode: 'NOT_MATERIALIZED', message: 'NOT_MATERIALIZED' },
+      expectedStatus: 'NOT_MATERIALIZED',
+      expectedText: 'not materialized',
+    },
+    {
+      error: { kind: 'NOT_FOUND', status: 404, reasonCode: 'NOT_AVAILABLE', message: 'NOT_AVAILABLE' },
+      expectedStatus: 'NOT_AVAILABLE',
+      expectedText: 'unavailable',
+    },
+    {
+      error: { kind: 'DOMAIN_CONFLICT', status: 409, reasonCode: 'SCOPE_MISMATCH', message: 'SCOPE_MISMATCH' },
+      expectedStatus: 'SCOPE_MISMATCH',
+      expectedText: 'does not match',
+    },
+    {
+      error: { kind: 'DOMAIN_CONFLICT', status: 409, reasonCode: 'UNSUPPORTED_FORMAT', message: 'UNSUPPORTED_FORMAT' },
+      expectedStatus: 'UNSUPPORTED_FORMAT',
+      expectedText: 'unsupported format',
+    },
+    {
+      error: { kind: 'DOMAIN_CONFLICT', status: 409, reasonCode: 'INVALID_STORED_PROJECTION', message: 'INVALID_STORED_PROJECTION' },
+      expectedStatus: 'INVALID_STORED_PROJECTION',
+      expectedText: 'failed validation',
+    },
+    {
+      error: { kind: 'TRANSPORT_ERROR', status: 501, message: 'not-implemented' },
+      expectedStatus: 'NOT_AVAILABLE',
+      expectedText: 'unavailable',
+    },
+    {
+      error: { kind: 'TRANSPORT_ERROR', status: 503, message: 'service-unavailable' },
+      expectedStatus: 'NOT_AVAILABLE',
+      expectedText: 'unavailable',
+    },
+    {
+      error: { kind: 'TRANSPORT_ERROR', status: 500, message: 'internal-error' },
+      expectedStatus: 'ERROR',
+      expectedText: 'Could not load semantic run timeline',
+    },
+  ])('maps $error.kind HTTP $error.status to $expectedStatus', async ({ error: transportError, expectedStatus, expectedText }) => {
     const getSemanticTimeline = vi.fn(async () => ({
       ok: false as const,
-      error: { kind, status, reasonCode, message: reasonCode } as never,
+      error: transportError,
     }))
     const state = ref<TimelineReadContext>({
       path: '/timeline',
@@ -156,5 +209,191 @@ describe('useTimelineRead', () => {
 
     expect(read.status.value).toBe(expectedStatus)
     expect(read.error.value).toContain(expectedText)
+  })
+
+  it.each([
+    { label: 'dot workflowRunId', target: { workflowRunId: '.', scope } },
+    { label: 'dotdot workflowRunId', target: { workflowRunId: '..', scope } },
+    { label: 'whitespace-padded dotdot workflowRunId', target: { workflowRunId: ' .. ', scope } },
+    { label: 'blank workflowRunId', target: { workflowRunId: '   ', scope } },
+    { label: 'dot workloadId', target: { workflowRunId: 'run-1', scope: { ...scope, workloadId: '.' } } },
+    { label: 'dotdot environmentId', target: { workflowRunId: 'run-1', scope: { ...scope, environmentId: '..' } } },
+    { label: 'whitespace-padded dotdot deploymentId', target: { workflowRunId: 'run-1', scope: { ...scope, deploymentId: ' .. ' } } },
+    { label: 'blank configurationId', target: { workflowRunId: 'run-1', scope: { ...scope, configurationId: '   ' } } },
+    { label: 'empty configurationVersion', target: { workflowRunId: 'run-1', scope: { ...scope, configurationVersion: '' } } },
+  ])('rejects $label without calling getSemanticTimeline', ({ target }) => {
+    const getSemanticTimeline = vi.fn()
+    const state = ref<TimelineReadContext>({ path: '/timeline', target })
+    const read = useTimelineRead(() => state.value, { getSemanticTimeline })
+
+    expect(getSemanticTimeline).not.toHaveBeenCalled()
+    expect(read.loading.value).toBe(false)
+    expect(read.status.value).toBe('ERROR')
+    expect(read.error.value).toBe('Invalid workflow run ID or governed workload scope.')
+  })
+
+  it('trims valid whitespace-padded workflowRunId and scope segments before querying', async () => {
+    const getSemanticTimeline = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        status: 'FOUND' as const,
+        workflowRunId: 'run-1',
+        timeline: {
+          workflowRunId: 'run-1',
+          history: 'EMPTY' as const,
+          invocations: [],
+          usage: null,
+          governance: { type: 'NotQueried' as const },
+          correlation: 'NONE' as const,
+          firstAttemptAt: null,
+        },
+      },
+    }))
+    const state = ref<TimelineReadContext>({
+      path: '/timeline',
+      target: {
+        workflowRunId: '  run-1  ',
+        scope: {
+          workloadId: ' claims ',
+          environmentId: ' prod ',
+          deploymentId: ' east ',
+          configurationId: ' cfg ',
+          configurationVersion: ' 1 ',
+        },
+      },
+    })
+
+    const read = useTimelineRead(() => state.value, { getSemanticTimeline })
+    await vi.waitFor(() => expect(read.loading.value).toBe(false))
+
+    expect(getSemanticTimeline).toHaveBeenCalledWith('run-1', scope, expect.any(AbortSignal))
+    expect(read.status.value).toBe('FOUND')
+    expect(read.timeline.value?.workflowRunId).toBe('run-1')
+  })
+
+  it('rejects nested timeline.workflowRunId mismatch even when top-level response.workflowRunId matches', async () => {
+    const getSemanticTimeline = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        status: 'FOUND' as const,
+        workflowRunId: 'run-1',
+        timeline: {
+          workflowRunId: 'run-other',
+          history: 'EMPTY' as const,
+          invocations: [],
+          usage: null,
+          governance: { type: 'NotQueried' as const },
+          correlation: 'NONE' as const,
+          firstAttemptAt: null,
+        },
+      },
+    }))
+    const state = ref<TimelineReadContext>({
+      path: '/timeline',
+      target: { workflowRunId: 'run-1', scope },
+    })
+
+    const read = useTimelineRead(() => state.value, { getSemanticTimeline })
+    await vi.waitFor(() => expect(read.loading.value).toBe(false))
+
+    expect(read.status.value).toBe('SCOPE_MISMATCH')
+    expect(read.timeline.value).toBeUndefined()
+    expect(read.error.value).toContain('different workflow run')
+  })
+
+  it('re-triggers fetch when retry.value increments', async () => {
+    const getSemanticTimeline = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false as const,
+        error: { kind: 'TRANSPORT_ERROR' as const, status: 503, message: 'service-unavailable' },
+      })
+      .mockResolvedValueOnce({
+        ok: true as const,
+        data: {
+          status: 'FOUND' as const,
+          workflowRunId: 'run-1',
+          timeline: {
+            workflowRunId: 'run-1',
+            history: 'EMPTY' as const,
+            invocations: [],
+            usage: null,
+            governance: { type: 'NotQueried' as const },
+            correlation: 'NONE' as const,
+            firstAttemptAt: null,
+          },
+        },
+      })
+    const state = ref<TimelineReadContext>({
+      path: '/timeline',
+      target: { workflowRunId: 'run-1', scope },
+    })
+
+    const read = useTimelineRead(() => state.value, { getSemanticTimeline })
+    await vi.waitFor(() => expect(read.loading.value).toBe(false))
+    expect(read.status.value).toBe('NOT_AVAILABLE')
+
+    read.retry.value++
+    await vi.waitFor(() => expect(read.loading.value).toBe(false))
+
+    expect(getSemanticTimeline).toHaveBeenCalledTimes(2)
+    expect(read.status.value).toBe('FOUND')
+    expect(read.timeline.value?.workflowRunId).toBe('run-1')
+  })
+
+  it('prevents fetch and clears loading when inactive is true', async () => {
+    const pending = deferred<ControlPlaneResult<SemanticTimelineResponse>>()
+    const getSemanticTimeline = vi.fn(() => pending.promise)
+    const state = ref<TimelineReadContext>({
+      path: '/timeline',
+      target: { workflowRunId: 'run-1', scope },
+      inactive: false,
+    })
+
+    const read = useTimelineRead(() => state.value, { getSemanticTimeline })
+    expect(getSemanticTimeline).toHaveBeenCalledTimes(1)
+    expect(read.loading.value).toBe(true)
+
+    state.value = {
+      path: '/timeline',
+      target: { workflowRunId: 'run-1', scope },
+      inactive: true,
+    }
+    await nextTick()
+
+    expect(read.loading.value).toBe(false)
+    expect(getSemanticTimeline).toHaveBeenCalledTimes(1)
+  })
+
+  it('handles HTTP 200 non-FOUND status (NOT_MATERIALIZED) and rejected getSemanticTimeline promise', async () => {
+    const getSemanticTimeline = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true as const,
+        data: {
+          status: 'NOT_MATERIALIZED' as const,
+          workflowRunId: 'run-1',
+          timeline: null,
+          reasonCode: 'NO_EVENTS',
+        },
+      })
+      .mockRejectedValueOnce(new Error('network down'))
+    const state = ref<TimelineReadContext>({
+      path: '/timeline',
+      target: { workflowRunId: 'run-1', scope },
+    })
+
+    const read = useTimelineRead(() => state.value, { getSemanticTimeline })
+    await vi.waitFor(() => expect(read.loading.value).toBe(false))
+
+    expect(read.status.value).toBe('NOT_MATERIALIZED')
+    expect(read.timeline.value).toBeUndefined()
+    expect(read.error.value).toContain('not materialized')
+    expect(read.error.value).toContain('NO_EVENTS')
+
+    read.retry.value++
+    await vi.waitFor(() => expect(read.loading.value).toBe(false))
+
+    expect(read.status.value).toBe('ERROR')
+    expect(read.timeline.value).toBeUndefined()
+    expect(read.error.value).toBe('Could not load semantic run timeline.')
   })
 })

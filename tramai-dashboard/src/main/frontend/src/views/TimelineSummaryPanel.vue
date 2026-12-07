@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import type { SemanticTimeline } from '../api'
+import { formatTokenCount } from './formatters'
 
 defineProps<{ timeline: SemanticTimeline }>()
-
-function formatTokenCount(value: number | null): string {
-  return value === null ? 'Unavailable' : String(value)
-}
 </script>
 
 <template>
@@ -49,3 +46,11 @@ function formatTokenCount(value: number | null): string {
     <p class="note">TTFT and billed cost are not instrumented in 0.7.0. Thinking tokens are reported separately and never added to output tokens.</p>
   </section>
 </template>
+
+<style scoped>
+.panel { background: white; padding: 1rem; border-radius: 0.35rem; margin-block: 0.75rem; }
+dl { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 0.35rem 1rem; margin-block: 0.5rem; }
+dt { font-weight: 600; }
+.badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 0.25rem; background: #eef2ff; font-size: 0.8rem; }
+.note { color: #555; font-size: 0.9rem; margin-top: 0.5rem; }
+</style>

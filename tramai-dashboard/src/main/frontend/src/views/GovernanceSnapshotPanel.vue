@@ -4,9 +4,16 @@ import type { GovernanceDecisionFact, GovernanceSection } from '../api'
 defineProps<{ governance: GovernanceSection }>()
 
 function formatDecisionReason(decision: GovernanceDecisionFact): string {
-  if (decision.reasonExposure === 'WITHHELD') return 'Withheld'
-  if (decision.reasonExposure === 'NOT_RECORDED') return 'Not recorded'
-  return decision.reasonCode ?? 'Not reported'
+  switch (decision.reasonExposure) {
+    case 'WITHHELD':
+      return 'Withheld'
+    case 'NOT_RECORDED':
+      return 'Not recorded'
+    case 'EXPOSED':
+      return decision.reasonCode ?? 'Not reported'
+    default:
+      return 'Unavailable'
+  }
 }
 </script>
 
@@ -42,8 +49,16 @@ function formatDecisionReason(decision: GovernanceDecisionFact): string {
         </dd>
         <dt>Registration authority</dt>
         <dd>{{ governance.view.registration.authority }} ({{ governance.view.registration.freshness }})</dd>
+        <dt v-if="governance.view.registration.mustNotInfer.length">Registration caveats</dt>
+        <dd v-if="governance.view.registration.mustNotInfer.length">{{ governance.view.registration.mustNotInfer.join('; ') }}</dd>
+        <dt>Declared run identity</dt>
+        <dd>{{ governance.view.declaredRunIdentity.authority }} ({{ governance.view.declaredRunIdentity.freshness }})</dd>
+        <dt v-if="governance.view.declaredRunIdentity.mustNotInfer.length">Declared run identity caveats</dt>
+        <dd v-if="governance.view.declaredRunIdentity.mustNotInfer.length">{{ governance.view.declaredRunIdentity.mustNotInfer.join('; ') }}</dd>
         <dt>Telemetry authority</dt>
         <dd>{{ governance.view.telemetry.authority }} ({{ governance.view.telemetry.freshness }})</dd>
+        <dt v-if="governance.view.telemetry.mustNotInfer.length">Telemetry caveats</dt>
+        <dd v-if="governance.view.telemetry.mustNotInfer.length">{{ governance.view.telemetry.mustNotInfer.join('; ') }}</dd>
       </dl>
 
       <h3>Governance Decisions</h3>
@@ -85,3 +100,13 @@ function formatDecisionReason(decision: GovernanceDecisionFact): string {
     </template>
   </section>
 </template>
+
+<style scoped>
+.panel { background: white; padding: 1rem; border-radius: 0.35rem; margin-block: 0.75rem; }
+.decision-list { list-style: none; padding-left: 0; margin: 0; }
+.decision-card { border-top: 1px solid #e5e7eb; padding-top: 0.75rem; margin-top: 0.75rem; }
+.decision-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 0.25rem; background: #eef2ff; font-size: 0.8rem; }
+dl { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 0.35rem 1rem; margin-block: 0.5rem; }
+dt { font-weight: 600; }
+</style>

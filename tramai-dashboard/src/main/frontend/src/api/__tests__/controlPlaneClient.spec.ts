@@ -389,4 +389,114 @@ describe('typed control-plane client', () => {
     await transport.request('/control-plane/workloads')
     expect(fetcher.mock.calls[0]?.[0]).toBe('/control-plane/workloads')
   })
+
+  it('strips reasonCode when reasonExposure is WITHHELD or NOT_RECORDED and preserves it when EXPOSED', async () => {
+    const body = {
+      status: 'FOUND',
+      workflowRunId: 'run-1',
+      projection: {
+        decisions: [
+          {
+            kind: 'EXECUTION',
+            decision: 'ALLOW',
+            reasonExposure: 'WITHHELD',
+            reasonCode: 'SECRET_POLICY',
+            rawCoverage: { verifiedRange: null, observedHeadHash: null },
+          },
+          {
+            kind: 'EXECUTION',
+            decision: 'DENY',
+            reasonExposure: 'NOT_RECORDED',
+            reasonCode: 'UNRECORDED_REASON',
+            rawCoverage: { verifiedRange: null, observedHeadHash: null },
+          },
+          {
+            kind: 'EXECUTION',
+            decision: 'ALLOW',
+            reasonExposure: 'EXPOSED',
+            reasonCode: 'ALLOWED_BY_POLICY',
+            rawCoverage: { verifiedRange: null, observedHeadHash: null },
+          },
+        ],
+      },
+    }
+    const fetcher = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status: 200 }))
+    const client = createControlPlaneClient({ fetcher: fetcher as typeof fetch })
+
+    const result = await client.governance.getGovernanceProjection('run-1', scope)
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.projection?.decisions).toMatchObject([
+        { reasonExposure: 'WITHHELD', reasonCode: null },
+        { reasonExposure: 'NOT_RECORDED', reasonCode: null },
+        { reasonExposure: 'EXPOSED', reasonCode: 'ALLOWED_BY_POLICY' },
+      ])
+    }
+  })
+
+  it.each(['NotQueried', 'NotConfigured', 'NotMaterialized'] as const)(
+    'decodes %s governance section in semantic timeline',
+    async sectionType => {
+      const fetcher = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
+        status: 'FOUND',
+        workflowRunId: 'run-1',
+        timeline: {
+          workflowRunId: 'run-1',
+          history: 'EMPTY',
+          invocations: [],
+          usage: null,
+          governance: { type: sectionType },
+          correlation: 'NONE',
+          firstAttemptAt: null,
+        },
+      }), { status: 200 }))
+      const client = createControlPlaneClient({ fetcher: fetcher as typeof fetch })
+
+      const result = await client.timeline.getSemanticTimeline('run-1', scope)
+
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.data.timeline?.governance).toEqual({ type: sectionType })
+      }
+    },
+  )
+
+  it('rejects invalid decisionKinds and unrecognized governance section types as TRANSPORT_ERROR', async () => {
+    const makeTimelineBody = (governance: unknown) => JSON.stringify({
+      status: 'FOUND',
+      workflowRunId: 'run-1',
+      timeline: {
+        workflowRunId: 'run-1',
+        history: 'EMPTY',
+        invocations: [],
+        usage: null,
+        governance,
+        correlation: 'NONE',
+        firstAttemptAt: null,
+      },
+    })
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(makeTimelineBody({
+        type: 'Snapshot',
+        view: { decisions: [] },
+        decisionKinds: ['EXECUTION', 42],
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(makeTimelineBody({
+        type: 'UnrecognizedSection',
+      }), { status: 200 }))
+    const client = createControlPlaneClient({ fetcher: fetcher as typeof fetch })
+
+    const invalidKinds = await client.timeline.getSemanticTimeline('run-1', scope)
+    const unknownType = await client.timeline.getSemanticTimeline('run-1', scope)
+
+    expect(invalidKinds).toEqual({
+      ok: false,
+      error: { kind: 'TRANSPORT_ERROR', status: 200, message: 'response-has-invalid-decision-kinds' },
+    })
+    expect(unknownType).toEqual({
+      ok: false,
+      error: { kind: 'TRANSPORT_ERROR', status: 200, message: 'response-has-invalid-governance-section' },
+    })
+  })
 })
