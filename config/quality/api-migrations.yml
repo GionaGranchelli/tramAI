@@ -656,3 +656,17 @@ migrations:
       normally). The new governance endpoints and response contracts are additive; existing HTTP
       clients continue using the documented routes and wire contracts.
 
+  - module: ":tramai-spring-boot-starter-sovereign-ops-rest"
+    fromSha256: "ede7e84973ba1f9fb96cafa2c2088b4cfd3d3c145879c85dad0026e8948bf0b0"
+    toSha256: "a6d2151b1c52b3c9cd7ed52c795a84740dc7a65b0c2ee0268e1151f591f57c36"
+    targetVersion: "0.7.0"
+    rationale: >-
+      Enforce OperatorAuthority (DECIDE_APPROVAL capability) and derive resumedBy from the
+      verified operator principal on ApprovalControlPlaneController.resume rather than trusting
+      caller-supplied request.resumedBy.
+    migration: >-
+      Direct JVM callers of ApprovalControlPlaneController.resume must pass an OperatorAuthority
+      argument (Spring MVC resolves it automatically via OperatorAuthenticationAutoConfiguration).
+      HTTP callers must authenticate with an operator identity holding DECIDE_APPROVAL; any
+      request.resumedBy value in the JSON payload is ignored in favor of authority.principal.subject.
+
