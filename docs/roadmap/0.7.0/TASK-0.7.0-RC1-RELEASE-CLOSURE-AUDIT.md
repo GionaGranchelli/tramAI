@@ -12,12 +12,14 @@
 - **Epic implementation:** **8/8 epics** (`0.7.1`–`0.7.8`) + `P0-A` (`P0-A1`–`P0-A4`) are implemented and merged onto `release/0.7.0` (`fbfc55df`). Feature development for `0.7.0` is complete; no Wave E exists.
 - **Release promotion (`release/0.7.0` → `master`):** **NO-GO** until `RC2`–`RC5` close the remaining formal obligations and promotion-gate blockers:
   1. **`RC2` (`XR1` disposition):** `CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md` is incomplete on post-approval continuation (Criterion 3b) and capped at `DECLARED` provenance (Criterion 7, Issue `#524`).
-  2. **`RC3` (`0.7.4` residual risk `R1`):** `TASK-0.7.4h3-GOVERNANCE-EVIDENCE-INTEGRATION-CLOSURE.md` leaves `R1` open until an independently executed CI gate-enrollment check (or explicit owner acceptance + `R1-action`) is completed before promotion.
+  2. **`RC3` (`0.7.4` residual risk `R1` — CI enrollment):** `TASK-0.7.4h3-GOVERNANCE-EVIDENCE-INTEGRATION-CLOSURE.md` leaves `R1` open because `verifyCiGateEnrollment` cannot independently detect its own removal from `.github/workflows/ci.yml`. *(Distinct from the `0.7.5h` / `otel-exception-privacy` `model_attempt_observations` retention obligation.)*
   3. **`RC4` (Promotion authority reconciliation on PR #400):**
      - **Architecture Authority (`verify060Architecture`):** 10 modules have chained `0.7.x` entries in `config/quality/api-migrations.yml` instead of consolidated `master → release/0.7.0` exact hash-bound entries.
      - **Maintainability Baseline (`B1`):** `build-logic (release-sovereign)` passed all **197** tests, failing only on the stale pin (`expected 179, discovered 197`).
      - **Maintainability Baseline (`B2`):** `verifyChangePolicy` against `master` fails on `analyzer-runtime-separation` (cumulative `0.7.x` delta mixes `build-logic` analyzer changes with runtime production modules).
+     - **Mutation Ratchet (`M45`):** `M45` certificate `authority-base` SHA mismatch failed on the preceding release head; current-head `verifyMutationRatchet` disposition remains pending (passing `Mutation Authority Integration` does not establish `verifyMutationRatchet`).
      - **Note on `B3`:** `build-logic (quality-static-safety)` **passed** in CI on `fbfc55df` (`46s`), retiring `B3` as a local daemon-contention artifact.
+  4. **`RC5` (Exact-head certification & `0.7.8` closure):** Produce the formal `0.7.8` closure record alongside exact-head `G0`–`G9` certification.
 
 ---
 
@@ -32,8 +34,21 @@
 | **0.7.5** — Timeline & reconstruction | ✅ Delivered | ✅ Closed (bounded) | `0.7.5a–h` merged (PR #552, blocker PR #554). 5 MET / 3 PARTIAL / 0 NOT MET; `model_attempt_observations` retention tracked as `R1-action` for promotion review. |
 | **0.7.6** — Auth & runtime control | ✅ Delivered | ✅ Risks accepted | `0.7.6a–i` merged; `ACCEPTANCE-0.7.6-SECURITY-RISKS.md` ratified (PR #595). `F3`, `F5` → `0.8.0`; `L4` → `1.0`; Issue `#524` (Slice 2 attestation) deferred. |
 | **0.7.7** — Suspended-run cancellation | ✅ Delivered | ✅ Complete | `D7-A..F` + `0.7.7m` merged (PR #596); `AUDIT-0.7.7-ACCEPTANCE.md` merged (PR #597). |
-| **0.7.8** — Dashboard 2.0 integration | ✅ Delivered | 🟡 Certification pending | `0.7.8a–h` + hardening merged (PRs #604, #605, #608–#619). Missing `AUDIT-0.7.8` closure doc; `README.md` board was stale. |
-| **XR1** — Spring AI authority proof | 🟠 Partial | ❌ Incomplete | `examples/spring-ai-authority-boundary/` proves 6/8 criteria (`ALLOW`, `DENY`, `REQUIRE_APPROVAL` pre-approval refusal, `governed-unavailable` fail-closed, `identity.*` carriage, no second policy model). Post-approval continuation (Criterion 3b) unimplemented; provenance capped at `DECLARED` (`0.7.6g1`). |
+| **0.7.8** — Dashboard 2.0 integration | ✅ Delivered | 🟡 Certification pending | `0.7.8a–h` + hardening merged (PRs #604, #605, #608–#619). Missing formal `0.7.8` closure record assigned to **`RC5`**; `README.md` board synced. |
+| **XR1** — Spring AI authority proof | 🟠 Partial | ❌ Incomplete | `examples/spring-ai-authority-boundary/` proves 6 full + 2 partial criteria (see §2.1 below). Post-approval continuation (Criterion 3b) unimplemented (`RC2`); provenance capped at `DECLARED` (`0.7.6g1`). |
+
+### 2.1 XR1 Criterion-by-Criterion Status (`CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md`)
+
+| # | Criterion | Status | Evidence / Gap |
+|---|---|---|---|
+| 1 | **ALLOW** | ✅ Proven | `GovernedToolCallback` records `ALLOW` before delegating (`GovernanceBoundaryTest`, `FrameworkDispatchTest`). |
+| 2 | **DENY** | ✅ Proven | Returns structured `BoundaryRefusal` without execution (`GovernanceBoundaryTest`, `FrameworkDispatchTest`, `AdversarialDiscriminatorTest`). |
+| 3 | **REQUIRE_APPROVAL** | 🟡 Partial | Pre-approval prevention proven (`REFUSED_REQUIRE_APPROVAL`); **post-approval continuation unimplemented (`RC2`)**. |
+| 4 | **Identity continuity** | ✅ Proven | `GovernedRunIdentity` + `correlationId` + `policyVersion` carried via `identity.*` attributes (`0.7.4b1`). |
+| 5 | **Failure semantics** | ✅ Proven | Governance or audit-store unavailability fails closed (`REFUSED_GOVERNANCE_UNAVAILABLE`, `EvidenceIntegrityTest`). |
+| 6 | **No second policy model** | ✅ Proven | All decisions delegate to `PolicyEngine.evaluate(PolicyContext)` at `BEFORE_TOOL_EXECUTION`. |
+| 7 | **Evidence provenance** | 🟡 Partial / Qualified | Emits `boundary.id = "spring-ai-tool-callback"`, but capped at `DECLARED` / `declared` under `0.7.6g1` (Issue `#524` deferred). |
+| 8 | **No projection bypass** | ✅ Proven | Writes no read-model, control-plane, or UI state; emits `AuditEngine` evidence only. |
 
 ---
 
@@ -60,22 +75,20 @@
 - `Verify Maintainability Baseline`: failed on `verifyChangePolicy` (`analyzer-runtime-separation` against `master`).
 - All other `Maintainability Baseline` lanes (`quality-formatting`, `quality-compiler-deps`, `policy-maintainability`, `quality-static-analysis`, `quality-static-safety`, `scanners-coverage`) **passed**.
 
-### 3.3 `Mutation Authority Integration` & `Sovereign Runtime Release Candidate`
-- `Mutation authority transport` — **PASSED** (`1m41s`).
+### 3.3 `Mutation Authority` & `Sovereign Runtime Release Candidate`
+- `Mutation authority transport` — **PASSED** (`1m41s`) *(does not prove `verifyMutationRatchet`)*.
+- `Mutation Ratchet (M45)` — **PENDING** (`authority-base` SHA mismatch failed on preceding release head; current-head disposition tracked in `RC4`).
 - `Sovereign Runtime Release Candidate / validate` — **PASSED** (`3m7s`).
 
 ---
 
 ## 4. Recommended Closure Sequence (`RC2`–`RC6`)
 
-1. **`RC2` — `XR1` Disposition (Owner Decision Required):**
-   - *Option A:* Implement narrow post-approval continuation proof inside `examples/spring-ai-authority-boundary/` (~1–2 days, no `tramai-*` API change).
-   - *Option B (Recommended if cutting `0.7.0` now):* Formally amend `CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md` and `docs/roadmap/0.7.0/README.md` to scope `0.7.0` XR1 to synchronous preventive gating (`ALLOW`, `DENY`, `REQUIRE_APPROVAL` refusal, `governance-unavailable` fail-closed, `identity.*` carriage, `DECLARED` provenance) and defer external-runtime continuation to `0.8.0`.
-2. **`RC3` — Independent CI Gate Enrollment (`R1` Closure):**
-   - Add an independent check (e.g., in a second CI workflow/job) verifying `verifyCiGateEnrollment` remains enrolled in `.github/workflows/ci.yml`, plus record retention disposition for `model_attempt_observations`.
+1. **`RC2` — `XR1` Continuation Proof (Option A):**
+   - Implement narrow post-approval continuation proof inside `examples/spring-ai-authority-boundary/` (no `tramai-*` public API changes, no duplicate authority, `DECLARED` provenance kept explicit).
+2. **`RC3` — Independent CI Gate Enrollment (`0.7.4` `R1` Closure):**
+   - Implement an independently controlled/executed check proving `verifyCiGateEnrollment` and required governance gates cannot be silently removed/disabled/masked in `.github/workflows/ci.yml`. *(Distinct from `0.7.5h` `model_attempt_observations` retention disposition.)*
 3. **`RC4` — Promotion Authority Reconciliation (`PR #400`):**
-   - Consolidate the 10 `api-migrations.yml` entries to `master → release/0.7.0` hashes.
-   - Update the `release-sovereign` test count pin (`179 → 197`) in `.github/workflows/maintainability-baseline.yml`.
-   - Resolve `verifyChangePolicy` `analyzer-runtime-separation` for the `release/0.7.0 → master` promotion transition per owner authorization.
-4. **`RC5` — Exact-Head Release Certification:** Run full CI + `Architecture Authority` + `Maintainability Baseline` + `Sovereign Runtime RC` + `Mutation Authority` green on `PR #400`.
+   - `RC4a`–`RC4f`: Frozen `master`/`release/0.7.0` comparison & sequencing plan, separated analyzer/build-logic transition, consolidated 10-module `api-migrations.yml` entries, `release-sovereign` pin remeasurement after `RC3`, and `M45` mutation certificate reconciliation.
+4. **`RC5` — Exact-Head Release Certification & `0.7.8` Closure:** Run full `G0`–`G9` certification on `PR #400` and produce the formal `0.7.8` closure record.
 5. **`RC6` — Promotion & Publication:** Merge `PR #400` (`release/0.7.0` → `master`), tag `v0.7.0`, and publish release artifacts/notes.
