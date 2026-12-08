@@ -32,7 +32,11 @@ repositories {
     mavenCentral()
 }
 
-val kotlinxCoroutinesVersion = "1.10.2"
+val kotlinxCoroutinesVersion = libs.versions.coroutines.get()
+
+// Keep Boot dependency management aligned with the Kotlin libraries used by Tramai.
+extra["kotlin-coroutines.version"] = kotlinxCoroutinesVersion
+extra["kotlin-serialization.version"] = libs.versions.serialization.get()
 
 dependencies {
     // Unified starter — sovereign is selected via tramai.profile
@@ -45,6 +49,9 @@ dependencies {
 
     // REST control plane (for sovereign-lab profile)
     implementation(project(":tramai-spring-boot-starter-sovereign-ops-rest"))
+
+    // Dashboard 2.0 SPA (served at /dashboard/**)
+    implementation(project(":tramai-dashboard"))
 
     // Operator security: the sovereign-lab profile enables the REST control plane, which 0.7.6e refuses to
     // publish without verified operator identity. The REST starter keeps Spring Security optional, so the
@@ -66,6 +73,7 @@ dependencies {
 
     // Test
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-web")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$kotlinxCoroutinesVersion")
     testImplementation("io.zonky.test:embedded-postgres:2.0.7")
     testImplementation(testFixtures(project(":tramai-engine")))

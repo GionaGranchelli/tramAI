@@ -38,15 +38,6 @@ entries:
   occurrences: 1
   rationale: Conversation identity capability manufacture — the memory-store conversation-id provider.
 - module: tramai-core
-  file: tramai-core/src/main/kotlin/dev/tramai/core/provider/transport/RetryAfter.kt
-  source: Clock.systemUTC()
-  category: clock
-  scannerClassification: scheduling_time
-  disposition: COMPOSITION_BOUNDARY
-  authority: RetryAfter.clock
-  occurrences: 1
-  rationale: Public RetryAfter clock default — 8.3a compatibility boundary on the retry contract.
-- module: tramai-core
   file: tramai-core/src/main/kotlin/dev/tramai/core/retry/RetryJitterSource.kt
   source: kotlin.random.Random.nextDouble()
   category: randomness
@@ -100,7 +91,7 @@ entries:
   scannerClassification: scheduling_time
   disposition: COMPOSITION_BOUNDARY
   authority: Clock (engine clock injection)
-  occurrences: 4
+  occurrences: 5
   rationale: Public engine clock default — 8.3a wall-time authority composition point; callers inject Clock for determinism.
 - module: tramai-engine
   file: tramai-engine/src/main/kotlin/dev/tramai/engine/approval/DefaultApprovalGateway.kt
@@ -635,15 +626,6 @@ entries:
   rationale: Public/injectable Clock.systemUTC() default — 8.3a wall-time authority composition point; callers supply their
     own Clock for determinism.
 - module: tramai-spring-boot-starter-sovereign-ops
-  file: tramai-spring-boot-starter-sovereign-ops/src/main/kotlin/dev/tramai/spring/sovereign/ops/SovereignOpsApprovalDecisionControlPlane.kt
-  source: UUID.randomUUID()
-  category: identity
-  scannerClassification: correlation_identity
-  disposition: CAPABILITY_AUTHORITY
-  authority: SovereignOpsApprovalDecisionControlPlane
-  occurrences: 1
-  rationale: Decision-record identity manufacture by the sovereign ops control plane.
-- module: tramai-spring-boot-starter-sovereign-ops
   file: tramai-spring-boot-starter-sovereign-ops/src/main/kotlin/dev/tramai/spring/sovereign/ops/SovereignOpsApprovalResumeControlPlane.kt
   source: Clock.systemUTC()
   category: clock
@@ -837,3 +819,21 @@ entries:
   occurrences: 2
   rationale: Public/injectable Clock.systemUTC() default — 8.3a wall-time authority composition point; callers supply their
     own Clock for determinism.
+- module: tramai-orchestration
+  file: tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/WorkflowApprovalResumeAdmission.kt
+  source: Clock.systemUTC()
+  category: clock
+  scannerClassification: scheduling_time
+  disposition: COMPOSITION_BOUNDARY
+  authority: WorkflowApprovalResumeAdmission clock
+  occurrences: 5
+  rationale: UTC clock bound by convenience construction for approval resume admission.
+- module: tramai-core
+  file: tramai-core/src/main/kotlin/dev/tramai/core/time/RuntimeClock.kt
+  source: Clock.systemUTC()
+  category: clock
+  scannerClassification: scheduling_time
+  disposition: COMPOSITION_BOUNDARY
+  authority: defaultRuntimeClock
+  occurrences: 1
+  rationale: Shared default UTC clock for runtime composition. Callers may inject a different clock.

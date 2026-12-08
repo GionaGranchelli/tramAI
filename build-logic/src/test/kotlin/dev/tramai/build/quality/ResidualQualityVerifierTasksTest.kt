@@ -248,7 +248,7 @@ class ResidualQualityVerifierTasksTest {
             "tramai-core/src/main/kotlin/dev/tramai/core/model/ToolFailureCode.kt",
             "tramai-core/src/main/kotlin/dev/tramai/core/policy",
         )
-        dropCoroutineBoundIdentitySource(dir)
+        dropCoroutineBoundIdentitySources(dir)
         writeFile(
             dir,
             "settings.gradle.kts",
@@ -280,14 +280,12 @@ class ResidualQualityVerifierTasksTest {
         return dir
     }
 
-    /**
-     * The fixture's tramai-core declares no coroutine dependency, and the run-scope helper is the
-     * only identity source that needs one. Checked: a blind delete would let the fixture silently
-     * keep a source it cannot compile.
-     */
-    private fun dropCoroutineBoundIdentitySource(dir: File) {
-        val scope = File(dir, "tramai-core/src/main/kotlin/dev/tramai/core/identity/GovernedRunScope.kt")
-        check(scope.delete()) { "fixture must drop GovernedRunScope.kt: the copied package changed shape" }
+    /** Keep coroutine-bound internals out of the minimal consumer API fixture. */
+    private fun dropCoroutineBoundIdentitySources(dir: File) {
+        val identity = File(dir, "tramai-core/src/main/kotlin/dev/tramai/core/identity")
+        for (name in listOf("GovernedRunScope.kt", "WorkflowCheckpointBinding.kt")) {
+            check(File(identity, name).delete()) { "fixture must drop $name: the copied package changed shape" }
+        }
     }
 
     @Test

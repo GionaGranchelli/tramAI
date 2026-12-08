@@ -4,6 +4,7 @@ import dev.tramai.core.approval.ApprovalContinuationStore
 import dev.tramai.core.approval.ApprovalStore
 import dev.tramai.core.approval.gateway.ApprovalId
 import dev.tramai.core.approval.gateway.ResumeToken
+import dev.tramai.core.operator.OperatorCapability
 import dev.tramai.spring.sovereign.ops.ApprovalDecisionCommand
 import dev.tramai.spring.sovereign.ops.ApprovalDecisionControlPlane
 import dev.tramai.spring.sovereign.ops.ApprovalDecisionResult
@@ -52,13 +53,21 @@ class ApprovalControlPlaneController(
     @GetMapping("/{approvalId}")
     fun getApproval(
         @PathVariable approvalId: String,
-    ): ResponseEntity<ApprovalStatusResponse> =
+        authority: OperatorAuthority,
+    ): ResponseEntity<Any> =
         runBlocking {
+            if (!authority.holds(OperatorCapability.INSPECT_GOVERNANCE) &&
+                !authority.holds(OperatorCapability.DECIDE_APPROVAL)
+            ) {
+                return@runBlocking ResponseEntity
+                    .status(HttpStatus.FORBIDDEN)
+                    .body(CapabilityDeniedResponse("UNAUTHORIZED", "missing-capability"))
+            }
             val approval =
                 approvalStore.get(approvalId)
-                    ?: return@runBlocking ResponseEntity.notFound().build()
+                    ?: return@runBlocking ResponseEntity.notFound().build<Any>()
             val continuation = approvalContinuationStore.get(approvalId)
-            ResponseEntity.ok(
+            ResponseEntity.ok<Any>(
                 ApprovalStatusResponse(
                     approvalId = approvalId,
                     status = approval.status.name,
@@ -125,14 +134,24 @@ class ApprovalControlPlaneController(
     fun resume(
         @PathVariable approvalId: String,
         @RequestBody request: ResumeRequest,
+        authority: OperatorAuthority,
     ): ResponseEntity<ApprovalControlPlaneResponse> =
         runBlocking {
+            if (!authority.holds(OperatorCapability.DECIDE_APPROVAL)) {
+                return@runBlocking ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+                    ApprovalControlPlaneResponse(
+                        status = "UNAUTHORIZED",
+                        approvalId = approvalId,
+                        message = "missing-capability",
+                    ),
+                )
+            }
             val result =
                 resumeControlPlane.resume(
                     ApprovalResumeCommand(
                         approvalId = parseOrBadRequest { ApprovalId(approvalId) },
                         resumeToken = parseOrBadRequest { ResumeToken(request.resumeToken) },
-                        resumedBy = request.resumedBy,
+                        resumedBy = authority.principal.subject,
                         expectedApprovalVersion = request.expectedApprovalVersion,
                         expectedContinuationVersion = request.expectedContinuationVersion,
                     ),

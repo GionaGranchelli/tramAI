@@ -1,6 +1,11 @@
+@file:OptIn(dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi::class)
+
 package dev.tramai.spring.sovereign.ops.rest.security
 
 import dev.tramai.core.approval.gateway.ApproverRole
+import dev.tramai.core.operator.OperatorAuthorizationResult
+import dev.tramai.core.operator.OperatorCapability
+import dev.tramai.core.time.defaultRuntimeClock
 import dev.tramai.spring.sovereign.ops.ApprovalDecisionControlPlaneAutoConfiguration
 import dev.tramai.spring.sovereign.ops.OperatorApprovalPolicy
 import dev.tramai.spring.sovereign.ops.OperatorWorkflowCancellationPolicy
@@ -13,6 +18,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
+import org.springframework.security.authorization.AuthorizationDecision
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
@@ -131,7 +137,7 @@ class OperatorAuthenticationAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    fun operatorClock(): Clock = Clock.systemUTC()
+    fun operatorClock(): Clock = defaultRuntimeClock()
 
     /**
      * The operator identity chain (0.7.6e §1.2/§3), constructed in one place from configuration.
@@ -155,14 +161,7 @@ class OperatorAuthenticationAutoConfiguration {
         clock: Clock,
     ): WebMvcConfigurer =
         OperatorPrincipalWebMvcConfigurer(
-            OperatorPrincipalResolver(
-                OperatorPrincipalFactory(
-                    properties,
-                    OperatorCapabilityMapping(properties.roleClaim, properties.roleMappings),
-                    approverRoleMapping(properties),
-                    clock,
-                ),
-            ),
+            operatorPrincipalResolver(properties, clock, approverRoleMapping(properties)),
         )
 
     /** Shape-validated approver-role mapping, shared by the policy bean and the identity chain. */
@@ -179,10 +178,12 @@ class OperatorAuthenticationAutoConfiguration {
     fun operatorSecurityFilterChain(
         http: HttpSecurity,
         properties: OperatorSecurityProperties,
+        clock: Clock,
         @Value("\${tramai.sovereign.ops.rest.base-path:/tramai/sovereign/approvals}") approvalBasePath: String,
     ): SecurityFilterChain {
         requireOperatorConfiguration(properties, approvalBasePath)
         val decoder = operatorJwtDecoder(properties)
+        val principalResolver = operatorPrincipalResolver(properties, clock, approverRoleMapping(properties))
         // Structural route guarantee: /tramai/sovereign/workflows/** is unconditionally included
         // in the operator security chain so no dynamic workflow or run cancellation URL can escape
         // authentication, regardless of how narrow or customized properties.protectedPaths is.
@@ -193,8 +194,30 @@ class OperatorAuthenticationAutoConfiguration {
             .securityMatcher(OrRequestMatcher(matchers))
             .csrf { csrf -> csrf.disable() }
             .sessionManagement { session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
-            .authorizeHttpRequests { authorize -> authorize.anyRequest().authenticated() }
-            .oauth2ResourceServer { server ->
+            .authorizeHttpRequests { authorize ->
+                authorize
+                    .requestMatchers(CONTROL_PLANE_WORKLOAD_ROUTE_PATTERN)
+                    .access { authentication, context ->
+                        val required =
+                            when (context.request.method) {
+                                "GET" -> OperatorCapability.INSPECT_GOVERNANCE
+                                "POST", "PUT" -> OperatorCapability.ADMINISTER_WORKLOAD
+                                else -> null
+                            }
+                        val granted =
+                            required != null &&
+                                principalResolver.resolve(authentication.get()).authorize(required) is
+                                    OperatorAuthorizationResult.Authorized
+                        AuthorizationDecision(granted)
+                    }
+                authorize.anyRequest().authenticated()
+            }.exceptionHandling { exceptions ->
+                exceptions.accessDeniedHandler { _, response, _ ->
+                    response.status = jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN
+                    response.contentType = "application/json"
+                    response.writer.write("{\"status\":\"UNAUTHORIZED\",\"message\":\"missing-capability\"}")
+                }
+            }.oauth2ResourceServer { server ->
                 // The chain's own decoder, constructed two lines above from configuration. It is not a
                 // bean, so no host definition - whatever its name or qualifier - can replace it.
                 server.jwt { jwt ->
@@ -357,8 +380,30 @@ internal fun requireProtectedControlPlane(
 internal fun effectiveProtectedPaths(configuredPaths: List<String>): List<String> =
     buildList {
         addAll(configuredPaths)
+        add(GOVERNANCE_INSPECTION_ROUTE_PATTERN)
         add(WORKFLOW_CANCELLATION_ROUTE_PATTERN)
+        add(CONTROL_PLANE_WORKLOAD_ROUTE_PATTERN)
     }.distinct()
 
 internal const val WORKFLOW_CANCELLATION_ROUTE_PATTERN: String =
     "/tramai/sovereign/workflows/**"
+
+internal const val GOVERNANCE_INSPECTION_ROUTE_PATTERN: String =
+    "/tramai/sovereign/governance/runs/**"
+
+internal const val CONTROL_PLANE_WORKLOAD_ROUTE_PATTERN: String =
+    "/control-plane/workloads/**"
+
+private fun operatorPrincipalResolver(
+    properties: OperatorSecurityProperties,
+    clock: Clock,
+    approverRoleMapping: OperatorApproverRoleMapping,
+): OperatorPrincipalResolver =
+    OperatorPrincipalResolver(
+        OperatorPrincipalFactory(
+            properties,
+            OperatorCapabilityMapping(properties.roleClaim, properties.roleMappings),
+            approverRoleMapping,
+            clock,
+        ),
+    )

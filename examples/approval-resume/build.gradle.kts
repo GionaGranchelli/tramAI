@@ -22,7 +22,11 @@ repositories {
     mavenCentral()
 }
 
-val kotlinxCoroutinesVersion = "1.10.2"
+val kotlinxCoroutinesVersion = libs.versions.coroutines.get()
+
+// Keep Boot dependency management aligned with the Kotlin libraries used by Tramai.
+extra["kotlin-coroutines.version"] = kotlinxCoroutinesVersion
+extra["kotlin-serialization.version"] = libs.versions.serialization.get()
 
 dependencies {
     implementation(project(":tramai-spring-boot-starter"))

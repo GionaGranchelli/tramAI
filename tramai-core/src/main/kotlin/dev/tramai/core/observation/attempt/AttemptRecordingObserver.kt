@@ -11,6 +11,7 @@ import dev.tramai.core.observation.event.RuntimeEvent
 import dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi
 import dev.tramai.core.observation.secondary.SecondaryEffectAuthority
 import dev.tramai.core.observation.secondary.SecondaryFailureDiagnostic
+import dev.tramai.core.time.defaultRuntimeClock
 import kotlinx.coroutines.CancellationException
 import java.time.Clock
 
@@ -41,7 +42,7 @@ class AttemptRecordingObserver(
      * application's own observer. This class never wraps or invokes a raw observer itself.
      */
     private val delegate: OperationObserver = NoOpOperationObserver,
-    private val clock: Clock = Clock.systemUTC(),
+    private val clock: Clock = defaultRuntimeClock(),
 ) : OperationObserver,
     AttemptIdentifyingObserver {
     /** Observation itself is the delegate's: recording begins only when the engine asks for it. */

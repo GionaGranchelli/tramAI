@@ -44,6 +44,12 @@ class RuntimeEventCatalogueVerifierRulesTest {
         assertTrue(verifier.classifySourceLiteral("tramai.security.classification"))
         assertTrue(verifier.classifySourceLiteral("tramai.providers.openai.apiKey"))
         assertTrue(verifier.classifySourceLiteral("tramai.control-plane.http"))
+        assertTrue(verifier.classifySourceLiteral("tramai.sovereign.ops.security.enabled"))
+    }
+
+    @Test
+    fun `sovereign security protocol subtree is an offender`() {
+        assertFalse(verifier.classifySourceLiteral("tramai.sovereign.ops.security.some_new_event"))
     }
 
     @Test

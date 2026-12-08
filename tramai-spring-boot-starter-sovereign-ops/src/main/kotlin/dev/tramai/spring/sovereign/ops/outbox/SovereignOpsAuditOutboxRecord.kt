@@ -73,7 +73,7 @@ import java.util.UUID
  *   for the same reason: it is a key input, and a key alone cannot reconstruct it.
  */
 data class SovereignOpsAuditOutboxRecord(
-    val outboxId: String = UUID.randomUUID().toString(),
+    val outboxId: String = newAuditOutboxId(),
     val aggregateType: String = "approval",
     val aggregateIdDigest: String,
     val operation: String = "denyApproval",
@@ -130,3 +130,5 @@ enum class SovereignOpsAuditOutboxStatus {
     /** Emission failed permanently and will not be retried. */
     FAILED_PERMANENT,
 }
+
+internal fun newAuditOutboxId(): String = UUID.randomUUID().toString()

@@ -1,6 +1,9 @@
+@file:OptIn(dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi::class)
+
 package dev.tramai.spring.sovereign.persistence.jdbc
 
 import dev.tramai.core.approval.SafeActorIdPolicy
+import dev.tramai.core.time.defaultRuntimeClock
 import dev.tramai.orchestration.JdbcWorkflowCheckpointStore
 import dev.tramai.orchestration.WorkflowCancellationRequest
 import dev.tramai.orchestration.WorkflowCheckpointConflictException
@@ -29,7 +32,7 @@ class JdbcSovereignOpsWorkflowCancellationStore(
     private val dataSource: DataSource,
     private val checkpointStore: JdbcWorkflowCheckpointStore,
     private val payloadCodec: JdbcOpsAuditOutboxPayloadCodec,
-    private val clock: Clock = Clock.systemUTC(),
+    private val clock: Clock = defaultRuntimeClock(),
     private val maxReasonLength: Int = 4096,
 ) : SovereignOpsWorkflowCancellationStore {
     override suspend fun queryRun(

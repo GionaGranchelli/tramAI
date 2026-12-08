@@ -51,6 +51,8 @@ spotless {
                     "*/build/**", // module output dirs
                     "examples/*/build/**", // example module output dirs
                     "build-logic/build/**", // included-build output dir
+                    "tramai-dashboard/src/main/frontend/node_modules/**", // npm install outputs
+                    "tramai-dashboard/src/main/frontend/dist/**", // Vite production bundle outputs
                     "**/.gradle/**", // caches — no source lives here
                 )
             }

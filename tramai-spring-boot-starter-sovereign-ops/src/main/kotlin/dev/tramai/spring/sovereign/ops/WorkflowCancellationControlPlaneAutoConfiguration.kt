@@ -1,5 +1,8 @@
+@file:OptIn(dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi::class)
+
 package dev.tramai.spring.sovereign.ops
 
+import dev.tramai.core.time.defaultRuntimeClock
 import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsRefusalRecorder
 import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsWorkflowCancellationStore
 import dev.tramai.spring.sovereign.ops.outbox.UnconfiguredRefusalRecorder
@@ -42,6 +45,6 @@ class WorkflowCancellationControlPlaneAutoConfiguration {
             mutationStore = cancellationStore,
             cancellationPolicy = cancellationPolicy,
             refusalRecorder = refusalRecorder.getIfAvailable() ?: UnconfiguredRefusalRecorder,
-            clock = clock.getIfAvailable() ?: Clock.systemUTC(),
+            clock = clock.getIfAvailable() ?: defaultRuntimeClock(),
         )
 }

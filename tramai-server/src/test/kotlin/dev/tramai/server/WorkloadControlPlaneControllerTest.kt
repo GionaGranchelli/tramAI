@@ -69,6 +69,50 @@ class WorkloadControlPlaneControllerTest
         // ── Reads ───────────────────────────────────────────────────────
 
         @Test
+        fun `inventory returns deterministically ordered safe authoritative registrations`() {
+            register("z-inventory")
+            register("a-inventory")
+
+            val response =
+                mockMvc
+                    .get("/control-plane/workloads")
+                    .andExpect {
+                        status { isOk() }
+                    }.andReturn()
+                    .response.contentAsString
+
+            val rows = objectMapper.readTree(response)
+            assertThat(rows.map { it.get("deploymentId").asText() })
+                .contains("a-inventory", "z-inventory")
+            assertThat(rows.map { it.get("deploymentId").asText() })
+                .isSortedAccordingTo(compareBy { it })
+            assertThat(rows).allSatisfy { row ->
+                assertThat(row.get("consistency").asText()).isEqualTo("AUTHORITATIVE")
+                assertThat(row.has("configurationFingerprint")).isFalse()
+            }
+        }
+
+        @Test
+        fun `inventory response matches the shared B1 Jackson fixture`() {
+            register("fixture-only")
+            val response =
+                mockMvc
+                    .get("/control-plane/workloads")
+                    .andExpect { status { isOk() } }
+                    .andReturn()
+                    .response.contentAsString
+
+            val fixture =
+                java.io
+                    .File("../docs/roadmap/0.7.8/fixtures/workload-registration.json")
+                    .readText()
+            val actualRows = objectMapper.readTree(response)
+            val expected = objectMapper.readTree(fixture)
+            assertThat(actualRows).hasSize(1)
+            assertThat(actualRows[0]).isEqualTo(expected)
+        }
+
+        @Test
         fun `GET returns the authoritative record with an ETag derived from its state version`() {
             val scope = register("read-1")
             advanceMetadata(scope, 1)
@@ -137,6 +181,20 @@ class WorkloadControlPlaneControllerTest
             val problem = objectMapper.readTree(response.contentAsString)
             assertThat(problem.get("expectedVersion").asLong()).isEqualTo(1L)
             assertThat(problem.get("currentVersion").asLong()).isEqualTo(2L)
+            val fixture =
+                objectMapper
+                    .readTree(
+                        java.io.File("../docs/roadmap/0.7.8/fixtures/problem-detail.json").readText(),
+                    ).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
+            fixture.put("detail", "The command was conditioned on state version 1, but the authoritative version is 2")
+            fixture.put("expectedVersion", 1L)
+            fixture.put("currentVersion", 2L)
+            fixture.put(
+                "instance",
+                "/control-plane/workloads/claims/environments/production/deployments/stale-1/metadata",
+            )
+            assertThat(objectMapper.writeValueAsString(objectMapper.readTree(response.contentAsString)))
+                .isEqualTo(objectMapper.writeValueAsString(fixture))
 
             // rejected means untouched, not "reported as rejected"
             assertThat(currentVersion(scope)).isEqualTo(WorkloadStateVersion(2))

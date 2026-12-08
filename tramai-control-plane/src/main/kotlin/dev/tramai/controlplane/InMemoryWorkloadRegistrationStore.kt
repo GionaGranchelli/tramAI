@@ -41,6 +41,17 @@ class InMemoryWorkloadRegistrationStore : WorkloadRegistrationStore {
             registrations[WorkloadDeploymentScope(workloadId, environmentId, deploymentId)]
         }
 
+    override suspend fun findAll(): List<RegisteredWorkload> =
+        synchronized(lock) {
+            registrations.values.sortedWith(
+                compareBy(
+                    { it.identity.workloadId.value },
+                    { it.identity.environmentId.value },
+                    { it.identity.deploymentId.value },
+                ),
+            )
+        }
+
     override suspend fun create(registration: RegisteredWorkload): CreateResult =
         synchronized(lock) {
             val scope = registration.identity.toScope()

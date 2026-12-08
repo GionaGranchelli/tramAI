@@ -39,8 +39,11 @@ import java.util.Base64
         "tramai.sovereign.ops.security.role-claim=roles",
         "tramai.sovereign.ops.security.role-mappings.governance-reader=inspect-governance",
         "tramai.sovereign.ops.security.role-mappings.approval-reviewer=decide-approval",
+        "tramai.sovereign.ops.security.role-mappings.workload-reader=inspect-governance",
+        "tramai.sovereign.ops.security.role-mappings.workload-admin=administer-workload",
         "tramai.sovereign.ops.security.approver-role-mappings.approval-reviewer=medical-reviewer",
         "tramai.sovereign.ops.security.approval-policies.v1=medical-reviewer",
+        "tramai.sovereign.ops.governance-test-endpoint-enabled=true",
     ],
 )
 class OperatorAuthenticationHttpTest {
@@ -84,6 +87,65 @@ class OperatorAuthenticationHttpTest {
 
         assertThat(sideEffects.invocations()).isZero()
     }
+
+    @Test
+    fun `unauthenticated governance inspection receives 401 before any query`() {
+        mockMvc
+            .perform(get(governancePath()))
+            .andExpect(status().isUnauthorized)
+
+        assertThat(sideEffects.governanceReads()).isZero()
+    }
+
+    @Test
+    fun `authenticated operator without INSPECT_GOVERNANCE receives 403 before query`() {
+        val token = keys.token(OperatorTestKeys.TokenSpec(roles = listOf("approval-reviewer")))
+
+        mockMvc
+            .perform(get(governancePath()).header(HttpHeaders.AUTHORIZATION, "Bearer $token"))
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.message").value("missing-capability"))
+
+        assertThat(sideEffects.governanceReads()).isZero()
+    }
+
+    @Test
+    fun `governance route remains protected when configured paths omit governance`() {
+        mockMvc
+            .perform(get(governancePath()).header(HttpHeaders.AUTHORIZATION, "Bearer not-a-valid-jwt"))
+            .andExpect(status().isUnauthorized)
+        assertThat(sideEffects.governanceReads()).isZero()
+    }
+
+    @Test
+    fun `workload inventory GET requires inspection capability at the operator filter boundary`() {
+        val token = keys.token(OperatorTestKeys.TokenSpec(roles = listOf("approval-reviewer")))
+
+        mockMvc
+            .perform(get("/control-plane/workloads").header(HttpHeaders.AUTHORIZATION, "Bearer $token"))
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.message").value("missing-capability"))
+    }
+
+    @Test
+    fun `workload mutations require administration capability at the operator filter boundary`() {
+        val token = keys.token(OperatorTestKeys.TokenSpec(roles = listOf("workload-reader")))
+
+        mockMvc
+            .perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .post("/control-plane/workloads")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+                    .contentType("application/json")
+                    .content("{}"),
+            ).andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.message").value("missing-capability"))
+    }
+
+    private fun governancePath() =
+        "/tramai/sovereign/governance/runs/run-1" +
+            "?workloadId=claims&environmentId=production&deploymentId=amsterdam-1" +
+            "&configurationId=claims-prod&configurationVersion=17"
 
     @Test
     fun `a verified token yields the immutable operator principal`() {

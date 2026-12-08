@@ -2,11 +2,15 @@ package dev.tramai.controlplane
 
 import dev.tramai.controlplane.testing.WorkloadRegistrationFixtures
 import dev.tramai.controlplane.testing.runInParallel
+import dev.tramai.core.identity.DeploymentId
+import dev.tramai.core.identity.EnvironmentId
+import dev.tramai.core.identity.WorkloadId
 import dev.tramai.core.identity.WorkloadMetadata
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * The public control-plane authority contract (0.7.1e).
@@ -149,6 +153,51 @@ class WorkloadControlPlaneContractTest {
             assertThat(read).isNotNull
             assertThat(read!!.consistency).isEqualTo(QueryConsistency.PROJECTION)
             assertThat(read.observedVersion).isEqualTo(version)
+        }
+
+    @Test
+    fun `unsupported inventory is a JVM default that fails explicitly`() =
+        runBlocking<Unit> {
+            val legacy =
+                object : WorkloadControlPlaneQueries {
+                    override suspend fun authoritative(
+                        workloadId: WorkloadId,
+                        environmentId: EnvironmentId,
+                        deploymentId: DeploymentId,
+                    ): ClassifiedRead? = null
+
+                    override suspend fun projection(
+                        workloadId: WorkloadId,
+                        environmentId: EnvironmentId,
+                        deploymentId: DeploymentId,
+                    ): ClassifiedRead? = null
+                }
+            assertThat(
+                WorkloadControlPlaneQueries::class.java
+                    .getMethod("listAuthoritative", kotlin.coroutines.Continuation::class.java)
+                    .isDefault,
+            ).isTrue()
+            val failure = assertThrows<UnsupportedOperationException> { legacy.listAuthoritative() }
+            assertThat(failure.message).isEqualTo("Authoritative workload inventory is not supported")
+        }
+
+    @Test
+    fun `authoritative inventory is sorted and exposes only safe classified reads`() =
+        runBlocking<Unit> {
+            val later = WorkloadRegistrationFixtures.identity(workload = "z-workload")
+            val earlier = WorkloadRegistrationFixtures.identity(workload = "a-workload", configurationId = "a-config")
+            commands.register(later, fingerprint, metadata)
+            commands.register(earlier, WorkloadRegistrationFixtures.fingerprint("sha256:bbbb"), metadata)
+
+            val inventory = queries.listAuthoritative()
+
+            assertThat(inventory.map { it.exposure.identity.workloadId.value })
+                .containsExactly("a-workload", "z-workload")
+            assertThat(inventory).allSatisfy { read ->
+                assertThat(read.consistency).isEqualTo(QueryConsistency.AUTHORITATIVE)
+                assertThat(read.exposure.stateVersion).isEqualTo(read.observedVersion)
+                assertThat(read.exposure.toString()).doesNotContain("sha256:")
+            }
         }
 
     @Test
