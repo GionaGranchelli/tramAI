@@ -638,35 +638,24 @@ migrations:
 
   - module: ":tramai-spring-boot-starter-sovereign-ops-rest"
     fromSha256: "8d45270088477c823634a22d992ed82a220756b855c680f828c41c9c861ff7d7"
-    toSha256: "ede7e84973ba1f9fb96cafa2c2088b4cfd3d3c145879c85dad0026e8948bf0b0"
+    toSha256: "a6d2151b1c52b3c9cd7ed52c795a84740dc7a65b0c2ee0268e1151f591f57c36"
     targetVersion: "0.7.0"
     rationale: >-
-      TASK-0.7.8b adds the governance inspection HTTP adapter and typed response contracts,
-      enforces operator authority on approval reads, and updates operator filter configuration.
-      The API dump also records changed public controller and auto-configuration method
-      descriptors.
+      Epic 0.7.8 adds the governance inspection HTTP adapter and typed response contracts,
+      enforces operator authority on approval reads and ApprovalControlPlaneController.resume
+      (DECIDE_APPROVAL capability and principal-derived resumedBy), and updates operator filter
+      configuration. The API dump also records changed public controller and auto-configuration
+      method descriptors.
     migration: >-
       This transition removes or changes public JVM method descriptors and is not binary-compatible
       for direct controller or configuration-method callers. Recompile and migrate direct callers:
       ApprovalControlPlaneController.getApproval now requires OperatorAuthority;
-      ApprovalInboxController.getWorkItem now requires OperatorAuthority; and
+      ApprovalControlPlaneController.resume now requires OperatorAuthority (holding
+      DECIDE_APPROVAL, deriving resumedBy from authority.principal.subject and ignoring
+      request.resumedBy); ApprovalInboxController.getWorkItem now requires OperatorAuthority; and
       ApprovalInboxController.search now requires OperatorAuthority and returns ResponseEntity<Any>
       instead of ApprovalInboxListResponse, so callers must handle the HTTP status/body wrapper.
       Explicit operatorSecurityFilterChain callers must also supply Clock (Spring injects it
       normally). The new governance endpoints and response contracts are additive; existing HTTP
       clients continue using the documented routes and wire contracts.
-
-  - module: ":tramai-spring-boot-starter-sovereign-ops-rest"
-    fromSha256: "ede7e84973ba1f9fb96cafa2c2088b4cfd3d3c145879c85dad0026e8948bf0b0"
-    toSha256: "a6d2151b1c52b3c9cd7ed52c795a84740dc7a65b0c2ee0268e1151f591f57c36"
-    targetVersion: "0.7.0"
-    rationale: >-
-      Enforce OperatorAuthority (DECIDE_APPROVAL capability) and derive resumedBy from the
-      verified operator principal on ApprovalControlPlaneController.resume rather than trusting
-      caller-supplied request.resumedBy.
-    migration: >-
-      Direct JVM callers of ApprovalControlPlaneController.resume must pass an OperatorAuthority
-      argument (Spring MVC resolves it automatically via OperatorAuthenticationAutoConfiguration).
-      HTTP callers must authenticate with an operator identity holding DECIDE_APPROVAL; any
-      request.resumedBy value in the JSON payload is ignored in favor of authority.principal.subject.
 
