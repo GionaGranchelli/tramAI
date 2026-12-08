@@ -3,6 +3,9 @@ package dev.tramai.dashboard
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.boot.autoconfigure.AutoConfigurations
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
@@ -150,6 +153,46 @@ class DashboardSettingsControllerTest {
 
         assertThat(auth.path("required").asBoolean()).isTrue()
         assertThat(auth.path("provider").asText()).isEqualTo("custom")
+    }
+
+    @Test
+    fun `dashboard auto-configuration attaches nosniff, frame, and no-store headers`() {
+        val wac =
+            AnnotationConfigWebApplicationContext().apply {
+                servletContext = MockServletContext()
+                register(TestDashboardWebConfig::class.java)
+                refresh()
+            }
+        wac.use { context ->
+            val mvc = MockMvcBuilders.webAppContextSetup(context).build()
+
+            listOf("/dashboard/tramai-settings.js", "/tramai-settings.js", "/dashboard/index.html").forEach { path ->
+                val response = mvc.perform(get(path)).andReturn().response
+                assertThat(response.status).isEqualTo(200)
+                assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff")
+                assertThat(response.getHeader("X-Frame-Options")).isEqualTo("DENY")
+                assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store")
+            }
+        }
+    }
+
+    @Test
+    fun `dashboard auto-configuration backs off in non-web application contexts`() {
+        ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(DashboardAutoConfiguration::class.java))
+            .withBean(ObjectMapper::class.java)
+            .run { context ->
+                assertThat(context).doesNotHaveBean(DashboardAutoConfiguration::class.java)
+                assertThat(context).doesNotHaveBean(DashboardSettingsController::class.java)
+            }
+
+        WebApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(DashboardAutoConfiguration::class.java))
+            .withBean(ObjectMapper::class.java)
+            .run { context ->
+                assertThat(context).hasSingleBean(DashboardAutoConfiguration::class.java)
+                assertThat(context).hasSingleBean(DashboardSettingsController::class.java)
+            }
     }
 
     private fun parseSettingsJson(scriptBody: String) =
