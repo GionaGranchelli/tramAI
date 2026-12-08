@@ -3,7 +3,7 @@ public final class dev/tramai/spring/sovereign/ops/rest/ApprovalControlPlaneCont
 	public final fun approve (Ljava/lang/String;Ldev/tramai/spring/sovereign/ops/rest/ApproveDenyRequest;Ldev/tramai/spring/sovereign/ops/OperatorAuthority;)Lorg/springframework/http/ResponseEntity;
 	public final fun deny (Ljava/lang/String;Ldev/tramai/spring/sovereign/ops/rest/ApproveDenyRequest;Ldev/tramai/spring/sovereign/ops/OperatorAuthority;)Lorg/springframework/http/ResponseEntity;
 	public final fun getApproval (Ljava/lang/String;Ldev/tramai/spring/sovereign/ops/OperatorAuthority;)Lorg/springframework/http/ResponseEntity;
-	public final fun resume (Ljava/lang/String;Ldev/tramai/spring/sovereign/ops/rest/ResumeRequest;)Lorg/springframework/http/ResponseEntity;
+	public final fun resume (Ljava/lang/String;Ldev/tramai/spring/sovereign/ops/rest/ResumeRequest;Ldev/tramai/spring/sovereign/ops/OperatorAuthority;)Lorg/springframework/http/ResponseEntity;
 }
 
 public final class dev/tramai/spring/sovereign/ops/rest/ApprovalControlPlaneResponse {

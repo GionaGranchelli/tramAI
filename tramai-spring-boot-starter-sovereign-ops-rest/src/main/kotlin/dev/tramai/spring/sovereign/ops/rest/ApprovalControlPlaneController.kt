@@ -134,14 +134,24 @@ class ApprovalControlPlaneController(
     fun resume(
         @PathVariable approvalId: String,
         @RequestBody request: ResumeRequest,
+        authority: OperatorAuthority,
     ): ResponseEntity<ApprovalControlPlaneResponse> =
         runBlocking {
+            if (!authority.holds(OperatorCapability.DECIDE_APPROVAL)) {
+                return@runBlocking ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+                    ApprovalControlPlaneResponse(
+                        status = "UNAUTHORIZED",
+                        approvalId = approvalId,
+                        message = "missing-capability",
+                    ),
+                )
+            }
             val result =
                 resumeControlPlane.resume(
                     ApprovalResumeCommand(
                         approvalId = parseOrBadRequest { ApprovalId(approvalId) },
                         resumeToken = parseOrBadRequest { ResumeToken(request.resumeToken) },
-                        resumedBy = request.resumedBy,
+                        resumedBy = authority.principal.subject,
                         expectedApprovalVersion = request.expectedApprovalVersion,
                         expectedContinuationVersion = request.expectedContinuationVersion,
                     ),
