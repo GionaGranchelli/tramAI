@@ -187,3 +187,44 @@ weakenings, not seven separate weakenings.
 - The example is not a starter and has no Spring `ApplicationContext`; it wires the engine directly, which
   is what makes the enforcement boundary inspectable.
 
+---
+
+# Phase 3 — Authoritative Approval Continuation Proof (RC2)
+
+**Branch:** `feat/0.7.0-rc2-xr1-continuation` (`TASK-0.7.0-RC2-XR1-CONTINUATION-PROOF`, Option A).
+**Scope:** Closes the deferred `REQUIRE_APPROVAL` continuation proof in `examples/spring-ai-authority-boundary/`
+using TramAI's existing `PolicyEngine`, `ApprovalGateCoordinator`, `ApprovalStore`,
+`ApprovalContinuationStore`, `AuditEngine`, and `AuditEngineApprovalLifecycleAuditEmitter` — with zero
+new public API in `tramai-*` modules and no second approval authority.
+
+## What this slice adds
+
+1. `GovernedContinuableToolCallback` (`examples/spring-ai-authority-boundary/.../GovernedContinuableToolCallback.kt`) —
+   extends the declared `ToolCallback` boundary with `REQUIRE_APPROVAL` suspension (`SUSPENDED_REQUIRE_APPROVAL`)
+   and `continueAfterApproval(ContinuationCommand)`.
+   - Suspension creates an `ApprovalChallenge` via `ApprovalGateCoordinator.createApproval` and a bound
+     `ApprovalContinuation` via `ApprovalContinuationStore.create` (with `workflowDigest` derived from
+     `GovernedRunIdentity.deployment` and `argumentsDigest` from `Sha256ToolArgumentsDigester`), emits
+     `APPROVAL_SUSPENDED`, records `REQUIRE_APPROVAL` through `BoundaryEvidenceRecorder`, and returns a
+     structured suspension payload omitting the raw `ApprovalToken`.
+   - Continuation re-evaluates `PolicyEngine.evaluate` at `EnforcementPoint.BEFORE_WORKFLOW_RESUME`,
+     validates and consumes the one-time token via `ApprovalGateCoordinator.validateResume` /
+     `authorizeResume`, atomically claims the continuation via `ApprovalContinuationStore.claimForExecution`,
+     emits `APPROVAL_RESUMED` before delegating, executes the bound tool at most once, completes the
+     continuation, and emits `APPROVAL_COMPLETED`.
+2. `ApprovalContinuationBoundaryTest` — verifies acceptance criteria A1–A9 alongside the existing XR1
+   suites (A10):
+   - **A1:** No protected action executes before approval (initial suspension and `PENDING` continuation).
+   - **A2:** Valid authoritative approval permits continuation through Spring AI `ToolCallingManager` dispatch.
+   - **A3:** Rejected, expired, and revoked approvals prevent execution.
+   - **A4:** Approval for a different workload/configuration, run, or action, or a wrong token, cannot authorize execution.
+   - **A5:** Repeated sequential and concurrent (8-thread) continuations cannot duplicate the protected effect.
+   - **A6:** Workload, configuration, run, and decision identity remain correlated (`workflowRunId`, `correlationId`,
+     `identity.*`, `workflowDigest`, and `boundary.enforcementStrength = DECLARED`).
+   - **A7:** Unavailable `PolicyEngine`, `ApprovalGateCoordinator`, `ApprovalContinuationStore`, or `AuditEngine`
+     fails closed without execution.
+   - **A8:** Audit stream distinguishes authorization (`BEFORE_TOOL_EXECUTION` / `REQUIRE_APPROVAL`),
+     approval (`APPROVAL_SUSPENDED` / `APPROVAL_RESUMED`), and actual execution (`APPROVAL_COMPLETED`).
+   - **A9–A10:** No second policy or approval authority is introduced, and all existing XR1 proofs remain green.
+
+

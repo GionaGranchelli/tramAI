@@ -47,7 +47,7 @@ projection/query state cannot authorize execution
 
 1. **ALLOW** — an allowed action executes exactly through the declared governed boundary and the outcome correlates to the TramAI decision.
 2. **DENY** — a denied action does not execute.
-3. **REQUIRE_APPROVAL** — the action cannot execute before approval; after valid approval the continuation preserves workload/run/decision identity.
+3. **REQUIRE_APPROVAL** — the action cannot execute before approval; after valid approval the continuation preserves workload/run/decision identity (`GovernedContinuableToolCallback` + `ApprovalContinuationBoundaryTest`, verified in `examples/spring-ai-authority-boundary/`).
 4. **Identity continuity** — workload, configuration/version, run, policy/decision and correlation identity survive the external-runtime boundary.
 5. **Failure semantics** — loss/unavailability of the governance call does not silently become permission where the integration declares authoritative enforcement.
 6. **No second policy model** — Spring-specific code translates execution intent but does not recreate TramAI authorization or approval semantics.
