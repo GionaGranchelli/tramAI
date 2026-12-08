@@ -116,6 +116,8 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -276,6 +278,11 @@ class DashboardControlPlaneReleaseProofE2ETest {
             .andExpect(status().is3xxRedirection)
             .andExpect(header().string("Location", "/dashboard/"))
 
+        mockMvc
+            .perform(get("/dashboard/"))
+            .andExpect(status().isOk)
+            .andExpect(forwardedUrl("/dashboard/index.html"))
+
         val indexBody =
             mockMvc
                 .perform(get("/dashboard/index.html"))
@@ -288,12 +295,15 @@ class DashboardControlPlaneReleaseProofE2ETest {
             mockMvc
                 .perform(get("/dashboard/tramai-settings.js"))
                 .andExpect(status().isOk)
+                .andExpect(content().contentTypeCompatibleWith("text/javascript"))
                 .andReturn()
                 .response.contentAsString
         assertThat(settingsBody)
             .startsWith("window.__TRAMAI__ = ")
             .contains("\"required\":true")
             .contains("\"provider\":\"oauth\"")
+            .doesNotContain(VALID_BASE64_KEY)
+            .doesNotContain("release-proof-key.b64")
     }
 
     private fun executeGovernedRouteAndRecordObservation(
@@ -318,7 +328,8 @@ class DashboardControlPlaneReleaseProofE2ETest {
         // Disallowed cloud model must fail closed without touching any provider
         val cloudService = sovereign.create(DisallowedCloudTriageService::class)
         assertThatThrownBy { runBlocking { cloudService.triage("Patient SSN 123-45-6789") } }
-            .isInstanceOf(Exception::class.java)
+            .isInstanceOf(RuntimeException::class.java)
+            .hasMessageContaining(DISALLOWED_CLOUD_MODEL)
         assertThat(localCounter.get()).isEqualTo(1)
 
         val observationStore = ctx.getBean(AttemptObservationStore::class.java)
@@ -358,20 +369,7 @@ class DashboardControlPlaneReleaseProofE2ETest {
             "workloadId=$WORKLOAD_ID&environmentId=$ENV_ID&deploymentId=$DEPLOYMENT_ID" +
                 "&configurationId=$CONFIG_ID&configurationVersion=$CONFIG_VERSION"
 
-        listOf("", "/timeline", "/reconstruction").forEach { suffix ->
-            val path = "/tramai/sovereign/governance/runs/$governedRunId$suffix?$scopeQuery"
-            mockMvc.perform(get(path)).andExpect(status().isUnauthorized)
-            mockMvc
-                .perform(get(path).header("Authorization", "Bearer $approverToken"))
-                .andExpect(status().isForbidden)
-        }
-
-        mockMvc
-            .perform(
-                get("/tramai/sovereign/governance/runs/unknown-run?$scopeQuery")
-                    .header("Authorization", "Bearer $readerToken"),
-            ).andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.status").value("NOT_MATERIALIZED"))
+        verifyGovernanceEndpointGuards(mockMvc, governedRunId, scopeQuery, readerToken, approverToken)
 
         mockMvc
             .perform(
@@ -379,6 +377,9 @@ class DashboardControlPlaneReleaseProofE2ETest {
                     .header("Authorization", "Bearer $readerToken"),
             ).andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("FOUND"))
+            .andExpect(jsonPath("$.projection.identity.workloadId").value(WORKLOAD_ID))
+            .andExpect(jsonPath("$.projection.decisions[0].decision").value("ALLOW"))
+            .andExpect(jsonPath("$.projection.decisions[0].reasonCode").value("LOCAL_TRUST_ZONE"))
 
         mockMvc
             .perform(
@@ -393,16 +394,65 @@ class DashboardControlPlaneReleaseProofE2ETest {
         val outboxBefore = countRows(dataSource, "SELECT COUNT(*) FROM audit_outbox")
         val reconPath = "/tramai/sovereign/governance/runs/$governedRunId/reconstruction?$scopeQuery"
         val expectedCfgJson = "$.reconstruction.historicalConfiguration.configuration.id.value"
-        repeat(2) {
-            mockMvc
-                .perform(get(reconPath).header("Authorization", "Bearer $readerToken"))
-                .andExpect(status().isOk)
-                .andExpect(jsonPath("$.status").value("RECONSTRUCTED"))
-                .andExpect(jsonPath(expectedCfgJson).value(CONFIG_ID))
-        }
+        val reconBodies =
+            (1..2).map {
+                mockMvc
+                    .perform(get(reconPath).header("Authorization", "Bearer $readerToken"))
+                    .andExpect(status().isOk)
+                    .andExpect(jsonPath("$.status").value("RECONSTRUCTED"))
+                    .andExpect(jsonPath(expectedCfgJson).value(CONFIG_ID))
+                    .andExpect(jsonPath("$.reconstruction.historicalConfiguration.policyVersion").value(POLICY_VERSION))
+                    .andExpect(jsonPath("$.reconstruction.timeline.invocations[0].invocationId").value("inv-1"))
+                    .andReturn()
+                    .response.contentAsString
+            }
+        assertThat(reconBodies[1]).isEqualTo(reconBodies[0])
         assertThat(localCounter.get()).isEqualTo(1)
         assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_events")).isEqualTo(auditBefore)
         assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_outbox")).isEqualTo(outboxBefore)
+    }
+
+    private fun verifyGovernanceEndpointGuards(
+        mockMvc: MockMvc,
+        governedRunId: String,
+        scopeQuery: String,
+        readerToken: String,
+        approverToken: String,
+    ) {
+        val mismatchedScope =
+            "workloadId=wrong-workload&environmentId=$ENV_ID&deploymentId=$DEPLOYMENT_ID" +
+                "&configurationId=$CONFIG_ID&configurationVersion=$CONFIG_VERSION"
+        val blankScope =
+            "workloadId=&environmentId=$ENV_ID&deploymentId=$DEPLOYMENT_ID" +
+                "&configurationId=$CONFIG_ID&configurationVersion=$CONFIG_VERSION"
+        listOf("", "/timeline", "/reconstruction").forEach { suffix ->
+            val path = "/tramai/sovereign/governance/runs/$governedRunId$suffix?$scopeQuery"
+            mockMvc.perform(get(path)).andExpect(status().isUnauthorized)
+            mockMvc
+                .perform(get(path).header("Authorization", "Bearer invalid-jwt-token"))
+                .andExpect(status().isUnauthorized)
+            mockMvc
+                .perform(get(path).header("Authorization", "Bearer $approverToken"))
+                .andExpect(status().isForbidden)
+            val expectedNotFoundStatus = if (suffix == "/reconstruction") "NOT_AVAILABLE" else "NOT_MATERIALIZED"
+            mockMvc
+                .perform(
+                    get("/tramai/sovereign/governance/runs/unknown-run$suffix?$scopeQuery")
+                        .header("Authorization", "Bearer $readerToken"),
+                ).andExpect(status().isNotFound)
+                .andExpect(jsonPath("$.status").value(expectedNotFoundStatus))
+            mockMvc
+                .perform(
+                    get("/tramai/sovereign/governance/runs/$governedRunId$suffix?$mismatchedScope")
+                        .header("Authorization", "Bearer $readerToken"),
+                ).andExpect(status().isConflict)
+                .andExpect(jsonPath("$.status").value("SCOPE_MISMATCH"))
+            mockMvc
+                .perform(
+                    get("/tramai/sovereign/governance/runs/$governedRunId$suffix?$blankScope")
+                        .header("Authorization", "Bearer $readerToken"),
+                ).andExpect(status().isBadRequest)
+        }
     }
 
     private fun seedSuspendedRun(
@@ -423,6 +473,14 @@ class DashboardControlPlaneReleaseProofE2ETest {
                         stepExecutions = 1,
                         lastCompletedStepName = "classify-and-gate",
                         statePayload = "{\"status\":\"suspended\"}",
+                        metadata =
+                            mapOf(
+                                "checkpoint.identity.workload" to WORKLOAD_ID,
+                                "checkpoint.identity.configuration" to CONFIG_ID,
+                                "checkpoint.identity.configuration_version" to CONFIG_VERSION,
+                                "checkpoint.identity.environment" to ENV_ID,
+                                "checkpoint.identity.deployment" to DEPLOYMENT_ID,
+                            ),
                         savedAtEpochMillis = 1_750_000_001_000L,
                     ),
                 )
@@ -521,6 +579,13 @@ class DashboardControlPlaneReleaseProofE2ETest {
             ).andExpect(status().isForbidden)
         mockMvc
             .perform(
+                post("/tramai/sovereign/workflows/$WORKLOAD_ID/runs/unknown-run/cancel")
+                    .header("Authorization", "Bearer $cancellerToken")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(cancelBody),
+            ).andExpect(status().isNotFound)
+        mockMvc
+            .perform(
                 post(cancelPath)
                     .header("Authorization", "Bearer $cancellerToken")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -591,8 +656,12 @@ class DashboardControlPlaneReleaseProofE2ETest {
     ) {
         val approvePath = "/tramai/sovereign/approvals/$approvalId/approve"
         val readerToken = mintJwt("governance-auditor", listOf("governance-reader"))
+        val cancellerToken = mintJwt("ops-canceller", listOf("workflow-canceller"))
         val approverToken = mintJwt("approver-user", listOf("approval-reviewer"))
         val approveBody = mapper.writeValueAsString(ApproveDenyRequest(expectedVersion = 0L, comment = "late"))
+        val staleApproveBody = mapper.writeValueAsString(ApproveDenyRequest(expectedVersion = 99L, comment = "stale"))
+
+        verifyApprovalStatusRead(mockMvc, approvalId, approverToken, cancellerToken)
 
         mockMvc
             .perform(post(approvePath).contentType(MediaType.APPLICATION_JSON).content(approveBody))
@@ -604,6 +673,13 @@ class DashboardControlPlaneReleaseProofE2ETest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(approveBody),
             ).andExpect(status().isForbidden)
+        mockMvc
+            .perform(
+                post(approvePath)
+                    .header("Authorization", "Bearer $approverToken")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(staleApproveBody),
+            ).andExpect(status().isConflict)
 
         // Even an authorized late approval is fenced at workflow resume admission by the CANCELLED checkpoint
         mockMvc
@@ -615,7 +691,9 @@ class DashboardControlPlaneReleaseProofE2ETest {
             ).andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("APPROVED"))
 
-        val admission = WorkflowApprovalResumeAdmission(ctx.getBean(WorkflowCheckpointStore::class.java))
+        val checkpointStore = ctx.getBean(WorkflowCheckpointStore::class.java)
+        val continuationStore = ctx.getBean(ApprovalContinuationStore::class.java)
+        val admission = WorkflowApprovalResumeAdmission(checkpointStore, continuationStore)
         assertThatThrownBy {
             runBlocking {
                 admission.admitResume(
@@ -628,7 +706,33 @@ class DashboardControlPlaneReleaseProofE2ETest {
                 )
             }
         }.isInstanceOf(ApprovalResumeAdmissionRefusedException::class.java)
+            .hasMessageContaining("CANCELLED")
+        val continuationAfter = runBlocking { continuationStore.get(approvalId) }
+        assertThat(continuationAfter?.status).isEqualTo(ApprovalContinuationStatus.PENDING)
         assertThat(localCounter.get()).isZero()
+    }
+
+    private fun verifyApprovalStatusRead(
+        mockMvc: MockMvc,
+        approvalId: String,
+        approverToken: String,
+        cancellerToken: String,
+    ) {
+        val approvalStatusPath = "/tramai/sovereign/approvals/$approvalId"
+        mockMvc.perform(get(approvalStatusPath)).andExpect(status().isUnauthorized)
+        mockMvc
+            .perform(get(approvalStatusPath).header("Authorization", "Bearer $cancellerToken"))
+            .andExpect(status().isForbidden)
+        val approvalStatusBody =
+            mockMvc
+                .perform(get(approvalStatusPath).header("Authorization", "Bearer $approverToken"))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.approvalId").value(approvalId))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.continuationStatus").value("PENDING"))
+                .andReturn()
+                .response.contentAsString
+        assertThat(approvalStatusBody).doesNotContain("33".repeat(32))
     }
 
     private fun deploymentIdentity(): WorkloadDeploymentIdentity =
