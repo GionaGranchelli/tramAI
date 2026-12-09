@@ -1082,7 +1082,7 @@ class JdbcSovereignOpsAuditOutboxStore(
         if (!skipRelease) {
             try {
                 conn.releaseSavepoint(savepoint)
-            } catch (releaseFailure: Exception) {
+            } catch (releaseFailure: SQLException) {
                 if (activeFailure != null) {
                     activeFailure.addSuppressed(releaseFailure)
                 } else {

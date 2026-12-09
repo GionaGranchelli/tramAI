@@ -1266,7 +1266,9 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
                 JdbcSovereignOpsAuditOutboxStore(
                     dataSource =
                         dataSourceWithFailures(
-                            commitFailure = commitFailure,
+                            ConnectionFailureSpec(
+                                commitFailure = commitFailure,
+                            ),
                         ),
                     payloadCodec = testCodec,
                 )
@@ -1291,8 +1293,10 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
                 JdbcSovereignOpsAuditOutboxStore(
                     dataSource =
                         dataSourceWithFailures(
-                            commitFailure = cancellation,
-                            rollbackFailure = rollbackFailure,
+                            ConnectionFailureSpec(
+                                commitFailure = cancellation,
+                                rollbackFailure = rollbackFailure,
+                            ),
                         ),
                     payloadCodec = testCodec,
                 )
@@ -1316,8 +1320,10 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
                 JdbcSovereignOpsAuditOutboxStore(
                     dataSource =
                         dataSourceWithFailures(
-                            commitFailure = cancellation,
-                            restoreFailure = restoreFailure,
+                            ConnectionFailureSpec(
+                                commitFailure = cancellation,
+                                restoreFailure = restoreFailure,
+                            ),
                         ),
                     payloadCodec = testCodec,
                 )
@@ -1347,10 +1353,12 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
                 JdbcSovereignOpsAuditOutboxStore(
                     dataSource =
                         dataSourceWithFailures(
-                            commitFailure = null,
-                            savepointRollbackFailure = rollbackFailure,
-                            releaseSavepointFailure = releaseFailure,
-                            onSetSavepoint = { enteredFallback.countDown() },
+                            ConnectionFailureSpec(
+                                commitFailure = null,
+                                savepointRollbackFailure = rollbackFailure,
+                                releaseSavepointFailure = releaseFailure,
+                                onSetSavepoint = { enteredFallback.countDown() },
+                            ),
                         ),
                     payloadCodec = testCodec,
                 )
@@ -1369,7 +1377,10 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
                 enteredFallback.await(5, java.util.concurrent.TimeUnit.SECONDS)
                 // Corrupt encrypted_payload so row.toDomain() throws inside the savepoint block.
                 holder.createStatement().use {
-                    it.execute("UPDATE audit_outbox SET encrypted_payload = decode('deadbeef', 'hex') WHERE outbox_id = '$outboxId'")
+                    it.execute(
+                        "UPDATE audit_outbox SET encrypted_payload = decode('deadbeef', 'hex') " +
+                            "WHERE outbox_id = '$outboxId'",
+                    )
                 }
                 holder.commit()
 
@@ -1398,11 +1409,13 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
                 JdbcSovereignOpsAuditOutboxStore(
                     dataSource =
                         dataSourceWithFailures(
-                            commitFailure = null,
-                            savepointRollbackFailure = rollbackFailure,
-                            releaseSavepointFailure = releaseFailure,
-                            onSetSavepoint = { enteredFallback.countDown() },
-                            onReleaseSavepoint = { releaseCalls++ },
+                            ConnectionFailureSpec(
+                                commitFailure = null,
+                                savepointRollbackFailure = rollbackFailure,
+                                releaseSavepointFailure = releaseFailure,
+                                onSetSavepoint = { enteredFallback.countDown() },
+                                onReleaseSavepoint = { releaseCalls++ },
+                            ),
                         ),
                     payloadCodec = testCodec,
                 )
@@ -1420,41 +1433,7 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
 
                 enteredFallback.await(5, java.util.concurrent.TimeUnit.SECONDS)
                 // Transition row cleanly to EMITTED so row.toDomain().isDispatchable() is false and skip path runs.
-                val envelope =
-                    holder
-                        .prepareStatement(
-                            "SELECT encrypted_payload, encryption_key_id, encryption_algorithm, " +
-                                "encryption_nonce, payload_digest FROM audit_outbox WHERE outbox_id = ?",
-                        ).use { stmt ->
-                            stmt.setString(1, outboxId)
-                            stmt.executeQuery().use { rs ->
-                                rs.next()
-                                JdbcEncryptedAuditOutboxPayload(
-                                    ciphertext = rs.getBytes(1),
-                                    keyId = rs.getString(2),
-                                    algorithm = rs.getString(3),
-                                    nonce = rs.getBytes(4),
-                                    payloadDigest = rs.getString(5),
-                                )
-                            }
-                        }
-                val emittedJson =
-                    String(testCodec.decode(envelope))
-                        .replace("\"status\":\"PENDING\"", "\"status\":\"EMITTED\"")
-                        .toByteArray()
-                val encrypted = testCodec.encode(emittedJson)
-                holder
-                    .prepareStatement(
-                        "UPDATE audit_outbox SET status = 'EMITTED', dispatched_at = ?, " +
-                            "encrypted_payload = ?, encryption_nonce = ?, payload_digest = ? WHERE outbox_id = ?",
-                    ).use { stmt ->
-                        stmt.setTimestamp(1, Timestamp.from(BASE_NOW))
-                        stmt.setBytes(2, encrypted.ciphertext)
-                        stmt.setBytes(3, encrypted.nonce)
-                        stmt.setString(4, encrypted.payloadDigest)
-                        stmt.setString(5, outboxId)
-                        stmt.executeUpdate()
-                    }
+                transitionRowToEmitted(holder, outboxId)
                 holder.commit()
 
                 val thrown = claim.await().exceptionOrNull()
@@ -1481,11 +1460,13 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
                 JdbcSovereignOpsAuditOutboxStore(
                     dataSource =
                         dataSourceWithFailures(
-                            commitFailure = null,
-                            releaseSavepointFailure = releaseFailure,
-                            onSetSavepoint = { enteredFallback.countDown() },
-                            onReleaseSavepoint = { releaseCalls++ },
-                            onSavepointRollback = { savepointRollbackCalls++ },
+                            ConnectionFailureSpec(
+                                commitFailure = null,
+                                releaseSavepointFailure = releaseFailure,
+                                onSetSavepoint = { enteredFallback.countDown() },
+                                onReleaseSavepoint = { releaseCalls++ },
+                                onSavepointRollback = { savepointRollbackCalls++ },
+                            ),
                         ),
                     payloadCodec = testCodec,
                 )
@@ -1513,66 +1494,133 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
         }
     }
 
+    private fun transitionRowToEmitted(
+        holder: java.sql.Connection,
+        outboxId: String,
+    ) {
+        val envelope =
+            holder
+                .prepareStatement(
+                    "SELECT encrypted_payload, encryption_key_id, encryption_algorithm, " +
+                        "encryption_nonce, payload_digest FROM audit_outbox WHERE outbox_id = ?",
+                ).use { stmt ->
+                    stmt.setString(1, outboxId)
+                    stmt.executeQuery().use { rs ->
+                        rs.next()
+                        JdbcEncryptedAuditOutboxPayload(
+                            ciphertext = rs.getBytes(1),
+                            keyId = rs.getString(2),
+                            algorithm = rs.getString(3),
+                            nonce = rs.getBytes(4),
+                            payloadDigest = rs.getString(5),
+                        )
+                    }
+                }
+        val emittedJson =
+            String(testCodec.decode(envelope))
+                .replace("\"status\":\"PENDING\"", "\"status\":\"EMITTED\"")
+                .toByteArray()
+        val encrypted = testCodec.encode(emittedJson)
+        holder
+            .prepareStatement(
+                "UPDATE audit_outbox SET status = 'EMITTED', dispatched_at = ?, " +
+                    "encrypted_payload = ?, encryption_nonce = ?, payload_digest = ? WHERE outbox_id = ?",
+            ).use { stmt ->
+                stmt.setTimestamp(1, Timestamp.from(BASE_NOW))
+                stmt.setBytes(2, encrypted.ciphertext)
+                stmt.setBytes(3, encrypted.nonce)
+                stmt.setString(4, encrypted.payloadDigest)
+                stmt.setString(5, outboxId)
+                stmt.executeUpdate()
+            }
+    }
+
+    private data class ConnectionFailureSpec(
+        val commitFailure: Exception? = CancellationException("cancelled by test"),
+        val rollbackFailure: Exception? = null,
+        val restoreFailure: Exception? = null,
+        val savepointRollbackFailure: Exception? = null,
+        val releaseSavepointFailure: Exception? = null,
+        val onSetSavepoint: (() -> Unit)? = null,
+        val onSavepointRollback: (() -> Unit)? = null,
+        val onReleaseSavepoint: (() -> Unit)? = null,
+    )
+
     /**
      * A DataSource whose connections delegate to the real database but fail
-     * deterministically: [commitFailure] (when non-null) is thrown from `commit()`,
-     * [rollbackFailure] from zero-arg `rollback()`, [savepointRollbackFailure] from
-     * `rollback(Savepoint)`, [releaseSavepointFailure] from `releaseSavepoint(Savepoint)`,
-     * and, when [restoreFailure] is non-null, from the second `setAutoCommit` call (the
-     * finally-block restoration). Each `getConnection` captures ONE delegate,
-     * so the production code sees a single JDBC transaction rather than a
-     * fresh connection per method call. Same shape as the #267/#271
+     * deterministically according to [spec]. Each `getConnection` captures ONE
+     * delegate, so the production code sees a single JDBC transaction rather
+     * than a fresh connection per method call. Same shape as the #267/#271
      * failure-injection helpers.
      */
-    private fun dataSourceWithFailures(
-        commitFailure: Exception? = CancellationException("cancelled by test"),
-        rollbackFailure: Exception? = null,
-        restoreFailure: Exception? = null,
-        savepointRollbackFailure: Exception? = null,
-        releaseSavepointFailure: Exception? = null,
-        onSetSavepoint: (() -> Unit)? = null,
-        onSavepointRollback: (() -> Unit)? = null,
-        onReleaseSavepoint: (() -> Unit)? = null,
-    ): DataSource {
+    private fun dataSourceWithFailures(spec: ConnectionFailureSpec = ConnectionFailureSpec()): DataSource {
         val real = dataSource
         return java.lang.reflect.Proxy.newProxyInstance(
             DataSource::class.java.classLoader,
             arrayOf(DataSource::class.java),
         ) { _, method, args ->
             if (method.name == "getConnection" && args.isNullOrEmpty()) {
-                val delegate = real.connection
-                var autoCommitCalls = 0
                 java.lang.reflect.Proxy.newProxyInstance(
                     java.sql.Connection::class.java.classLoader,
                     arrayOf(java.sql.Connection::class.java),
-                ) { _, connMethod, connArgs ->
-                    if (connMethod.name == "commit" && commitFailure != null) throw commitFailure
-                    if (connMethod.name == "rollback") {
-                        if (connArgs != null && connArgs.size == 1) {
-                            onSavepointRollback?.invoke()
-                            if (savepointRollbackFailure != null) throw savepointRollbackFailure
-                        } else if (rollbackFailure != null) {
-                            throw rollbackFailure
-                        }
-                    }
-                    if (connMethod.name == "releaseSavepoint") {
-                        onReleaseSavepoint?.invoke()
-                        if (releaseSavepointFailure != null) throw releaseSavepointFailure
-                    }
-                    if (connMethod.name == "setSavepoint") {
-                        val sp = connMethod.invoke(delegate, *(connArgs ?: emptyArray()))
-                        onSetSavepoint?.invoke()
-                        return@newProxyInstance sp
-                    }
-                    if (connMethod.name == "setAutoCommit") {
-                        autoCommitCalls++
-                        if (restoreFailure != null && autoCommitCalls > 1) throw restoreFailure
-                    }
-                    connMethod.invoke(delegate, *(connArgs ?: emptyArray()))
-                }
+                    FailureInjectingConnectionHandler(real.connection, spec),
+                )
             } else {
                 method.invoke(real, *(args ?: emptyArray()))
             }
         } as DataSource
+    }
+
+    private class FailureInjectingConnectionHandler(
+        private val delegate: java.sql.Connection,
+        private val spec: ConnectionFailureSpec,
+    ) : java.lang.reflect.InvocationHandler {
+        private var autoCommitCalls = 0
+
+        override fun invoke(
+            proxy: Any,
+            method: java.lang.reflect.Method,
+            args: Array<out Any?>?,
+        ): Any? {
+            when (method.name) {
+                "commit" -> {
+                    maybeThrow(spec.commitFailure)
+                }
+
+                "rollback" -> {
+                    handleRollback(args)
+                }
+
+                "releaseSavepoint" -> {
+                    spec.onReleaseSavepoint?.invoke()
+                    maybeThrow(spec.releaseSavepointFailure)
+                }
+
+                "setSavepoint" -> {
+                    val savepoint = method.invoke(delegate, *(args ?: emptyArray()))
+                    spec.onSetSavepoint?.invoke()
+                    return savepoint
+                }
+
+                "setAutoCommit" -> {
+                    autoCommitCalls++
+                    if (autoCommitCalls > 1) maybeThrow(spec.restoreFailure)
+                }
+            }
+            return method.invoke(delegate, *(args ?: emptyArray()))
+        }
+
+        private fun handleRollback(args: Array<out Any?>?) {
+            if (args != null && args.size == 1) {
+                spec.onSavepointRollback?.invoke()
+                maybeThrow(spec.savepointRollbackFailure)
+            } else {
+                maybeThrow(spec.rollbackFailure)
+            }
+        }
+
+        private fun maybeThrow(failure: Exception?) {
+            if (failure != null) throw failure
+        }
     }
 }
