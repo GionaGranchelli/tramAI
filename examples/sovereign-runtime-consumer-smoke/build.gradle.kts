@@ -1,6 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-val tramaiVersion = providers.gradleProperty("tramaiVersion").orElse("0.6.0")
+val tramaiVersion = providers.gradleProperty("tramaiVersion").orElse("0.7.0")
 val sovereignRuntimeVerificationRepo = providers
     .gradleProperty("sovereignRuntimeVerificationRepo")
     .orNull

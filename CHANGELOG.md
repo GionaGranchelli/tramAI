@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-10
+
+### Added
+
+- **Sovereign Control-Plane & Governed Runtime (Epics 0.7.1–0.7.7).**
+  - Control-plane authority, governed approval request/mutation lifecycle, and fail-closed persistence across file and JDBC sovereign-ops stores (including PostgreSQL savepoint-based claim-path deadlock prevention).
+  - Policy & trust zones, authorized model/tool selection, evidence projection & hash-chained audit outbox, timeline reconstruction, authentication & privileged runtime control, and suspended-run cancellation.
+- **Dashboard 2.0 (Epic 0.7.8).**
+  - Control-plane client, headless API matrix, dashboard runtime integration, approval-resume authority enforcement, security hardening, and end-to-end release proof.
+- **External-Runtime Authority Proof (XR1 — bounded reference profile).**
+  - Spring AI authority boundary reference integration (`examples/spring-ai-authority-boundary/`) proving fail-closed authorization and bounded human-approval continuation without a second policy authority (`DECLARED` external-runtime evidence provenance; authenticated event-origin attestation deferred to 0.8.0 under `#524`).
+- **Release Governance & Publication Verification.**
+  - Independent CI gate enrollment verification, API stability & migration consolidation, mutation population admission/promotion verification, and sovereign runtime signed-bundle & consumer-smoke verification.
+
+### Changed
+
+- **Release version promotion.** Promoted `tramaiVersion` from `0.7.0-SNAPSHOT` to `0.7.0` (`tramaiReleaseDate=2026-12-10`).
+
 ## 0.6.0 - 2026-09-06
 
 ### Added

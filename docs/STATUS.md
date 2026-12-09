@@ -108,7 +108,8 @@ Summary:
 
 | Version | Date | Notes |
 |---|---|---|
-| 0.6.0 | 2026-09-06 | Current release. Quality, architecture, maintainability, and Sovereign Runtime RC milestone. |
+| 0.7.0 | 2026-12-10 | Current release. Sovereign Control-Plane, Dashboard 2.0, XR1 bounded authority proof, and release governance hardening. |
+| 0.6.0 | 2026-09-06 | Previous published release. Quality, architecture, maintainability, and Sovereign Runtime RC milestone. |
 | 0.5.0 | 2026-07-18 | Previous stable release and migration baseline. |
 | 0.4.0 | 2026-07-06 | Previous published release; Latest published release before 0.6.0. Sovereign Runtime and evidence-handoff milestone. |
 | 0.3.1 | 2026-05-24 | Previous stable core release. |

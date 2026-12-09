@@ -53,7 +53,7 @@ TramAI 0.6.0 is published to Maven Central. Add the BOM and the smallest runtime
 
 ```kotlin
 dependencies {
-    implementation(platform("dev.tramai:tramai-bom:0.6.0"))
+    implementation(platform("dev.tramai:tramai-bom:0.7.0"))
     implementation("dev.tramai:tramai-standalone")
     implementation("dev.tramai:tramai-openai")
 }
