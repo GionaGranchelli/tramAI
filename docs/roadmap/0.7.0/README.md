@@ -44,14 +44,14 @@ See [`WAY-OF-WORKING.md`](WAY-OF-WORKING.md).
 
 | Epic | Outcome | Dependency | Status |
 |---|---|---|---|
-| [0.7.1](EPIC-0.7.1-CONTROL-PLANE-AUTHORITY.md) | Authoritative control-plane/workload identity boundary | — | 🟡 Active |
+| [0.7.1](EPIC-0.7.1-CONTROL-PLANE-AUTHORITY.md) | Authoritative control-plane/workload identity boundary | — | 🟡 Promotion Gates (`0.7.1i`) |
 | [0.7.2](EPIC-0.7.2-POLICY-TRUST-ZONES.md) | Classification-before-exposure, named trust topology, restrictive policy, governed provider-input release/minimization | 0.7.1 soft | ✅ Complete |
 | [0.7.3](EPIC-0.7.3-AUTHORIZED-SELECTION.md) | Explainable authorized/viable/selected provider-model decision | 0.7.2 hard | ✅ Complete |
-| [0.7.4](EPIC-0.7.4-EVIDENCE-PROJECTION.md) | Typed governance evidence + authoritative read model/query API | 0.7.1 hard; 0.7.2/3 soft | 🟡 Active |
+| [0.7.4](EPIC-0.7.4-EVIDENCE-PROJECTION.md) | Typed governance evidence + authoritative read model/query API | 0.7.1 hard; 0.7.2/3 soft | 🟡 Conditional (`R1` Open) |
 | [0.7.5](EPIC-0.7.5-TIMELINE-RECONSTRUCTION.md) | Semantic timeline + side-effect-free forensic reconstruction | 0.7.4 hard | ✅ Complete |
 | [0.7.6](EPIC-0.7.6-AUTH-RUNTIME-CONTROL.md) | Generic OIDC boundary, capability authorization, typed controls | 0.7.1/4 hard | 🟢 Implementation Complete (Risks Accepted) |
 | [0.7.7](EPIC-0.7.7-SUSPENDED-RUN-CANCELLATION.md) | Authoritative persisted-run cancellation and resume fencing | 0.7.6 hard | ✅ Complete |
-| [0.7.8](EPIC-0.7.8-DASHBOARD-INTEGRATION.md) | Dashboard 2.0 as replaceable control-plane client + release proof | 0.7.3–0.7.7 hard | ⚪ Planned |
+| [0.7.8](EPIC-0.7.8-DASHBOARD-INTEGRATION.md) | Dashboard 2.0 as replaceable control-plane client + release proof | 0.7.3–0.7.7 hard | 🟢 Implementation Complete (Certification Pending) |
 
 Status values: `⚪ Planned` · `🟡 Active` · `🟣 Review` · `✅ Complete` · `⛔ Blocked`.
 
@@ -63,7 +63,7 @@ Status values: `⚪ Planned` · `🟡 Active` · `🟣 Review` · `✅ Complete`
 
 ### Wave B — Authoritative decisions
 - 0.7.3 Authorized provider/model selection
-- [XR1 External-runtime authority proof](CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md) — Spring AI reference integration; required before 0.7.4 evidence/projection contracts are frozen
+- [XR1 External-runtime authority proof](CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md) — **XR1 Complete (Bounded)** (`DECLARED` provenance; Spring AI boundary + continuation proof landed in PR #621 `48c5320e`)
 
 ### Wave C — Evidence & observability
 - 0.7.4 Evidence/projection/query API
