@@ -468,7 +468,8 @@ class ModuleCatalogMutationTest {
      * unchanged description.
      */
     private fun assertLegacyDescriptionParity(catalog: ModuleCatalog.CatalogResult) {
-        val legacy = LegacyPublicationDescriptions.byModule()
+        val preFreeze = LegacyPublicationDescriptions.preFreezeByModule()
+        val postFreeze = LegacyPublicationDescriptions.postFreezeByModule()
         val published =
             catalog.modules.values
                 .filter { it.publishability == ModulePublishability.PUBLISHED }
@@ -476,10 +477,11 @@ class ModuleCatalogMutationTest {
 
         assertEquals(
             emptySet(),
-            legacy.keys - published.keys,
+            preFreeze.keys - published.keys,
             "every pre-B8 published module must still be present and published in the catalog",
         )
-        for ((moduleName, legacyDescription) in legacy) {
+        val expected = preFreeze + postFreeze.filterKeys { it in published.keys }
+        for ((moduleName, legacyDescription) in expected) {
             assertEquals(
                 legacyDescription,
                 published.getValue(moduleName).description,
