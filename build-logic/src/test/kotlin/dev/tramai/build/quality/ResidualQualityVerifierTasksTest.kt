@@ -239,6 +239,8 @@ class ResidualQualityVerifierTasksTest {
             dir,
             srcRel,
             "tramai-core/src/main/kotlin/dev/tramai/core/annotations",
+            // 0.7.1b workload identity vocabulary: the consumer smoke imports this package.
+            "tramai-core/src/main/kotlin/dev/tramai/core/identity",
             "tramai-core/src/main/kotlin/dev/tramai/core/model/Tool.kt",
             "tramai-core/src/main/kotlin/dev/tramai/core/model/ToolResult.kt",
             "tramai-core/src/main/kotlin/dev/tramai/core/model/ContentPart.kt",
@@ -246,6 +248,7 @@ class ResidualQualityVerifierTasksTest {
             "tramai-core/src/main/kotlin/dev/tramai/core/model/ToolFailureCode.kt",
             "tramai-core/src/main/kotlin/dev/tramai/core/policy",
         )
+        dropCoroutineBoundIdentitySources(dir)
         writeFile(
             dir,
             "settings.gradle.kts",
@@ -275,6 +278,14 @@ class ResidualQualityVerifierTasksTest {
             """.trimIndent(),
         )
         return dir
+    }
+
+    /** Keep coroutine-bound internals out of the minimal consumer API fixture. */
+    private fun dropCoroutineBoundIdentitySources(dir: File) {
+        val identity = File(dir, "tramai-core/src/main/kotlin/dev/tramai/core/identity")
+        for (name in listOf("GovernedRunScope.kt", "WorkflowCheckpointBinding.kt")) {
+            check(File(identity, name).delete()) { "fixture must drop $name: the copied package changed shape" }
+        }
     }
 
     @Test
