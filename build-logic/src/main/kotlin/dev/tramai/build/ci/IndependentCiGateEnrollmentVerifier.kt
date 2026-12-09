@@ -31,56 +31,73 @@ object IndependentCiGateEnrollmentVerifier {
             "verifyCiGateEnrollment",
         )
 
+    data class AuditSpec(
+        val requiredCiGates: List<String> = DEFAULT_REQUIRED_CI_GATES,
+        val independentGate: String = DEFAULT_INDEPENDENT_GATE,
+        val primaryWorkflow: String = DEFAULT_PRIMARY_WORKFLOW,
+        val independentWorkflow: String = DEFAULT_INDEPENDENT_WORKFLOW,
+        val requiredEvent: String = "pull_request",
+    )
+
     fun verify(
         workflows: Map<String, String>,
         requiredBranch: String,
-        requiredCiGates: List<String> = DEFAULT_REQUIRED_CI_GATES,
-        independentGate: String = DEFAULT_INDEPENDENT_GATE,
-        primaryWorkflow: String = DEFAULT_PRIMARY_WORKFLOW,
-        independentWorkflow: String = DEFAULT_INDEPENDENT_WORKFLOW,
-        requiredEvent: String = "pull_request",
+        spec: AuditSpec = AuditSpec(),
     ): List<CiGateEnrollmentFinding> {
         val findings = mutableListOf<CiGateEnrollmentFinding>()
 
-        val primaryText = workflows[primaryWorkflow]
+        val primaryText = workflows[spec.primaryWorkflow]
         if (primaryText == null) {
             findings +=
                 CiGateEnrollmentFinding(
                     gate = "verifyCiGateEnrollment",
-                    workflow = primaryWorkflow,
-                    detail = "primary CI workflow '$primaryWorkflow' is missing, so required gates cannot be audited",
+                    workflow = spec.primaryWorkflow,
+                    detail =
+                        "primary CI workflow '${spec.primaryWorkflow}' is missing, so required gates cannot be audited",
                 )
         } else {
             // Audit CI workflows excluding the independent audit workflow itself so the audit workflow
             // cannot satisfy enrollment of CI gates (including verifyCiGateEnrollment) on ci.yml's behalf.
-            val ciWorkflows = workflows.filterKeys { it != independentWorkflow }
+            val ciWorkflows = workflows.filterKeys { it != spec.independentWorkflow }
             findings +=
                 CiGateEnrollmentVerifier.verify(
                     workflows = ciWorkflows,
-                    requiredGates = requiredCiGates,
+                    requiredGates = spec.requiredCiGates,
                     requiredBranch = requiredBranch,
-                    requiredEvent = requiredEvent,
+                    requiredEvent = spec.requiredEvent,
                 )
-            findings += pathFilterFindings(primaryWorkflow, primaryText, requiredEvent, "verifyCiGateEnrollment")
+            findings +=
+                pathFilterFindings(
+                    spec.primaryWorkflow,
+                    primaryText,
+                    spec.requiredEvent,
+                    "verifyCiGateEnrollment",
+                )
         }
 
-        val independentText = workflows[independentWorkflow]
+        val independentText = workflows[spec.independentWorkflow]
         if (independentText == null) {
             findings +=
                 CiGateEnrollmentFinding(
-                    gate = independentGate,
-                    workflow = independentWorkflow,
-                    detail = "independent audit workflow '$independentWorkflow' is missing",
+                    gate = spec.independentGate,
+                    workflow = spec.independentWorkflow,
+                    detail = "independent audit workflow '${spec.independentWorkflow}' is missing",
                 )
         } else {
             findings +=
                 CiGateEnrollmentVerifier.verify(
-                    workflows = mapOf(independentWorkflow to independentText),
-                    requiredGates = listOf(independentGate),
+                    workflows = mapOf(spec.independentWorkflow to independentText),
+                    requiredGates = listOf(spec.independentGate),
                     requiredBranch = requiredBranch,
-                    requiredEvent = requiredEvent,
+                    requiredEvent = spec.requiredEvent,
                 )
-            findings += pathFilterFindings(independentWorkflow, independentText, requiredEvent, independentGate)
+            findings +=
+                pathFilterFindings(
+                    spec.independentWorkflow,
+                    independentText,
+                    spec.requiredEvent,
+                    spec.independentGate,
+                )
         }
 
         return findings
@@ -96,10 +113,11 @@ object IndependentCiGateEnrollmentVerifier {
         requiredEvent: String,
         gate: String,
     ): List<CiGateEnrollmentFinding> {
-        val root = runCatching { Yaml().load<Any?>(text) as? Map<*, *> }.getOrNull() ?: return emptyList()
-        val triggers = root["on"] ?: root[true]
-        val eventConfig = (triggers as? Map<*, *>)?.get(requiredEvent) as? Map<*, *> ?: return emptyList()
-        val hasPathFilter = eventConfig.containsKey("paths") || eventConfig.containsKey("paths-ignore")
+        val root = runCatching { Yaml().load<Any?>(text) as? Map<*, *> }.getOrNull()
+        val triggers = root?.get("on") ?: root?.get(true)
+        val eventConfig = (triggers as? Map<*, *>)?.get(requiredEvent) as? Map<*, *>
+        val hasPathFilter =
+            eventConfig != null && (eventConfig.containsKey("paths") || eventConfig.containsKey("paths-ignore"))
         return if (hasPathFilter) {
             listOf(
                 CiGateEnrollmentFinding(

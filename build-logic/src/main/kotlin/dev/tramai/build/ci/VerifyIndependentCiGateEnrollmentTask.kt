@@ -52,10 +52,13 @@ abstract class VerifyIndependentCiGateEnrollmentTask : DefaultTask() {
             IndependentCiGateEnrollmentVerifier.verify(
                 workflows = workflows,
                 requiredBranch = requiredBranch.get(),
-                requiredCiGates = requiredCiGates.get(),
-                independentGate = independentGate.get(),
-                primaryWorkflow = primaryWorkflow.get(),
-                independentWorkflow = independentWorkflow.get(),
+                spec =
+                    IndependentCiGateEnrollmentVerifier.AuditSpec(
+                        requiredCiGates = requiredCiGates.get(),
+                        independentGate = independentGate.get(),
+                        primaryWorkflow = primaryWorkflow.get(),
+                        independentWorkflow = independentWorkflow.get(),
+                    ),
             )
         if (findings.isNotEmpty()) {
             val detail = findings.joinToString(separator = "\n") { "  - ${it.describe()}" }

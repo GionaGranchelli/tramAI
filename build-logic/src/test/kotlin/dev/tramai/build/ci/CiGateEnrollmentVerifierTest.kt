@@ -63,6 +63,16 @@ class CiGateEnrollmentVerifierTest {
             lines += "          ./gradlew $steps --no-daemon $masking"
             lines += "          $extraRun"
         }
+        appendArtifactSections(lines, artifactInOtherJob, withArtifact, artifactCondition)
+        return lines.joinToString("\n")
+    }
+
+    private fun appendArtifactSections(
+        lines: MutableList<String>,
+        artifactInOtherJob: Boolean,
+        withArtifact: Boolean,
+        artifactCondition: String,
+    ) {
         if (artifactInOtherJob) {
             lines += "  diagnostics:"
             lines += "    runs-on: ubuntu-latest"
@@ -82,7 +92,6 @@ class CiGateEnrollmentVerifierTest {
             lines += "          name: reports"
             lines += "          path: build/reports"
         }
-        return lines.joinToString("\n")
     }
 
     private fun List<String>.valueAfter(prefix: String): String? {

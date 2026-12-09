@@ -25,39 +25,47 @@ class IndependentCiGateEnrollmentVerifierTest {
             "verifyCiGateEnrollment",
         )
 
-    private fun ciWorkflow(
-        gates: List<String> = defaultCiGates,
-        jobIf: String? = null,
-        stepIf: String? = null,
-        continueOnErrorJob: Boolean = false,
-        continueOnErrorStep: Boolean = false,
-        mask: String = "",
-        branches: String? = "[release/0.7.0, master]",
-        branchesIgnore: String? = null,
-        pathsFilter: String? = null,
-    ): String {
+    private data class CiWorkflowSpec(
+        val gates: List<String> =
+            listOf(
+                "verifyModuleMatrixDrift",
+                "verifyModuleDocContract",
+                "verifyNoPublishedTestFixtures",
+                "verifyCiGateEnrollment",
+            ),
+        val jobIf: String? = null,
+        val stepIf: String? = null,
+        val continueOnErrorJob: Boolean = false,
+        val continueOnErrorStep: Boolean = false,
+        val mask: String = "",
+        val branches: String? = "[release/0.7.0, master]",
+        val branchesIgnore: String? = null,
+        val pathsFilter: String? = null,
+    )
+
+    private fun ciWorkflow(spec: CiWorkflowSpec = CiWorkflowSpec()): String {
         val lines = mutableListOf("name: CI", "on:", "  pull_request:")
-        branches?.let { lines += "    branches: $it" }
-        branchesIgnore?.let { lines += "    branches-ignore: $it" }
-        pathsFilter?.let { lines += "    $it" }
+        spec.branches?.let { lines += "    branches: $it" }
+        spec.branchesIgnore?.let { lines += "    branches-ignore: $it" }
+        spec.pathsFilter?.let { lines += "    $it" }
         lines += "jobs:"
         lines += "  quality:"
         lines += "    runs-on: ubuntu-latest"
-        jobIf?.let { lines += "    if: $it" }
-        if (continueOnErrorJob) lines += "    continue-on-error: true"
+        spec.jobIf?.let { lines += "    if: $it" }
+        if (spec.continueOnErrorJob) lines += "    continue-on-error: true"
         lines += "    strategy:"
         lines += "      matrix:"
         lines += "        include:"
         lines += "          - name: governance-integration"
-        lines += "            gates: ${gates.joinToString(" ")}"
+        lines += "            gates: ${spec.gates.joinToString(" ")}"
         lines += "    steps:"
         lines += "      - uses: actions/checkout@v4"
         lines += "      - name: Run quality gates (\${{ matrix.name }})"
-        stepIf?.let { lines += "        if: $it" }
-        if (continueOnErrorStep) lines += "        continue-on-error: true"
+        spec.stepIf?.let { lines += "        if: $it" }
+        if (spec.continueOnErrorStep) lines += "        continue-on-error: true"
         lines += "        run: |"
         lines += "          GRADLE_ARGS=(\${{ matrix.gates }} --no-daemon)"
-        lines += "          ./gradlew \"\${GRADLE_ARGS[@]}\" $mask"
+        lines += "          ./gradlew \"\${GRADLE_ARGS[@]}\" ${spec.mask}"
         lines += "      - name: Upload quality reports"
         lines += "        if: always()"
         lines += "        uses: actions/upload-artifact@v4"
@@ -120,7 +128,7 @@ class IndependentCiGateEnrollmentVerifierTest {
     @Test
     fun `case 2 removing verifyCiGateEnrollment from ci yml fails`() {
         val withoutVerifier = defaultCiGates.filterNot { it == "verifyCiGateEnrollment" }
-        val findings = verify(ci = ciWorkflow(gates = withoutVerifier))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(gates = withoutVerifier)))
 
         assertTrue(
             findings.any { it.gate == "verifyCiGateEnrollment" && it.detail.contains("no workflow step executes it") },
@@ -135,7 +143,8 @@ class IndependentCiGateEnrollmentVerifierTest {
             independentWorkflow(
                 command = "./gradlew verifyIndependentCiGateEnrollment verifyCiGateEnrollment --no-daemon",
             )
-        val findings = verify(ci = ciWorkflow(gates = withoutVerifier), independent = smuggledIndependent)
+        val findings =
+            verify(ci = ciWorkflow(CiWorkflowSpec(gates = withoutVerifier)), independent = smuggledIndependent)
 
         assertTrue(
             findings.any { it.gate == "verifyCiGateEnrollment" && it.detail.contains("no workflow step executes it") },
@@ -146,7 +155,7 @@ class IndependentCiGateEnrollmentVerifierTest {
     // Case 3: Disable its job (if: false, etc.) -> FAIL
     @Test
     fun `case 3 disabling the CI job with if false fails`() {
-        val findings = verify(ci = ciWorkflow(jobIf = "false"))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(jobIf = "false")))
 
         assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
         assertTrue(findings.all { it.detail.contains("job is conditional") }, "got: $findings")
@@ -154,7 +163,7 @@ class IndependentCiGateEnrollmentVerifierTest {
 
     @Test
     fun `case 3 disabling the CI job with expression false fails`() {
-        val findings = verify(ci = ciWorkflow(jobIf = "\${{ false }}"))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(jobIf = "\${{ false }}")))
 
         assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
         assertTrue(findings.all { it.detail.contains("job is conditional") }, "got: $findings")
@@ -163,7 +172,7 @@ class IndependentCiGateEnrollmentVerifierTest {
     // Case 4: Add an unreachable execution condition -> FAIL
     @Test
     fun `case 4 unreachable step condition on push event fails`() {
-        val findings = verify(ci = ciWorkflow(stepIf = "\${{ github.event_name == 'push' }}"))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(stepIf = "\${{ github.event_name == 'push' }}")))
 
         assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
         assertTrue(findings.all { it.detail.contains("not proven to run for pull requests") }, "got: $findings")
@@ -171,7 +180,7 @@ class IndependentCiGateEnrollmentVerifierTest {
 
     @Test
     fun `case 4 unreachable conjoined pull_request condition fails`() {
-        val findings = verify(ci = ciWorkflow(stepIf = "github.event_name == 'pull_request' && false"))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(stepIf = "github.event_name == 'pull_request' && false")))
 
         assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
         assertTrue(findings.all { it.detail.contains("not proven to run for pull requests") }, "got: $findings")
@@ -179,7 +188,7 @@ class IndependentCiGateEnrollmentVerifierTest {
 
     @Test
     fun `case 4 pull_request branch filter excluding integration branch fails`() {
-        val findings = verify(ci = ciWorkflow(branches = "[master]"))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(branches = "[master]")))
 
         assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
         assertTrue(findings.all { it.detail.contains("does not run for pull_request events") }, "got: $findings")
@@ -187,7 +196,7 @@ class IndependentCiGateEnrollmentVerifierTest {
 
     @Test
     fun `case 4 pull_request paths filter on ci yml fails`() {
-        val findings = verify(ci = ciWorkflow(pathsFilter = "paths: ['docs/**']"))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(pathsFilter = "paths: ['docs/**']")))
 
         assertTrue(
             findings.any { it.workflow == "ci.yml" && it.detail.contains("paths/paths-ignore") },
@@ -197,7 +206,7 @@ class IndependentCiGateEnrollmentVerifierTest {
 
     @Test
     fun `case 4 pull_request paths-ignore filter on ci yml fails`() {
-        val findings = verify(ci = ciWorkflow(pathsFilter = "paths-ignore: ['.github/workflows/**']"))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(pathsFilter = "paths-ignore: ['.github/workflows/**']")))
 
         assertTrue(
             findings.any { it.workflow == "ci.yml" && it.detail.contains("paths/paths-ignore") },
@@ -208,7 +217,7 @@ class IndependentCiGateEnrollmentVerifierTest {
     // Case 5: Mask its failure (continue-on-error: true, || true, etc.) -> FAIL
     @Test
     fun `case 5 continue-on-error on step fails`() {
-        val findings = verify(ci = ciWorkflow(continueOnErrorStep = true))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(continueOnErrorStep = true)))
 
         assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
         assertTrue(findings.all { it.detail.contains("continue-on-error") }, "got: $findings")
@@ -216,7 +225,7 @@ class IndependentCiGateEnrollmentVerifierTest {
 
     @Test
     fun `case 5 continue-on-error on job fails`() {
-        val findings = verify(ci = ciWorkflow(continueOnErrorJob = true))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(continueOnErrorJob = true)))
 
         assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
         assertTrue(findings.all { it.detail.contains("continue-on-error") }, "got: $findings")
@@ -224,7 +233,7 @@ class IndependentCiGateEnrollmentVerifierTest {
 
     @Test
     fun `case 5 masking exit status with or-true fails`() {
-        val findings = verify(ci = ciWorkflow(mask = "|| true"))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(mask = "|| true")))
 
         assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
         assertTrue(findings.all { it.detail.contains("masks its exit status") }, "got: $findings")
@@ -232,7 +241,7 @@ class IndependentCiGateEnrollmentVerifierTest {
 
     @Test
     fun `case 5 masking exit status with or-exit-zero fails`() {
-        val findings = verify(ci = ciWorkflow(mask = "|| exit 0"))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(mask = "|| exit 0")))
 
         assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
         assertTrue(findings.all { it.detail.contains("masks its exit status") }, "got: $findings")
@@ -242,7 +251,7 @@ class IndependentCiGateEnrollmentVerifierTest {
     @Test
     fun `case 6 removing verifyModuleMatrixDrift fails and names it`() {
         val reduced = defaultCiGates.filterNot { it == "verifyModuleMatrixDrift" }
-        val findings = verify(ci = ciWorkflow(gates = reduced))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(gates = reduced)))
 
         assertEquals(setOf("verifyModuleMatrixDrift"), findings.map { it.gate }.toSet())
         assertTrue(findings.single().detail.contains("no workflow step executes it"))
@@ -251,7 +260,7 @@ class IndependentCiGateEnrollmentVerifierTest {
     @Test
     fun `case 6 removing verifyModuleDocContract fails and names it`() {
         val reduced = defaultCiGates.filterNot { it == "verifyModuleDocContract" }
-        val findings = verify(ci = ciWorkflow(gates = reduced))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(gates = reduced)))
 
         assertEquals(setOf("verifyModuleDocContract"), findings.map { it.gate }.toSet())
         assertTrue(findings.single().detail.contains("no workflow step executes it"))
@@ -260,7 +269,7 @@ class IndependentCiGateEnrollmentVerifierTest {
     @Test
     fun `case 6 removing verifyNoPublishedTestFixtures fails and names it`() {
         val reduced = defaultCiGates.filterNot { it == "verifyNoPublishedTestFixtures" }
-        val findings = verify(ci = ciWorkflow(gates = reduced))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(gates = reduced)))
 
         assertEquals(setOf("verifyNoPublishedTestFixtures"), findings.map { it.gate }.toSet())
         assertTrue(findings.single().detail.contains("no workflow step executes it"))
@@ -300,7 +309,7 @@ class IndependentCiGateEnrollmentVerifierTest {
 
     @Test
     fun `case 4 pull_request branches-ignore excluding integration branch on ci yml fails`() {
-        val findings = verify(ci = ciWorkflow(branches = null, branchesIgnore = "['release/**']"))
+        val findings = verify(ci = ciWorkflow(CiWorkflowSpec(branches = null, branchesIgnore = "['release/**']")))
 
         assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
         assertTrue(findings.all { it.detail.contains("does not run for pull_request events") }, "got: $findings")
