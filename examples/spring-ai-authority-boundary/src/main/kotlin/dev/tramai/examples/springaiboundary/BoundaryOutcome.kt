@@ -90,6 +90,9 @@ enum class BoundaryOutcome {
     /** Authorization requires human approval; this slice performs no continuation. Delegate not invoked. */
     REFUSED_REQUIRE_APPROVAL,
 
+    /** Authorization requires human approval; execution is suspended pending approval continuation. */
+    SUSPENDED_REQUIRE_APPROVAL,
+
     /**
      * Governance could not be consulted, or failed. The delegate was never invoked and the failure was
      * not interpreted as permission.

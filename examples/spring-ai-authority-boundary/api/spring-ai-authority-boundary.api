@@ -22,6 +22,7 @@ public final class dev/tramai/examples/springaiboundary/BoundaryEvidenceRecorder
 	public static final field DECISION_ALLOW Ljava/lang/String;
 	public static final field DECISION_DENY Ljava/lang/String;
 	public static final field DECISION_REQUIRE_APPROVAL Ljava/lang/String;
+	public static final field TOOL_CALL_ID_DIGEST_KEY Ljava/lang/String;
 	public fun <init> (Ldev/tramai/security/audit/AuditEngine;Ldev/tramai/examples/springaiboundary/BoundaryContext;)V
 	public final fun events ()Ljava/util/List;
 	public final fun evidence ()Ljava/util/List;
@@ -35,6 +36,7 @@ public final class dev/tramai/examples/springaiboundary/BoundaryOutcome : java/l
 	public static final field REFUSED_DENY Ldev/tramai/examples/springaiboundary/BoundaryOutcome;
 	public static final field REFUSED_GOVERNANCE_UNAVAILABLE Ldev/tramai/examples/springaiboundary/BoundaryOutcome;
 	public static final field REFUSED_REQUIRE_APPROVAL Ldev/tramai/examples/springaiboundary/BoundaryOutcome;
+	public static final field SUSPENDED_REQUIRE_APPROVAL Ldev/tramai/examples/springaiboundary/BoundaryOutcome;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/examples/springaiboundary/BoundaryOutcome;
 	public static fun values ()[Ldev/tramai/examples/springaiboundary/BoundaryOutcome;
@@ -67,12 +69,104 @@ public final class dev/tramai/examples/springaiboundary/BoundaryRefusal {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/tramai/examples/springaiboundary/BoundarySuspension {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/examples/springaiboundary/EnforcementStrength;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ldev/tramai/examples/springaiboundary/EnforcementStrength;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/examples/springaiboundary/EnforcementStrength;)Ldev/tramai/examples/springaiboundary/BoundarySuspension;
+	public static synthetic fun copy$default (Ldev/tramai/examples/springaiboundary/BoundarySuspension;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/examples/springaiboundary/EnforcementStrength;ILjava/lang/Object;)Ldev/tramai/examples/springaiboundary/BoundarySuspension;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApprovalId ()Ljava/lang/String;
+	public final fun getCorrelationId ()Ljava/lang/String;
+	public final fun getEnforcementStrength ()Ldev/tramai/examples/springaiboundary/EnforcementStrength;
+	public final fun getExpiresAt ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getReasonCode ()Ljava/lang/String;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getToolName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun toJson ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/examples/springaiboundary/ContinuationCommand {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLorg/springframework/ai/chat/model/ToolContext;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLorg/springframework/ai/chat/model/ToolContext;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-1ALkydY ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun component6 ()Lorg/springframework/ai/chat/model/ToolContext;
+	public final fun copy-TOoaNmc (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLorg/springframework/ai/chat/model/ToolContext;)Ldev/tramai/examples/springaiboundary/ContinuationCommand;
+	public static synthetic fun copy-TOoaNmc$default (Ldev/tramai/examples/springaiboundary/ContinuationCommand;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLorg/springframework/ai/chat/model/ToolContext;ILjava/lang/Object;)Ldev/tramai/examples/springaiboundary/ContinuationCommand;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApprovalId ()Ljava/lang/String;
+	public final fun getExpectedApprovalVersion ()J
+	public final fun getExpectedContinuationVersion ()J
+	public final fun getPresentedToken-1ALkydY ()Ljava/lang/String;
+	public final fun getResumedBy ()Ljava/lang/String;
+	public final fun getToolContext ()Lorg/springframework/ai/chat/model/ToolContext;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/examples/springaiboundary/ContinuationOutcome {
+	public fun <init> (Ldev/tramai/examples/springaiboundary/BoundaryOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Z)V
+	public synthetic fun <init> (Ldev/tramai/examples/springaiboundary/BoundaryOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/tramai/examples/springaiboundary/BoundaryOutcome;
+	public final fun component10 ()Ljava/lang/Long;
+	public final fun component11 ()Z
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ldev/tramai/examples/springaiboundary/BoundaryOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Z)Ldev/tramai/examples/springaiboundary/ContinuationOutcome;
+	public static synthetic fun copy$default (Ldev/tramai/examples/springaiboundary/ContinuationOutcome;Ldev/tramai/examples/springaiboundary/BoundaryOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZILjava/lang/Object;)Ldev/tramai/examples/springaiboundary/ContinuationOutcome;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApprovalId ()Ljava/lang/String;
+	public final fun getAuthorizationVersion ()Ljava/lang/Long;
+	public final fun getCorrelationId ()Ljava/lang/String;
+	public final fun getExecuted ()Z
+	public final fun getOutcome ()Ldev/tramai/examples/springaiboundary/BoundaryOutcome;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getReasonCode ()Ljava/lang/String;
+	public final fun getReplayedAuthorization ()Z
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getToolName ()Ljava/lang/String;
+	public final fun getToolResult ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/tramai/examples/springaiboundary/EnforcementStrength : java/lang/Enum {
 	public static final field AUTHORITATIVE Ldev/tramai/examples/springaiboundary/EnforcementStrength;
 	public static final field OBSERVED Ldev/tramai/examples/springaiboundary/EnforcementStrength;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/examples/springaiboundary/EnforcementStrength;
 	public static fun values ()[Ldev/tramai/examples/springaiboundary/EnforcementStrength;
+}
+
+public final class dev/tramai/examples/springaiboundary/GovernedContinuableToolCallback : org/springframework/ai/tool/ToolCallback {
+	public static final field DEFAULT_APPROVAL_TTL_MINUTES J
+	public fun <init> (Lorg/springframework/ai/tool/ToolCallback;Ldev/tramai/core/policy/PolicyEngine;Ldev/tramai/security/audit/AuditEngine;Ldev/tramai/core/approval/ApprovalGateCoordinator;Ldev/tramai/core/approval/ApprovalContinuationStore;Ldev/tramai/examples/springaiboundary/BoundaryContext;Ljava/time/Clock;Ldev/tramai/core/approval/ToolArgumentsDigester;Ljava/time/Duration;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lorg/springframework/ai/tool/ToolCallback;Ldev/tramai/core/policy/PolicyEngine;Ldev/tramai/security/audit/AuditEngine;Ldev/tramai/core/approval/ApprovalGateCoordinator;Ldev/tramai/core/approval/ApprovalContinuationStore;Ldev/tramai/examples/springaiboundary/BoundaryContext;Ljava/time/Clock;Ldev/tramai/core/approval/ToolArgumentsDigester;Ljava/time/Duration;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun call (Ljava/lang/String;)Ljava/lang/String;
+	public fun call (Ljava/lang/String;Lorg/springframework/ai/chat/model/ToolContext;)Ljava/lang/String;
+	public final fun continueAfterApproval (Ldev/tramai/examples/springaiboundary/ContinuationCommand;)Ldev/tramai/examples/springaiboundary/ContinuationOutcome;
+	public final fun events ()Ljava/util/List;
+	public final fun evidence ()Ljava/util/List;
+	public fun getToolDefinition ()Lorg/springframework/ai/tool/definition/ToolDefinition;
 }
 
 public final class dev/tramai/examples/springaiboundary/GovernedToolCallback : org/springframework/ai/tool/ToolCallback {

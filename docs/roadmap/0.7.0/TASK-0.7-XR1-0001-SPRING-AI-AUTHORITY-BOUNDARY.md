@@ -187,3 +187,80 @@ weakenings, not seven separate weakenings.
 - The example is not a starter and has no Spring `ApplicationContext`; it wires the engine directly, which
   is what makes the enforcement boundary inspectable.
 
+---
+
+# Phase 3 — Authoritative Approval Continuation Proof (RC2)
+
+**Branch:** `feat/0.7.0-rc2-xr1-continuation` (`TASK-0.7.0-RC2-XR1-CONTINUATION-PROOF`, Option A).
+**Scope:** Closes the deferred `REQUIRE_APPROVAL` continuation proof in `examples/spring-ai-authority-boundary/`
+using TramAI's existing `PolicyEngine`, `ApprovalGateCoordinator`, `ApprovalStore`,
+`ApprovalContinuationStore`, `AuditEngine`, and `AuditEngineApprovalLifecycleAuditEmitter` — with zero
+new public API in `tramai-*` modules and no second approval authority.
+
+## What this slice adds
+
+1. `GovernedContinuableToolCallback` (`examples/spring-ai-authority-boundary/.../GovernedContinuableToolCallback.kt`) —
+   extends the declared `ToolCallback` boundary with `REQUIRE_APPROVAL` suspension (`SUSPENDED_REQUIRE_APPROVAL`)
+   and `continueAfterApproval(ContinuationCommand)`.
+   - Suspension creates an `ApprovalChallenge` via `ApprovalGateCoordinator.createApproval` and a bound
+     `ApprovalContinuation` via `ApprovalContinuationStore.create` (with `workflowDigest` derived from
+     `GovernedRunIdentity.deployment` and `argumentsDigest` from `Sha256ToolArgumentsDigester`), emits
+     `APPROVAL_SUSPENDED`, records `REQUIRE_APPROVAL` through `BoundaryEvidenceRecorder`, and returns a
+     structured suspension payload omitting the raw `ApprovalToken`.
+   - Continuation re-evaluates `PolicyEngine.evaluate` at `EnforcementPoint.BEFORE_WORKFLOW_RESUME`,
+     validates and consumes the one-time token via `ApprovalGateCoordinator.validateResume` /
+     `authorizeResume`, atomically claims the continuation via `ApprovalContinuationStore.claimForExecution`,
+     emits `APPROVAL_RESUMED` before delegating, executes the bound tool at most once, completes the
+     continuation, and emits `APPROVAL_COMPLETED`.
+2. `ApprovalContinuationBoundaryTest` — verifies acceptance criteria A1–A9 alongside the existing XR1
+   suites (A10):
+   - **A1:** No protected action executes before approval (initial suspension and `PENDING` continuation).
+   - **A2:** Valid authoritative approval permits continuation through Spring AI `ToolCallingManager` dispatch.
+   - **A3:** Rejected, expired, and revoked approvals prevent execution.
+   - **A4:** Approval for a different workload/configuration, run, or action, or a wrong token, cannot authorize execution.
+   - **A5:** Repeated sequential and concurrent (8-thread) continuations cannot duplicate the protected effect.
+   - **A6:** Workload, configuration, run, and decision identity remain correlated (`workflowRunId`, `correlationId`,
+     `identity.*`, `workflowDigest`, and `boundary.enforcementStrength = DECLARED`).
+   - **A7:** Unavailable `PolicyEngine`, `ApprovalGateCoordinator`, `ApprovalContinuationStore`, or `AuditEngine`
+     fails closed without execution.
+   - **A8:** Audit stream distinguishes authorization (`BEFORE_TOOL_EXECUTION` / `REQUIRE_APPROVAL`),
+     approval (`APPROVAL_SUSPENDED` / `APPROVAL_RESUMED`), and actual execution (`APPROVAL_COMPLETED`).
+   - **A9–A10:** No second policy or approval authority is introduced, and all existing XR1 proofs remain green.
+
+## Post-suspension authorization and boundary hardening
+
+- **Does changing tool authorization after suspension invalidate existing approval?** **Yes — fail closed.**
+  `GovernedContinuableToolCallback.continueAfterApproval` always re-evaluates `PolicyEngine.evaluate` at
+  `EnforcementPoint.BEFORE_WORKFLOW_RESUME` *before* validating/consuming the one-time approval token,
+  claiming the continuation, or invoking the delegate. If authorization changes after suspension such that
+  `PolicyEngine` returns `PolicyDecision.Deny`, `PolicyDecision.RequireApproval` (nested approval is
+  rejected with `nested-approval-not-supported`), or becomes unavailable, the existing approval cannot
+  authorize execution (`REFUSED_DENY` / `REFUSED_GOVERNANCE_UNAVAILABLE`, `executed = false`). If
+  `policyVersion` in `BoundaryContext` changes, `ApprovalGateCoordinator.validateResume` /
+  `authorizeResume` also rejects the approval with `approval-binding-mismatch`.
+- **Collision-safe deployment digest:** `ApprovalContinuationCoordinator.deploymentDigest` encodes the
+  5 deployment identity components (`workloadId`, `configuration.id`, `configuration.version`,
+  `environmentId`, `deploymentId`) using length-prefixed UTF-8 frames rather than delimiter-joined
+  strings, preventing cross-component delimiter collisions.
+- **Unbound `ToolContext` exclusion:** Non-empty `ToolContext` on `call(toolInput, toolContext)` and any
+  non-null `ContinuationCommand.toolContext` fail closed with `unsupported-tool-context` (`REFUSED_DENY`)
+  before delegating or creating an approval, preventing unbound context substitution.
+- **Correlation continuity & post-effect failure qualification:** `loadContinuable` rejects mismatched
+  `correlationId` (`approval-binding-mismatch`) before token consumption. Failures in
+  `ApprovalContinuationStore.complete` or completion audit after delegate execution emit
+  `APPROVAL_UNCERTAIN_OUTCOME` (`continuation-completion-failed`) when audit is reachable and rethrow
+  rather than masquerading as a pre-effect refusal or allowing duplicate re-execution.
+- **Decision-to-approval linkage & `tool.permission` export boundary:** `ApprovalContinuationCoordinator`
+  assigns each suspension a process-wide monotonic `toolCallId` (companion-level `AtomicLong`, so
+  multiple coordinator instances sharing a `runId` cannot collide) and records `toolCallIdDigest`
+  (`sha256("tool-call-id:$toolCallId")`) on the `BEFORE_TOOL_EXECUTION` (`REQUIRE_APPROVAL`)
+  `AuditEvent` via `BoundaryEvidenceRecorder`, matching the `toolCallIdDigest` emitted on
+  `APPROVAL_SUSPENDED` (which also carries `approvalId` for downstream `APPROVAL_RESUMED` /
+  `APPROVAL_COMPLETED` events). However, `ToolPermissionRuntimeEvidenceExporter` in `tramai-security`
+  filters `RuntimeEvidenceRecord.metadata` to `TOOL_PERMISSION_ALLOWED_METADATA_KEYS` (plus
+  `RuntimeEvidenceAttribution` and `RuntimeBoundaryProvenance`), so exported `tool.permission`
+  `RuntimeEvidenceRecord`s cannot carry an invocation-specific `toolCallIdDigest` or `approvalId`
+  without a `tramai-security` schema/API change. Decision-to-approval correlation therefore relies on
+  the hash-chained `AuditEvent` stream (`auditStore.readStream(runId)` / `recorder.events()`).
+
+
