@@ -17,6 +17,7 @@ import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsAuditOutboxStore
 import java.sql.Connection
 import java.sql.ResultSet
 import java.sql.SQLException
+import java.sql.Savepoint
 import java.sql.Timestamp
 import java.time.Duration
 import java.time.Instant
@@ -1026,22 +1027,72 @@ class JdbcSovereignOpsAuditOutboxStore(
         for (candidateId in candidates) {
             if (checked >= CLAIM_BLOCKING_FALLBACK_LIMIT) break
             val savepoint = conn.setSavepoint()
-            val row = selectByIdForUpdate(conn, candidateId)
-            if (row == null) {
-                conn.rollback(savepoint)
-                conn.releaseSavepoint(savepoint)
-                continue
+            var claimed = false
+            var releaseAttempted = false
+            var primaryFailure: Exception? = null
+            try {
+                val row = selectByIdForUpdate(conn, candidateId) ?: continue
+                val record = row.toDomain()
+                if (record.isDispatchable(now)) {
+                    releaseAttempted = true
+                    conn.releaseSavepoint(savepoint)
+                    claimed = true
+                    return listOf(row)
+                }
+                checked++
+            } catch (e: Exception) {
+                primaryFailure = e
+                throw e
+            } finally {
+                if (!claimed) {
+                    rollbackAndReleaseSavepoint(
+                        conn = conn,
+                        savepoint = savepoint,
+                        primaryFailure = primaryFailure,
+                        skipRelease = releaseAttempted,
+                    )
+                }
             }
-            val record = row.toDomain()
-            if (record.isDispatchable(now)) {
-                conn.releaseSavepoint(savepoint)
-                return listOf(row)
-            }
-            conn.rollback(savepoint)
-            conn.releaseSavepoint(savepoint)
-            checked++
         }
         return emptyList()
+    }
+
+    /**
+     * Rolls back to [savepoint] and releases it, preserving failure precedence:
+     * [primaryFailure] > `rollback(savepoint)` failure > `releaseSavepoint(savepoint)`
+     * failure. Later cleanup failures are attached as suppressed rather than
+     * replacing an earlier failure.
+     */
+    private fun rollbackAndReleaseSavepoint(
+        conn: Connection,
+        savepoint: Savepoint,
+        primaryFailure: Exception?,
+        skipRelease: Boolean,
+    ) {
+        var activeFailure = primaryFailure
+        try {
+            conn.rollback(savepoint)
+        } catch (rollbackFailure: Exception) {
+            if (activeFailure != null) {
+                activeFailure.addSuppressed(rollbackFailure)
+            } else {
+                activeFailure = rollbackFailure
+            }
+        }
+        if (!skipRelease) {
+            try {
+                conn.releaseSavepoint(savepoint)
+            } catch (releaseFailure: Exception) {
+                if (activeFailure != null) {
+                    activeFailure.addSuppressed(releaseFailure)
+                } else {
+                    activeFailure = releaseFailure
+                }
+            }
+        }
+        if (primaryFailure == null && activeFailure != null) {
+            throw activeFailure
+        }
     }
 
     /**
