@@ -409,19 +409,11 @@ class WorkflowMcpEffectEvidenceTest {
     fun `MCE-06 - E4 connection succeeds, client initialization fails`() {
         val cleanupCalled = AtomicBoolean(false)
         val brokenPipeTransport =
-            object : McpTransportProvider {
-                override suspend fun connect(toolCall: McpToolCall): McpTransportConnection {
-                    val errorResponse =
-                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32600,\"message\":\"Initialization rejected\"}}\n"
-                    val pIn = java.io.ByteArrayInputStream(errorResponse.toByteArray())
-                    val pOut = java.io.ByteArrayOutputStream()
-                    return McpTransportConnection(
-                        input = pIn.asSource().buffered(),
-                        output = pOut.asSink().buffered(),
-                        cleanup = { cleanupCalled.set(true) },
-                    )
-                }
-            }
+            createInitializationErrorTransport(
+                errorCode = -32600,
+                errorMessage = "Initialization rejected",
+                onCleanup = { cleanupCalled.set(true) },
+            )
 
         val store = InMemoryWorkflowEffectEvidenceRecordStore()
         val step = createEchoStep(config = McpStepConfig.unrestricted().copy(reconnect = false), transportProvider = brokenPipeTransport)
@@ -1307,20 +1299,12 @@ class WorkflowMcpEffectEvidenceTest {
         val connectCalls = AtomicInteger(0)
         val cleanupCalls = AtomicInteger(0)
         val brokenHandshakeTransport =
-            object : McpTransportProvider {
-                override suspend fun connect(toolCall: McpToolCall): McpTransportConnection {
-                    connectCalls.incrementAndGet()
-                    val errorResponse =
-                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"Handshake I/O error\"}}\n"
-                    val pIn = java.io.ByteArrayInputStream(errorResponse.toByteArray())
-                    val pOut = java.io.ByteArrayOutputStream()
-                    return McpTransportConnection(
-                        input = pIn.asSource().buffered(),
-                        output = pOut.asSink().buffered(),
-                        cleanup = { cleanupCalls.incrementAndGet() },
-                    )
-                }
-            }
+            createInitializationErrorTransport(
+                errorCode = -32000,
+                errorMessage = "Handshake I/O error",
+                onConnect = { connectCalls.incrementAndGet() },
+                onCleanup = { cleanupCalls.incrementAndGet() },
+            )
 
         val store = InMemoryWorkflowEffectEvidenceRecordStore()
         val step =
@@ -1511,6 +1495,87 @@ class WorkflowMcpEffectEvidenceTest {
     data class McpState(
         val result: McpToolResult? = null,
     )
+
+    private fun createInitializationErrorTransport(
+        errorCode: Int,
+        errorMessage: String,
+        onConnect: () -> Unit = {},
+        onCleanup: () -> Unit = {},
+    ): McpTransportProvider =
+        object : McpTransportProvider {
+            override suspend fun connect(toolCall: McpToolCall): McpTransportConnection {
+                onConnect()
+                val serverToClient = PipedOutputStream()
+                val clientInput = PipedInputStream(serverToClient)
+                val responseSent = AtomicBoolean(false)
+                // Respond only after the client writes its initialize request, echoing its
+                // actual JSON-RPC id so Protocol matches the pending request deterministically.
+                val clientOutput =
+                    object : java.io.OutputStream() {
+                        private val lineBuffer = java.io.ByteArrayOutputStream()
+
+                        override fun write(b: Int) {
+                            lineBuffer.write(b)
+                            if (b == '\n'.code) {
+                                maybeRespond()
+                            }
+                        }
+
+                        override fun write(
+                            b: ByteArray,
+                            off: Int,
+                            len: Int,
+                        ) {
+                            lineBuffer.write(b, off, len)
+                            for (i in off until off + len) {
+                                if (b[i].toInt() == '\n'.code) {
+                                    maybeRespond()
+                                    break
+                                }
+                            }
+                        }
+
+                        private fun maybeRespond() {
+                            if (responseSent.compareAndSet(false, true)) {
+                                val requestLine = lineBuffer.toString(Charsets.UTF_8).trim()
+                                val requestId =
+                                    kotlinx.serialization.json.Json
+                                        .parseToJsonElement(requestLine)
+                                        .let { it as? kotlinx.serialization.json.JsonObject }
+                                        ?.get("id")
+                                        ?: JsonPrimitive(1)
+                                val response =
+                                    buildJsonObject {
+                                        put("jsonrpc", JsonPrimitive("2.0"))
+                                        put("id", requestId)
+                                        put(
+                                            "error",
+                                            buildJsonObject {
+                                                put("code", JsonPrimitive(errorCode))
+                                                put("message", JsonPrimitive(errorMessage))
+                                            },
+                                        )
+                                    }.toString() + "\n"
+                                serverToClient.write(response.toByteArray())
+                                serverToClient.flush()
+                                // Close server-to-client so StdioClientTransport's readSource sees
+                                // EOF instead of blocking in PipedInputStream.read() when Client.connect()
+                                // calls close() and joins the transport's coroutine scope.
+                                serverToClient.close()
+                            }
+                        }
+                    }
+                return McpTransportConnection(
+                    input = clientInput.asSource().buffered(),
+                    output = clientOutput.asSink().buffered(),
+                    cleanup = {
+                        runCatching { clientInput.close() }
+                        runCatching { serverToClient.close() }
+                        onCleanup()
+                    },
+                )
+            }
+        }
 
     private fun createEchoServer(
         isError: Boolean = false,

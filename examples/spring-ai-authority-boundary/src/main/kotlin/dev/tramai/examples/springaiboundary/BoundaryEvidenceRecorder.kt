@@ -32,6 +32,8 @@ internal const val BOUNDARY_ID = "spring-ai-tool-callback"
  *
  * What this evidence does *and does not* mean:
  * - it identifies the enforcement point, the tool, the decision and its reason code;
+ * - an `ALLOW` record attests that authorization was granted before delegation, **not** that the
+ *   action subsequently executed or succeeded;
  * - it carries the governed identity of the run this boundary was wired with, as the reserved
  *   `identity.*` keys plus the canonical `workflowRunId`, so evaluation and evidence cannot drift;
  * - it resolves the enforcement strength the registration grants **this declared boundary**, from the
