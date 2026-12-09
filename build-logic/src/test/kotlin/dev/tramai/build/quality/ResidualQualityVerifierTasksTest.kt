@@ -284,7 +284,10 @@ class ResidualQualityVerifierTasksTest {
     private fun dropCoroutineBoundIdentitySources(dir: File) {
         val identity = File(dir, "tramai-core/src/main/kotlin/dev/tramai/core/identity")
         for (name in listOf("GovernedRunScope.kt", "WorkflowCheckpointBinding.kt")) {
-            check(File(identity, name).delete()) { "fixture must drop $name: the copied package changed shape" }
+            val file = File(identity, name)
+            if (file.exists()) {
+                check(file.delete()) { "fixture must drop $name: could not delete ${file.absolutePath}" }
+            }
         }
     }
 

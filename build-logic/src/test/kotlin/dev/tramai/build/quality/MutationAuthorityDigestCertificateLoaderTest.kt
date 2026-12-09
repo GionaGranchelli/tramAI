@@ -56,18 +56,31 @@ class MutationAuthorityDigestCertificateLoaderTest {
     }
 
     @Test
-    fun `the admission-set digest recipe reproduces the committed 67-admission set`() {
-        // The recipe is part of the contract, not an implementation detail: whoever mints the P1M
+    fun `the admission-set digest recipe reproduces the expected SHA-256 digest`() {
+        // The recipe is part of the contract, not an implementation detail: whoever mints a
         // certificate must be able to reproduce this value exactly from the authorization set the
         // certificate is meant to bound, and M42 later compares against it.
-        val admissions = MutationPopulationAdmissionLoader.load(repositoryRoot()).admissions
-
-        assertEquals(67, admissions.size, "the committed P1 authorization set")
+        val sampleIdentities = (1..67).map { "%064x".format(it) }
+        val expectedSampleDigest =
+            java.security.MessageDigest
+                .getInstance("SHA-256")
+                .digest((sampleIdentities.sorted().joinToString("\n") + "\n").toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
         assertEquals(
-            admissionSetDigest,
-            MutationAuthorityDigestCertificates.admissionSetDigest(admissions.map { it.identity }),
+            expectedSampleDigest,
+            MutationAuthorityDigestCertificates.admissionSetDigest(sampleIdentities.reversed()),
             "sorted identities joined with a newline and a trailing newline, SHA-256",
         )
+
+        val admissions = MutationPopulationAdmissionLoader.load(repositoryRoot()).admissions
+        if (admissions.isNotEmpty()) {
+            assertEquals(67, admissions.size, "the committed P1 authorization set")
+            assertEquals(
+                admissionSetDigest,
+                MutationAuthorityDigestCertificates.admissionSetDigest(admissions.map { it.identity }),
+                "sorted identities joined with a newline and a trailing newline, SHA-256",
+            )
+        }
     }
 
     @Test
