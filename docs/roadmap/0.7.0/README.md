@@ -4,7 +4,7 @@
 > **Integration branch:** `release/0.7.0`
 > **Stable branch:** `master`
 > **Release authority:** [`../../ROADMAP-0.7.0-RELEASE-CUT.md`](../../ROADMAP-0.7.0-RELEASE-CUT.md)
-> **Status:** IN DEVELOPMENT
+> **Status:** RELEASE CERTIFICATION (`RC5`)
 
 The roadmap defines **what** ships. This directory defines **how 0.7.0 is executed and proven**.
 
@@ -44,14 +44,14 @@ See [`WAY-OF-WORKING.md`](WAY-OF-WORKING.md).
 
 | Epic | Outcome | Dependency | Status |
 |---|---|---|---|
-| [0.7.1](EPIC-0.7.1-CONTROL-PLANE-AUTHORITY.md) | Authoritative control-plane/workload identity boundary | — | 🟡 Promotion Gates (`0.7.1i`) |
+| [0.7.1](EPIC-0.7.1-CONTROL-PLANE-AUTHORITY.md) | Authoritative control-plane/workload identity boundary | — | ✅ Complete (`0.7.1i`, `RC4`) |
 | [0.7.2](EPIC-0.7.2-POLICY-TRUST-ZONES.md) | Classification-before-exposure, named trust topology, restrictive policy, governed provider-input release/minimization | 0.7.1 soft | ✅ Complete |
 | [0.7.3](EPIC-0.7.3-AUTHORIZED-SELECTION.md) | Explainable authorized/viable/selected provider-model decision | 0.7.2 hard | ✅ Complete |
-| [0.7.4](EPIC-0.7.4-EVIDENCE-PROJECTION.md) | Typed governance evidence + authoritative read model/query API | 0.7.1 hard; 0.7.2/3 soft | 🟡 Conditional (`R1` Open) |
-| [0.7.5](EPIC-0.7.5-TIMELINE-RECONSTRUCTION.md) | Semantic timeline + side-effect-free forensic reconstruction | 0.7.4 hard | ✅ Complete |
-| [0.7.6](EPIC-0.7.6-AUTH-RUNTIME-CONTROL.md) | Generic OIDC boundary, capability authorization, typed controls | 0.7.1/4 hard | 🟢 Implementation Complete (Risks Accepted) |
+| [0.7.4](EPIC-0.7.4-EVIDENCE-PROJECTION.md) | Typed governance evidence + authoritative read model/query API | 0.7.1 hard; 0.7.2/3 soft | ✅ Complete (`RC3` + Rulesets Active) |
+| [0.7.5](EPIC-0.7.5-TIMELINE-RECONSTRUCTION.md) | Semantic timeline + side-effect-free forensic reconstruction | 0.7.4 hard | ✅ Complete (Bounded — `R1-action` disposed in `RC5`) |
+| [0.7.6](EPIC-0.7.6-AUTH-RUNTIME-CONTROL.md) | Generic OIDC boundary, capability authorization, typed controls | 0.7.1/4 hard | ✅ Complete (Risks Accepted) |
 | [0.7.7](EPIC-0.7.7-SUSPENDED-RUN-CANCELLATION.md) | Authoritative persisted-run cancellation and resume fencing | 0.7.6 hard | ✅ Complete |
-| [0.7.8](EPIC-0.7.8-DASHBOARD-INTEGRATION.md) | Dashboard 2.0 as replaceable control-plane client + release proof | 0.7.3–0.7.7 hard | 🟢 Implementation Complete (Certification Pending) |
+| [0.7.8](EPIC-0.7.8-DASHBOARD-INTEGRATION.md) | Dashboard 2.0 as replaceable control-plane client + release proof | 0.7.3–0.7.7 hard | ✅ Complete ([Closure](AUDIT-0.7.8-CLOSURE.md)) |
 
 Status values: `⚪ Planned` · `🟡 Active` · `🟣 Review` · `✅ Complete` · `⛔ Blocked`.
 
@@ -117,4 +117,6 @@ Dashboard != policy authority
 - [`QUALITY-GATES.md`](QUALITY-GATES.md)
 - [`SPEC-TEMPLATE.md`](SPEC-TEMPLATE.md)
 - [`CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md`](CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md)
+- [`AUDIT-0.7.8-CLOSURE.md`](AUDIT-0.7.8-CLOSURE.md)
+- [`TASK-0.7.0-RC5-RELEASE-CERTIFICATION.md`](TASK-0.7.0-RC5-RELEASE-CERTIFICATION.md)
 - Epic specs linked in the board above.
