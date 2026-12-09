@@ -388,6 +388,7 @@ The in-memory `WorkflowRunStore` manages all run state within the server process
 
 - **Thread-safe** — all mutations go through `synchronized(monitor)` blocks
 - **Idempotency tracking** — maps `(workflowName, idempotencyKey)` → `RunKey` for duplicate detection
+- **Single-deployment-per-store assumption (`0.7.0`)** — because `WorkflowRunStore` is an in-memory per-process store (and `TenantWorkflowRunStores` in `tramai-platform` isolates per `(teamId, projectId)`), idempotency keys are scoped by `(workflowName, idempotencyKey)` rather than by `WorkloadDeploymentIdentity` / `deploymentId`. Operational implication: each `WorkflowRunStore` instance in `0.7.0` assumes a single logical deployment; sharing one store across multiple deployments would risk cross-deployment idempotency collisions. **Future `0.8.0` resolution:** before `WorkflowRunStore` becomes durable or shared across deployments, `IdempotencyKey` must include deployment identity (`WorkloadDeploymentIdentity` / `deploymentId`) alongside `workflowName` and `idempotencyKey`.
 - **Event history** — each run maintains a bounded `MutableList<WorkflowRunEvent>` (configurable via `maxHistorySize`)
 - **SSE buffering** — a separate bounded buffer (`sseEventBufferSize`) holds events for replay to late-connecting SSE subscribers
 - **Emitter management** — tracks active `SseEmitter` instances per run; dispatches events in real-time; cleans up dead emitters

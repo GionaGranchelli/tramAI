@@ -16,6 +16,7 @@ plugins {
     id("tramai.compiler-warnings")
     id("tramai.dependency-hygiene")
     id("tramai.static-safety-guards")
+    id("tramai.direct-approval-mutation-guard")
     alias(libs.plugins.spotless)
 }
 
@@ -50,6 +51,8 @@ spotless {
                     "*/build/**", // module output dirs
                     "examples/*/build/**", // example module output dirs
                     "build-logic/build/**", // included-build output dir
+                    "tramai-dashboard/src/main/frontend/node_modules/**", // npm install outputs
+                    "tramai-dashboard/src/main/frontend/dist/**", // Vite production bundle outputs
                     "**/.gradle/**", // caches — no source lives here
                 )
             }
@@ -158,7 +161,7 @@ sonar {
 }
 
 val tramaiGroup = providers.gradleProperty("tramaiGroup").orElse("dev.tramai")
-val tramaiVersion = providers.gradleProperty("tramaiVersion").orElse("0.6.0")
+val tramaiVersion = providers.gradleProperty("tramaiVersion").orElse("0.7.0-SNAPSHOT")
 val tramaiProjectUrl = providers.gradleProperty("tramaiProjectUrl").orElse("https://github.com/GionaGranchelli/tramAI")
 val tramaiScmUrl = providers.gradleProperty("tramaiScmUrl").orElse("https://github.com/GionaGranchelli/tramAI.git")
 val tramaiScmConnection = providers.gradleProperty("tramaiScmConnection").orElse("scm:git:https://github.com/GionaGranchelli/tramAI.git")

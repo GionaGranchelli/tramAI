@@ -5,7 +5,7 @@
 > **Baseline:** TramAI 0.6.x hardened runtime  
 > **Primary objective:** Turn TramAI's governed runtime primitives into an operational control plane that lets authorized operators observe, explain, control, and reconstruct governed AI workloads.  
 > **Authoritative scope:** [`ROADMAP-0.7.0-RELEASE-CUT.md`](ROADMAP-0.7.0-RELEASE-CUT.md)  
-> **Long-term sequence:** [`LONG-TERM-ROADMAP-0.7-0.10.md`](LONG-TERM-ROADMAP-0.7-0.10.md)
+> **Long-term sequence:** [`LONG-TERM-ROADMAP-0.7-0.11.md`](LONG-TERM-ROADMAP-0.7-0.11.md)
 
 ---
 
