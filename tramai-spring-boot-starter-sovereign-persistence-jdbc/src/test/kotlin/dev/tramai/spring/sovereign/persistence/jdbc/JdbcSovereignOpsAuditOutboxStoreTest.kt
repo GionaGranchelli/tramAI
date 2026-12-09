@@ -1266,7 +1266,9 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
                 JdbcSovereignOpsAuditOutboxStore(
                     dataSource =
                         dataSourceWithFailures(
-                            commitFailure = commitFailure,
+                            ConnectionFailureSpec(
+                                commitFailure = commitFailure,
+                            ),
                         ),
                     payloadCodec = testCodec,
                 )
@@ -1291,8 +1293,10 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
                 JdbcSovereignOpsAuditOutboxStore(
                     dataSource =
                         dataSourceWithFailures(
-                            commitFailure = cancellation,
-                            rollbackFailure = rollbackFailure,
+                            ConnectionFailureSpec(
+                                commitFailure = cancellation,
+                                rollbackFailure = rollbackFailure,
+                            ),
                         ),
                     payloadCodec = testCodec,
                 )
@@ -1316,8 +1320,10 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
                 JdbcSovereignOpsAuditOutboxStore(
                     dataSource =
                         dataSourceWithFailures(
-                            commitFailure = cancellation,
-                            restoreFailure = restoreFailure,
+                            ConnectionFailureSpec(
+                                commitFailure = cancellation,
+                                restoreFailure = restoreFailure,
+                            ),
                         ),
                     payloadCodec = testCodec,
                 )
@@ -1332,43 +1338,289 @@ class JdbcSovereignOpsAuditOutboxStoreTest {
         }
     }
 
+    @Test
+    fun `claimPending preserves primary exception when savepoint rollback and release also fail`() {
+        runBlocking {
+            val outboxId = "savepoint-primary-failure"
+            store.append(record(outboxId))
+            store.markReadyForDispatch(outboxId, SovereignOpsAuditOutboxStatus.PREPARED)
+
+            val rollbackFailure = java.sql.SQLException("savepoint rollback failed")
+            val releaseFailure = java.sql.SQLException("savepoint release failed")
+            val enteredFallback = java.util.concurrent.CountDownLatch(1)
+
+            val failing =
+                JdbcSovereignOpsAuditOutboxStore(
+                    dataSource =
+                        dataSourceWithFailures(
+                            ConnectionFailureSpec(
+                                commitFailure = null,
+                                savepointRollbackFailure = rollbackFailure,
+                                releaseSavepointFailure = releaseFailure,
+                                onSetSavepoint = { enteredFallback.countDown() },
+                            ),
+                        ),
+                    payloadCodec = testCodec,
+                )
+
+            dataSource.connection.use { holder ->
+                holder.autoCommit = false
+                holder.createStatement().use {
+                    it.execute("SELECT 1 FROM audit_outbox WHERE outbox_id = '$outboxId' FOR UPDATE")
+                }
+
+                val claim =
+                    async(Dispatchers.IO) {
+                        runCatching { failing.claimPending("worker-a", 1, BASE_NOW) }
+                    }
+
+                enteredFallback.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                // Corrupt encrypted_payload so row.toDomain() throws inside the savepoint block.
+                holder.createStatement().use {
+                    it.execute(
+                        "UPDATE audit_outbox SET encrypted_payload = decode('deadbeef', 'hex') " +
+                            "WHERE outbox_id = '$outboxId'",
+                    )
+                }
+                holder.commit()
+
+                val thrown = claim.await().exceptionOrNull()
+                assertThat(thrown)
+                    .isInstanceOf(IllegalStateException::class.java)
+                    .hasMessageContaining("audit-outbox-payload-decryption-failed")
+                assertThat(thrown?.suppressed?.toList()).containsExactly(rollbackFailure, releaseFailure)
+            }
+        }
+    }
+
+    @Test
+    fun `claimPending preserves savepoint rollback failure and attempts release when skipping candidate`() {
+        runBlocking {
+            val outboxId = "savepoint-rollback-failure"
+            store.append(record(outboxId))
+            store.markReadyForDispatch(outboxId, SovereignOpsAuditOutboxStatus.PREPARED)
+
+            val rollbackFailure = java.sql.SQLException("savepoint rollback failed")
+            val releaseFailure = java.sql.SQLException("savepoint release failed")
+            val enteredFallback = java.util.concurrent.CountDownLatch(1)
+            var releaseCalls = 0
+
+            val failing =
+                JdbcSovereignOpsAuditOutboxStore(
+                    dataSource =
+                        dataSourceWithFailures(
+                            ConnectionFailureSpec(
+                                commitFailure = null,
+                                savepointRollbackFailure = rollbackFailure,
+                                releaseSavepointFailure = releaseFailure,
+                                onSetSavepoint = { enteredFallback.countDown() },
+                                onReleaseSavepoint = { releaseCalls++ },
+                            ),
+                        ),
+                    payloadCodec = testCodec,
+                )
+
+            dataSource.connection.use { holder ->
+                holder.autoCommit = false
+                holder.createStatement().use {
+                    it.execute("SELECT 1 FROM audit_outbox WHERE outbox_id = '$outboxId' FOR UPDATE")
+                }
+
+                val claim =
+                    async(Dispatchers.IO) {
+                        runCatching { failing.claimPending("worker-a", 1, BASE_NOW) }
+                    }
+
+                enteredFallback.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                // Transition row cleanly to EMITTED so row.toDomain().isDispatchable() is false and skip path runs.
+                transitionRowToEmitted(holder, outboxId)
+                holder.commit()
+
+                val thrown = claim.await().exceptionOrNull()
+                assertSame(rollbackFailure, thrown)
+                assertEquals(1, releaseCalls)
+                assertThat(thrown?.suppressed?.toList()).containsExactly(releaseFailure)
+            }
+        }
+    }
+
+    @Test
+    fun `claimPending fails loudly and rolls back savepoint when releaseSavepoint throws on claim`() {
+        runBlocking {
+            val outboxId = "savepoint-release-failure"
+            store.append(record(outboxId))
+            store.markReadyForDispatch(outboxId, SovereignOpsAuditOutboxStatus.PREPARED)
+
+            val releaseFailure = java.sql.SQLException("savepoint release failed")
+            val enteredFallback = java.util.concurrent.CountDownLatch(1)
+            var releaseCalls = 0
+            var savepointRollbackCalls = 0
+
+            val failing =
+                JdbcSovereignOpsAuditOutboxStore(
+                    dataSource =
+                        dataSourceWithFailures(
+                            ConnectionFailureSpec(
+                                commitFailure = null,
+                                releaseSavepointFailure = releaseFailure,
+                                onSetSavepoint = { enteredFallback.countDown() },
+                                onReleaseSavepoint = { releaseCalls++ },
+                                onSavepointRollback = { savepointRollbackCalls++ },
+                            ),
+                        ),
+                    payloadCodec = testCodec,
+                )
+
+            dataSource.connection.use { holder ->
+                holder.autoCommit = false
+                holder.createStatement().use {
+                    it.execute("SELECT 1 FROM audit_outbox WHERE outbox_id = '$outboxId' FOR UPDATE")
+                }
+
+                val claim =
+                    async(Dispatchers.IO) {
+                        runCatching { failing.claimPending("worker-a", 1, BASE_NOW) }
+                    }
+
+                enteredFallback.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                holder.commit()
+
+                val thrown = claim.await().exceptionOrNull()
+                assertSame(releaseFailure, thrown)
+                assertEquals(1, releaseCalls)
+                assertEquals(1, savepointRollbackCalls)
+                assertThat(store.get(outboxId)?.status).isEqualTo(SovereignOpsAuditOutboxStatus.PENDING)
+            }
+        }
+    }
+
+    private fun transitionRowToEmitted(
+        holder: java.sql.Connection,
+        outboxId: String,
+    ) {
+        val envelope =
+            holder
+                .prepareStatement(
+                    "SELECT encrypted_payload, encryption_key_id, encryption_algorithm, " +
+                        "encryption_nonce, payload_digest FROM audit_outbox WHERE outbox_id = ?",
+                ).use { stmt ->
+                    stmt.setString(1, outboxId)
+                    stmt.executeQuery().use { rs ->
+                        rs.next()
+                        JdbcEncryptedAuditOutboxPayload(
+                            ciphertext = rs.getBytes(1),
+                            keyId = rs.getString(2),
+                            algorithm = rs.getString(3),
+                            nonce = rs.getBytes(4),
+                            payloadDigest = rs.getString(5),
+                        )
+                    }
+                }
+        val emittedJson =
+            String(testCodec.decode(envelope))
+                .replace("\"status\":\"PENDING\"", "\"status\":\"EMITTED\"")
+                .toByteArray()
+        val encrypted = testCodec.encode(emittedJson)
+        holder
+            .prepareStatement(
+                "UPDATE audit_outbox SET status = 'EMITTED', dispatched_at = ?, " +
+                    "encrypted_payload = ?, encryption_nonce = ?, payload_digest = ? WHERE outbox_id = ?",
+            ).use { stmt ->
+                stmt.setTimestamp(1, Timestamp.from(BASE_NOW))
+                stmt.setBytes(2, encrypted.ciphertext)
+                stmt.setBytes(3, encrypted.nonce)
+                stmt.setString(4, encrypted.payloadDigest)
+                stmt.setString(5, outboxId)
+                stmt.executeUpdate()
+            }
+    }
+
+    private data class ConnectionFailureSpec(
+        val commitFailure: Exception? = CancellationException("cancelled by test"),
+        val rollbackFailure: Exception? = null,
+        val restoreFailure: Exception? = null,
+        val savepointRollbackFailure: Exception? = null,
+        val releaseSavepointFailure: Exception? = null,
+        val onSetSavepoint: (() -> Unit)? = null,
+        val onSavepointRollback: (() -> Unit)? = null,
+        val onReleaseSavepoint: (() -> Unit)? = null,
+    )
+
     /**
      * A DataSource whose connections delegate to the real database but fail
-     * deterministically: [commitFailure] is thrown from `commit()`, and, when
-     * [restoreFailure] is non-null, from the second `setAutoCommit` call (the
-     * finally-block restoration). Each `getConnection` captures ONE delegate,
-     * so the production code sees a single JDBC transaction rather than a
-     * fresh connection per method call. Same shape as the #267/#271
+     * deterministically according to [spec]. Each `getConnection` captures ONE
+     * delegate, so the production code sees a single JDBC transaction rather
+     * than a fresh connection per method call. Same shape as the #267/#271
      * failure-injection helpers.
      */
-    private fun dataSourceWithFailures(
-        commitFailure: Exception = CancellationException("cancelled by test"),
-        rollbackFailure: Exception? = null,
-        restoreFailure: Exception? = null,
-    ): DataSource {
+    private fun dataSourceWithFailures(spec: ConnectionFailureSpec = ConnectionFailureSpec()): DataSource {
         val real = dataSource
         return java.lang.reflect.Proxy.newProxyInstance(
             DataSource::class.java.classLoader,
             arrayOf(DataSource::class.java),
         ) { _, method, args ->
             if (method.name == "getConnection" && args.isNullOrEmpty()) {
-                val delegate = real.connection
-                var autoCommitCalls = 0
                 java.lang.reflect.Proxy.newProxyInstance(
                     java.sql.Connection::class.java.classLoader,
                     arrayOf(java.sql.Connection::class.java),
-                ) { _, connMethod, connArgs ->
-                    if (connMethod.name == "commit") throw commitFailure
-                    if (connMethod.name == "rollback" && rollbackFailure != null) throw rollbackFailure
-                    if (connMethod.name == "setAutoCommit") {
-                        autoCommitCalls++
-                        if (restoreFailure != null && autoCommitCalls > 1) throw restoreFailure
-                    }
-                    connMethod.invoke(delegate, *(connArgs ?: emptyArray()))
-                }
+                    FailureInjectingConnectionHandler(real.connection, spec),
+                )
             } else {
                 method.invoke(real, *(args ?: emptyArray()))
             }
         } as DataSource
+    }
+
+    private class FailureInjectingConnectionHandler(
+        private val delegate: java.sql.Connection,
+        private val spec: ConnectionFailureSpec,
+    ) : java.lang.reflect.InvocationHandler {
+        private var autoCommitCalls = 0
+
+        override fun invoke(
+            proxy: Any,
+            method: java.lang.reflect.Method,
+            args: Array<out Any?>?,
+        ): Any? {
+            when (method.name) {
+                "commit" -> {
+                    maybeThrow(spec.commitFailure)
+                }
+
+                "rollback" -> {
+                    handleRollback(args)
+                }
+
+                "releaseSavepoint" -> {
+                    spec.onReleaseSavepoint?.invoke()
+                    maybeThrow(spec.releaseSavepointFailure)
+                }
+
+                "setSavepoint" -> {
+                    val savepoint = method.invoke(delegate, *(args ?: emptyArray()))
+                    spec.onSetSavepoint?.invoke()
+                    return savepoint
+                }
+
+                "setAutoCommit" -> {
+                    autoCommitCalls++
+                    if (autoCommitCalls > 1) maybeThrow(spec.restoreFailure)
+                }
+            }
+            return method.invoke(delegate, *(args ?: emptyArray()))
+        }
+
+        private fun handleRollback(args: Array<out Any?>?) {
+            if (args != null && args.size == 1) {
+                spec.onSavepointRollback?.invoke()
+                maybeThrow(spec.savepointRollbackFailure)
+            } else {
+                maybeThrow(spec.rollbackFailure)
+            }
+        }
+
+        private fun maybeThrow(failure: Exception?) {
+            if (failure != null) throw failure
+        }
     }
 }
