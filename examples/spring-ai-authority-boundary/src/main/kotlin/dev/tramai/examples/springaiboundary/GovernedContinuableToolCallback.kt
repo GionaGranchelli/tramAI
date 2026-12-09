@@ -1,3 +1,5 @@
+@file:OptIn(dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi::class)
+
 package dev.tramai.examples.springaiboundary
 
 import dev.tramai.core.approval.ApprovalChallenge
@@ -10,6 +12,7 @@ import dev.tramai.core.policy.EnforcementPoint
 import dev.tramai.core.policy.PolicyContext
 import dev.tramai.core.policy.PolicyDecision
 import dev.tramai.core.policy.PolicyEngine
+import dev.tramai.core.time.defaultRuntimeClock
 import dev.tramai.security.approval.Sha256ToolArgumentsDigester
 import dev.tramai.security.audit.AuditEngine
 import dev.tramai.security.audit.AuditEvent
@@ -93,7 +96,7 @@ class GovernedContinuableToolCallback(
     approvalGateCoordinator: ApprovalGateCoordinator,
     approvalContinuationStore: ApprovalContinuationStore,
     private val context: BoundaryContext,
-    clock: Clock = Clock.systemUTC(),
+    clock: Clock = defaultRuntimeClock(),
     argumentsDigester: ToolArgumentsDigester = Sha256ToolArgumentsDigester(),
     approvalTtl: Duration = Duration.ofMinutes(DEFAULT_APPROVAL_TTL_MINUTES),
     onApprovalChallenge: (ApprovalChallenge) -> Unit = {},

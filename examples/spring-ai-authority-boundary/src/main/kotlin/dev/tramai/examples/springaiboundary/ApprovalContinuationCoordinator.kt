@@ -36,7 +36,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
-import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Coordinates approval suspension and continuation for [GovernedContinuableToolCallback] using
@@ -57,6 +57,7 @@ internal class ApprovalContinuationCoordinator(
     private val onApprovalChallenge: (ApprovalChallenge) -> Unit,
 ) {
     private val lifecycleAuditEmitter = AuditEngineApprovalLifecycleAuditEmitter(auditEngine)
+    private val callSequence = AtomicLong(0L)
 
     fun suspendForApproval(
         toolName: String,
@@ -67,7 +68,7 @@ internal class ApprovalContinuationCoordinator(
         val workflowDigest = deploymentDigest(context)
         val now = clock.instant()
         val expiresAt = now.plusMillis(minOf(decision.requirement.timeoutMillis, approvalTtl.toMillis()))
-        val toolCallId = "call-${UUID.randomUUID()}"
+        val toolCallId = "call-${context.runId}-${callSequence.incrementAndGet()}"
         var createdChallenge: ApprovalChallenge? = null
 
         val suspended =
@@ -87,7 +88,15 @@ internal class ApprovalContinuationCoordinator(
             }.getOrElse { failure ->
                 if (failure is CancellationException || failure is Error) throw failure
                 compensateFailedSuspension(createdChallenge)
-                runCatching { recorder.recordRefusal(toolName, APPROVAL_AUTHORITY_UNAVAILABLE_REASON_CODE) }
+                try {
+                    recorder.recordRefusal(toolName, APPROVAL_AUTHORITY_UNAVAILABLE_REASON_CODE)
+                } catch (auditCancellation: CancellationException) {
+                    throw auditCancellation
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") _: RuntimeException,
+                ) {
+                    // Best-effort refusal audit; preserve unavailable outcome.
+                }
                 return context.refusal(
                     toolName = toolName,
                     reasonCode = APPROVAL_AUTHORITY_UNAVAILABLE_REASON_CODE,
@@ -685,10 +694,16 @@ private fun <T> runWithUncertainAudit(
     } catch (failure: CancellationException) {
         throw failure
     } catch (failure: RuntimeException) {
-        runCatching {
+        try {
             runBlocking {
                 onUncertain()
             }
+        } catch (auditCancellation: CancellationException) {
+            throw auditCancellation
+        } catch (
+            @Suppress("TooGenericExceptionCaught") _: RuntimeException,
+        ) {
+            // Preserve the original failure even if uncertain-outcome audit emission fails.
         }
         throw failure
     }
