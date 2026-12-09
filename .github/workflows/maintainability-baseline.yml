@@ -111,7 +111,12 @@ jobs:
   # #426: sibling-catch cancellation recognition adds 8 scanner tests: scanners-coverage 254 -> 262.
   # #426 cleanup: the 83-line context-equivalence case is split into three single-scenario tests
   # (1 removed, 3 added) = 262 -> 264, which is the certified population moving with the tests.
-  # Counts: 8 + 71 + 75 + 25 (quality) + 179 + 305 + 264 = 927.
+  # 0.7.0 RC4d tooling promotion:
+  # - release-sovereign: +3 TramaiTestFixturesPublicationTest, +13 PublishedFixtureLeakVerifierTest,
+  #   +2 TramaiDocsGuardsPluginTest = 179 -> 197.
+  # - policy-maintainability: +143 Mutation*Test (ceremony, admission, certificate, evolution, promotion) = 305 -> 448.
+  # - scanners-coverage: +9 (JUnitTestSignatureVerifierTest / ResidualQualityVerifierTasksTest) = 264 -> 273.
+  # Counts: 8 + 71 + 75 + 25 (quality) + 197 + 448 + 273 = 1097.
   build-logic-tests:
     name: build-logic (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -146,7 +151,7 @@ jobs:
               --tests 'dev.tramai.build.publishing.*'
               --tests 'dev.tramai.build.docs.*'
               --tests 'dev.tramai.build.conventions.*'
-            expected: 179
+            expected: 197
           - name: policy-maintainability
             test-filter: >-
               --tests 'dev.tramai.build.quality.ChangePolicy*Test'
@@ -162,7 +167,7 @@ jobs:
               --tests 'dev.tramai.build.quality.DetektBaselineGrowthDriftTest'
               --tests 'dev.tramai.build.quality.DependencyBaselineVerifierTest'
               --tests 'dev.tramai.build.quality.DependencyEdgeNormalizerTest'
-            expected: 305
+            expected: 448
           - name: scanners-coverage
             test-filter: >-
               --tests 'dev.tramai.build.quality.KotlinCancellationCatchScannerTest'
@@ -184,7 +189,7 @@ jobs:
               --tests 'dev.tramai.build.quality.TestPerformanceVerifierTest'
               --tests 'dev.tramai.build.quality.TestPerformanceAggregatorTest'
               --tests 'dev.tramai.build.quality.ResolvedDependencyAggregateTest'
-            expected: 264
+            expected: 273
 
     steps:
       - name: Checkout
