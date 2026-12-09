@@ -52,6 +52,8 @@ private val REQUIRED_CHECK_IDENTITIES =
         "quality (static",
         "quality (hygiene",
         "quality (junit-test-signatures",
+        "quality (governance-integration",
+        "independent-gate-enrollment (verifyIndependentCiGateEnrollment)",
         "contract-tests (formatting",
         "contract-tests (static-safety",
         "contract-tests (compiler-deps",
@@ -77,7 +79,7 @@ private const val RC_WORKFLOW_FILE = ".github/workflows/sovereign-runtime-releas
  * Workflows required on **every** pull request. The path-filtered ones are conditional instead: see
  * [MergeGateVerifier.Evidence.conditionalWorkflows].
  */
-private val REQUIRED_WORKFLOWS = listOf("CI", "Architecture Authority")
+private val REQUIRED_WORKFLOWS = listOf("CI", "Architecture Authority", "Independent Gate Enrollment Audit")
 
 /**
  * Checks required only when their producing workflow is **applicable**, with the path filters that workflow
