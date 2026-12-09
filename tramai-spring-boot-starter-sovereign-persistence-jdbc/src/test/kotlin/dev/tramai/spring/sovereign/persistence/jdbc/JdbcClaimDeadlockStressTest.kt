@@ -321,6 +321,61 @@ class JdbcClaimDeadlockStressTest {
             }
         }
 
+    @Test
+    fun `fallback releases skipped candidate lock before waiting on the next candidate`() =
+        runBlocking<Unit> {
+            seed(2)
+            val emittedPayload =
+                String(payloadBytes("row-001")!!)
+                    .replace("\"status\":\"PENDING\"", "\"status\":\"EMITTED\"")
+                    .toByteArray()
+            val emittedEnvelope = PassThroughCodec().encode(emittedPayload)
+
+            dataSource.connection.use { conn1 ->
+                dataSource.connection.use { conn2 ->
+                    conn1.autoCommit = false
+                    conn2.autoCommit = false
+                    conn1.createStatement().use {
+                        it.execute("SELECT 1 FROM audit_outbox WHERE outbox_id = 'row-001' FOR UPDATE")
+                    }
+                    conn2.createStatement().use {
+                        it.execute("SELECT 1 FROM audit_outbox WHERE outbox_id = 'row-002' FOR UPDATE")
+                    }
+
+                    val claim =
+                        async(Dispatchers.IO) {
+                            store().claimPending("worker-a", 2, clock.instant())
+                        }
+                    awaitBlockedBackend("claimer did not block on row-001")
+
+                    // conn1 transitions row-001 to EMITTED and commits, so the claimer skips row-001
+                    // and advances to block on row-002 (held by conn2).
+                    conn1
+                        .prepareStatement(
+                            "UPDATE audit_outbox SET status = 'EMITTED', dispatched_at = now(), " +
+                                "encrypted_payload = ?, payload_digest = ? WHERE outbox_id = 'row-001'",
+                        ).use { stmt ->
+                            stmt.setBytes(1, emittedEnvelope.ciphertext)
+                            stmt.setString(2, emittedEnvelope.payloadDigest)
+                            stmt.executeUpdate()
+                        }
+                    conn1.commit()
+
+                    awaitBlockedBackend("claimer did not advance to block on row-002")
+
+                    // If the fallback retained the lock on row-001 while waiting on row-002,
+                    // conn2 locking row-001 here would deadlock with SQLSTATE 40P01.
+                    conn2.createStatement().use {
+                        it.execute("SELECT 1 FROM audit_outbox WHERE outbox_id = 'row-001' FOR UPDATE")
+                    }
+                    conn2.commit()
+
+                    val claimed = claim.await()
+                    assertThat(claimed.map { it.outboxId }).containsExactly("row-002")
+                }
+            }
+        }
+
     // --- helpers --------------------------------------------------------------------------------
 
     private fun seed(
