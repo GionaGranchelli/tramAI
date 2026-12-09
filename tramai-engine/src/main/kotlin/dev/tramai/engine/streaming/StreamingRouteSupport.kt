@@ -1,7 +1,6 @@
 package dev.tramai.engine.streaming
 
 import dev.tramai.core.exception.CircuitBreakerOpenException
-import dev.tramai.core.exception.ModelRegistryException
 import dev.tramai.core.exception.ProviderCapabilityException
 import dev.tramai.core.exception.ProviderException
 import dev.tramai.core.exception.TimeoutException
@@ -9,16 +8,9 @@ import dev.tramai.core.exception.TramaiException
 import dev.tramai.core.model.ModelRequest
 import dev.tramai.core.model.StreamChunk
 import dev.tramai.core.observation.OperationCallContext
-import dev.tramai.core.observation.OperationObservation
-import dev.tramai.core.observation.event.RuntimeAttributes
-import dev.tramai.core.observation.event.RuntimeEvent
-import dev.tramai.core.observation.event.RuntimeEvents
 import dev.tramai.core.provider.ResolvedProviderRoute
-import dev.tramai.engine.CircuitBreakerPermit
 import dev.tramai.engine.OperationDefinition
 import dev.tramai.engine.ProviderCircuitBreaker
-import dev.tramai.engine.emitRuntimeEvent
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 
 /**
