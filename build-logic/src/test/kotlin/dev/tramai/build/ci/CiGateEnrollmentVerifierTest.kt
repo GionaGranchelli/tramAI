@@ -35,10 +35,17 @@ class CiGateEnrollmentVerifierTest {
             if (changes.any { it == "artifact-if-success" }) "success()" else "always()"
         val branches =
             if (changes.any { it == "wrong-branch" }) "[master]" else "[release/0.7.0, master]"
+        val branchesIgnore = changes.valueAfter("branches-ignore=")
         val extraRun = changes.valueAfter("run-extra=")
         val artifactInOtherJob = changes.any { it == "artifact-in-other-job" }
 
-        val lines = mutableListOf("name: ci", "on:", "  pull_request:", "    branches: $branches", "")
+        val lines = mutableListOf("name: ci", "on:", "  pull_request:")
+        if (branchesIgnore != null) {
+            lines += "    branches-ignore: $branchesIgnore"
+        } else {
+            lines += "    branches: $branches"
+        }
+        lines += ""
         lines += "jobs:"
         lines += "  quality:"
         lines += "    runs-on: ubuntu-latest"
@@ -56,6 +63,16 @@ class CiGateEnrollmentVerifierTest {
             lines += "          ./gradlew $steps --no-daemon $masking"
             lines += "          $extraRun"
         }
+        appendArtifactSections(lines, artifactInOtherJob, withArtifact, artifactCondition)
+        return lines.joinToString("\n")
+    }
+
+    private fun appendArtifactSections(
+        lines: MutableList<String>,
+        artifactInOtherJob: Boolean,
+        withArtifact: Boolean,
+        artifactCondition: String,
+    ) {
         if (artifactInOtherJob) {
             lines += "  diagnostics:"
             lines += "    runs-on: ubuntu-latest"
@@ -75,7 +92,6 @@ class CiGateEnrollmentVerifierTest {
             lines += "          name: reports"
             lines += "          path: build/reports"
         }
-        return lines.joinToString("\n")
     }
 
     private fun List<String>.valueAfter(prefix: String): String? {
@@ -372,5 +388,26 @@ class CiGateEnrollmentVerifierTest {
             )
 
         assertEquals(emptyList<String>(), reported.map { it.describe() })
+    }
+
+    @Test
+    fun `pull_request branches-ignore excluding exact integration branch is rejected`() {
+        assertAllRejectedWith(
+            mutated("branches-ignore=[release/0.7.0]"),
+            expectedText = "does not run for pull_request events",
+        )
+    }
+
+    @Test
+    fun `pull_request branches-ignore excluding release glob is rejected`() {
+        assertAllRejectedWith(
+            mutated("branches-ignore=['release/**']"),
+            expectedText = "does not run for pull_request events",
+        )
+    }
+
+    @Test
+    fun `pull_request branches-ignore excluding unrelated branch is accepted`() {
+        assertEquals(emptyList<String>(), findings(mutated("branches-ignore=[master]")))
     }
 }

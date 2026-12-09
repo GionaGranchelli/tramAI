@@ -127,28 +127,8 @@ object CiGateEnrollmentVerifier {
         val chosen = requireNotNull(enforced)
         val root = parse(workflows.getValue(chosen.workflow))
         val triggers = root?.get("on") ?: root?.get(true)
-        val events =
-            when (triggers) {
-                is String -> listOf(triggers)
-                is List<*> -> triggers.mapNotNull { it?.toString() }
-                is Map<*, *> -> triggers.keys.map { it.toString() }
-                else -> emptyList()
-            }
-        val branches = ((triggers as? Map<*, *>)?.get(requiredEvent) as? Map<*, *>)?.get("branches") as? List<*>
-        val coversBranch =
-            branches == null ||
-                branches.any { it?.toString() == requiredBranch || it?.toString() == "release/**" }
-        val reachesBranch = requiredEvent in events && coversBranch
-        // The upload must belong to the job that runs the gate: an artifact step in some unrelated job proves
-        // nothing about this gate's failure evidence.
-        val keepsDiagnostics =
-            (chosen.job["steps"] as? List<*>)
-                ?.mapNotNull { it as? Map<*, *> }
-                .orEmpty()
-                .any { step ->
-                    val uses = step["uses"] as? String ?: return@any false
-                    uses.contains("upload-artifact") && (step["if"] as? String)?.contains("always()") == true
-                }
+        val reachesBranch = reachesRequiredBranch(triggers, requiredEvent, requiredBranch)
+        val keepsDiagnostics = jobKeepsDiagnostics(chosen.job)
         val findings = mutableListOf<CiGateEnrollmentFinding>()
         if (!reachesBranch) {
             findings +=
@@ -354,4 +334,66 @@ object CiGateEnrollmentVerifier {
         val job: Map<*, *>,
         val step: Map<*, *>,
     )
+}
+
+private fun matchesBranchPattern(
+    pattern: String,
+    branch: String,
+): Boolean {
+    if (pattern.startsWith("!")) return false
+    val regex =
+        buildString {
+            append('^')
+            var i = 0
+            while (i < pattern.length) {
+                if (i + 1 < pattern.length && pattern[i] == '*' && pattern[i + 1] == '*') {
+                    append(".*")
+                    i += 2
+                } else {
+                    when (val ch = pattern[i]) {
+                        '*' -> append("[^/]*")
+                        '?' -> append("[^/]")
+                        '\\', '.', '+', '(', ')', '[', ']', '{', '}', '^', '$', '|' -> append('\\').append(ch)
+                        else -> append(ch)
+                    }
+                    i++
+                }
+            }
+            append('$')
+        }
+    return Regex(regex).matches(branch)
+}
+
+// The upload must belong to the job that runs the gate: an artifact step in some unrelated job proves
+// nothing about this gate's failure evidence.
+private fun jobKeepsDiagnostics(job: Map<*, *>): Boolean =
+    (job["steps"] as? List<*>)
+        ?.mapNotNull { it as? Map<*, *> }
+        .orEmpty()
+        .any { step ->
+            val uses = step["uses"] as? String ?: return@any false
+            uses.contains("upload-artifact") && (step["if"] as? String)?.contains("always()") == true
+        }
+
+private fun reachesRequiredBranch(
+    triggers: Any?,
+    requiredEvent: String,
+    requiredBranch: String,
+): Boolean {
+    val events =
+        when (triggers) {
+            is String -> listOf(triggers)
+            is List<*> -> triggers.mapNotNull { it?.toString() }
+            is Map<*, *> -> triggers.keys.map { it.toString() }
+            else -> emptyList()
+        }
+    val eventConfig = (triggers as? Map<*, *>)?.get(requiredEvent) as? Map<*, *>
+    val branches = eventConfig?.get("branches") as? List<*>
+    val branchesIgnore = eventConfig?.get("branches-ignore") as? List<*>
+    val includedByBranches =
+        branches == null ||
+            branches.any { it != null && matchesBranchPattern(it.toString(), requiredBranch) }
+    val excludedByBranchesIgnore =
+        branchesIgnore?.any { it != null && matchesBranchPattern(it.toString(), requiredBranch) } == true
+    return requiredEvent in events && includedByBranches && !excludedByBranchesIgnore
 }
