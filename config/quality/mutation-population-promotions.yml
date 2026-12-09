@@ -24,7 +24,7 @@ promotions:
   - # 0.7.1 -> release/0.7.0 promotion. The 67 admissions and the single raw-v1 -> authority-v2
     # digest-migration certificate were minted and certified on the 0.7.1 line; the promotion carries
     # them across unchanged, so M35/M45 do not bind them to the promotion base.
-    promotionBase: "9ccbd0d3c6d2b0c0f30277724ef9a33ef240a22a"
+    promotionBase: "0f19b01a46d1dddd65fbc14ca7bbc62408d21a2b"
     populationDigest: "9aebd3202288c82ff006f2db33c95cac0772746fa3c3061569167cd3f45df9b0"
     admissions: 67
     certificates: 1

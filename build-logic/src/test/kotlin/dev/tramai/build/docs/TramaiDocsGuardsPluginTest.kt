@@ -307,6 +307,20 @@ class TramaiDocsGuardsPluginTest {
     @Test
     fun `verifyVersionAlignment fails when the promoted release date drifts`() {
         val dir = versionAlignmentFixture()
+        val version = fixtureVersion(dir)
+        if (!version.endsWith("-SNAPSHOT")) {
+            val snapshotVersion = "0.7.0-SNAPSHOT"
+            val props = File(dir, "gradle.properties")
+            props.writeText(props.readText().replace("tramaiVersion=$version", "tramaiVersion=$snapshotVersion"))
+            writeFile(
+                dir,
+                "build.gradle.kts",
+                """
+                plugins { id("tramai.docs-guards") }
+                version = providers.gradleProperty("tramaiVersion").orElse("$snapshotVersion")
+                """.trimIndent(),
+            )
+        }
         val changelog = File(dir, "CHANGELOG.md")
         val dated = Regex("""(?m)^## \d+\.\d+\.\d+ - \d{4}-\d{2}-\d{2}$""")
         val heading = dated.find(changelog.readText())?.value ?: error("no dated release heading in fixture")

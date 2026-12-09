@@ -52,7 +52,7 @@ object LegacyPublicationDescriptions {
      * first and only publication policy for the artifact, so these strings were
      * authored (not migrated) and are recorded here as the expected values.
      */
-    private val postFreeze =
+    private val postFreeze: Map<String, String> =
         mapOf(
             "tramai-control-plane" to
                 "Authoritative control-plane registration and lifecycle state boundary for governed workloads.",
@@ -65,9 +65,12 @@ object LegacyPublicationDescriptions {
             ?: "Tramai module ${moduleName.removePrefix("tramai-")}."
 
     /** Full map for every module name, mirroring the old `when` exhaustiveness. */
-    fun byModule(): Map<String, String> {
+    fun byModule(): Map<String, String> = preFreezeByModule() + postFreeze
+
+    /** Pre-B8 frozen module descriptions (always required in the catalog). */
+    fun preFreezeByModule(): Map<String, String> {
         val names =
-            explicit.keys + postFreeze.keys +
+            explicit.keys +
                 listOf(
                     "tramai-persistence-file",
                     "tramai-persistence-jdbc",
@@ -93,4 +96,7 @@ object LegacyPublicationDescriptions {
                 )
         return names.associateWith { descriptionFor(it) }
     }
+
+    /** Post-B8 published module descriptions, enforced whenever present in the catalog. */
+    fun postFreezeByModule(): Map<String, String> = postFreeze
 }
