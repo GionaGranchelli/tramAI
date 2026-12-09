@@ -63,7 +63,7 @@ Status values: `⚪ Planned` · `🟡 Active` · `🟣 Review` · `✅ Complete`
 
 ### Wave B — Authoritative decisions
 - 0.7.3 Authorized provider/model selection
-- [XR1 External-runtime authority proof](CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md) — Spring AI reference integration; required before 0.7.4 evidence/projection contracts are frozen
+- [XR1 External-runtime authority proof](CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md) — **XR1 Complete (Bounded)** (`DECLARED` provenance; Spring AI boundary + continuation proof landed in PR #621 `48c5320e`)
 
 ### Wave C — Evidence & observability
 - 0.7.4 Evidence/projection/query API
