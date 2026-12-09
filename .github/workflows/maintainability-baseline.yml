@@ -122,7 +122,9 @@ jobs:
   # context-equivalence case is split into three single-scenario tests (1 removed, 3 added).
   # MERGED: master's 264 scanner tests + the epic's ApiStabilityPolicyTest (24) and nine other
   # lane additions = 297, measured through this lane's own 20 filters after merging master in.
-  # Counts: 8 + 71 + 75 + 25 (quality) + 179 + 364 + 297 = 1019.
+  # RC4d/RC5 reconciliation: release-sovereign updated to 197 (matching master: +3 TramaiTestFixturesPublicationTest,
+  # +13 PublishedFixtureLeakVerifierTest, +2 TramaiDocsGuardsPluginTest) and policy-maintainability to 448.
+  # Counts: 8 + 71 + 75 + 25 (quality) + 197 + 448 + 297 = 1121.
   build-logic-tests:
     name: build-logic (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -157,7 +159,7 @@ jobs:
               --tests 'dev.tramai.build.publishing.*'
               --tests 'dev.tramai.build.docs.*'
               --tests 'dev.tramai.build.conventions.*'
-            expected: 179
+            expected: 197
           - name: policy-maintainability
             test-filter: >-
               --tests 'dev.tramai.build.quality.ChangePolicy*Test'
