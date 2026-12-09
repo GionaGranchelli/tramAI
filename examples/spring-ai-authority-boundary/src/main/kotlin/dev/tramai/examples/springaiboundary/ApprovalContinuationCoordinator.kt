@@ -57,7 +57,6 @@ internal class ApprovalContinuationCoordinator(
     private val onApprovalChallenge: (ApprovalChallenge) -> Unit,
 ) {
     private val lifecycleAuditEmitter = AuditEngineApprovalLifecycleAuditEmitter(auditEngine)
-    private val callSequence = AtomicLong(0L)
 
     fun suspendForApproval(
         toolName: String,
@@ -68,7 +67,7 @@ internal class ApprovalContinuationCoordinator(
         val workflowDigest = deploymentDigest(context)
         val now = clock.instant()
         val expiresAt = now.plusMillis(minOf(decision.requirement.timeoutMillis, approvalTtl.toMillis()))
-        val toolCallId = "call-${context.runId}-${callSequence.incrementAndGet()}"
+        val toolCallId = "call-${context.runId}-${CALL_SEQUENCE.incrementAndGet()}"
         var createdChallenge: ApprovalChallenge? = null
 
         val suspended =
@@ -129,7 +128,7 @@ internal class ApprovalContinuationCoordinator(
         toolCallId: String,
         onChallengeCreated: (ApprovalChallenge) -> Unit,
     ): ApprovalChallenge {
-        recorder.recordRequireApproval(toolName, REQUIRE_APPROVAL_CONTINUATION_REASON_CODE)
+        recorder.recordRequireApproval(toolName, REQUIRE_APPROVAL_CONTINUATION_REASON_CODE, toolCallId)
         val challenge =
             approvalGateCoordinator.createApproval(
                 CreateApprovalCommand(
@@ -527,6 +526,7 @@ internal class ApprovalContinuationCoordinator(
     )
 
     companion object {
+        private val CALL_SEQUENCE = AtomicLong(0L)
         const val UNAVAILABLE_REASON_CODE = "governance-unavailable"
         const val APPROVAL_AUTHORITY_UNAVAILABLE_REASON_CODE = "approval-authority-unavailable"
         const val REQUIRE_APPROVAL_CONTINUATION_REASON_CODE = "require-approval-suspended"

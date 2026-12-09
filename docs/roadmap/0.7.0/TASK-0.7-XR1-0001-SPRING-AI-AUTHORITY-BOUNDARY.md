@@ -250,5 +250,17 @@ new public API in `tramai-*` modules and no second approval authority.
   `ApprovalContinuationStore.complete` or completion audit after delegate execution emit
   `APPROVAL_UNCERTAIN_OUTCOME` (`continuation-completion-failed`) when audit is reachable and rethrow
   rather than masquerading as a pre-effect refusal or allowing duplicate re-execution.
+- **Decision-to-approval linkage & `tool.permission` export boundary:** `ApprovalContinuationCoordinator`
+  assigns each suspension a process-wide monotonic `toolCallId` (companion-level `AtomicLong`, so
+  multiple coordinator instances sharing a `runId` cannot collide) and records `toolCallIdDigest`
+  (`sha256("tool-call-id:$toolCallId")`) on the `BEFORE_TOOL_EXECUTION` (`REQUIRE_APPROVAL`)
+  `AuditEvent` via `BoundaryEvidenceRecorder`, matching the `toolCallIdDigest` emitted on
+  `APPROVAL_SUSPENDED` (which also carries `approvalId` for downstream `APPROVAL_RESUMED` /
+  `APPROVAL_COMPLETED` events). However, `ToolPermissionRuntimeEvidenceExporter` in `tramai-security`
+  filters `RuntimeEvidenceRecord.metadata` to `TOOL_PERMISSION_ALLOWED_METADATA_KEYS` (plus
+  `RuntimeEvidenceAttribution` and `RuntimeBoundaryProvenance`), so exported `tool.permission`
+  `RuntimeEvidenceRecord`s cannot carry an invocation-specific `toolCallIdDigest` or `approvalId`
+  without a `tramai-security` schema/API change. Decision-to-approval correlation therefore relies on
+  the hash-chained `AuditEvent` stream (`auditStore.readStream(runId)` / `recorder.events()`).
 
 

@@ -6,6 +6,8 @@ import dev.tramai.security.audit.AuditEvent
 import dev.tramai.security.evidence.RuntimeEvidenceRecord
 import dev.tramai.security.evidence.ToolPermissionRuntimeEvidenceExporter
 import kotlinx.coroutines.runBlocking
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Enforcement point reused from the engine's own tool vocabulary, not invented here. */
@@ -64,6 +66,17 @@ class BoundaryEvidenceRecorder(
         reasonCode: String,
     ) = record(toolName, DECISION_REQUIRE_APPROVAL, reasonCode = reasonCode)
 
+    internal fun recordRequireApproval(
+        toolName: String,
+        reasonCode: String,
+        toolCallId: String,
+    ) = record(
+        toolName = toolName,
+        decision = DECISION_REQUIRE_APPROVAL,
+        reasonCode = reasonCode,
+        additionalMetadata = mapOf(TOOL_CALL_ID_DIGEST_KEY to toolCallIdDigest(toolCallId)),
+    )
+
     /**
      * The evidence this boundary produced, projected through the existing exporter so the shape is the
      * repository's runtime-evidence schema rather than one invented here.
@@ -77,6 +90,7 @@ class BoundaryEvidenceRecorder(
         toolName: String,
         decision: String,
         reasonCode: String?,
+        additionalMetadata: Map<String, String> = emptyMap(),
     ) {
         val event =
             runBlocking {
@@ -104,11 +118,13 @@ class BoundaryEvidenceRecorder(
                         // evidence. A strength is deliberately NOT written here — that is exactly the
                         // self-assertion the registration exists to replace.
                         metadata =
-                            mapOf(
-                                "toolName" to toolName,
-                                "enforcementPoint" to BOUNDARY_ENFORCEMENT_POINT,
-                                "boundary.id" to BOUNDARY_ID,
-                            ) + context.identityAttribution,
+                            additionalMetadata +
+                                mapOf(
+                                    "toolName" to toolName,
+                                    "enforcementPoint" to BOUNDARY_ENFORCEMENT_POINT,
+                                    "boundary.id" to BOUNDARY_ID,
+                                ) +
+                                context.identityAttribution,
                     ),
                 )
             }
@@ -119,5 +135,13 @@ class BoundaryEvidenceRecorder(
         const val DECISION_ALLOW = "ALLOW"
         const val DECISION_DENY = "DENY"
         const val DECISION_REQUIRE_APPROVAL = "REQUIRE_APPROVAL"
+        const val TOOL_CALL_ID_DIGEST_KEY = "toolCallIdDigest"
+
+        fun toolCallIdDigest(toolCallId: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            return digest
+                .digest("tool-call-id:$toolCallId".toByteArray(StandardCharsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        }
     }
 }

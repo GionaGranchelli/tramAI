@@ -44,9 +44,15 @@ import org.springframework.ai.tool.definition.ToolDefinition
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.Callable
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -193,19 +199,129 @@ class ApprovalContinuationHardeningTest {
         assertTrue(outcome.executed)
 
         val stream = runBlocking { harness.auditStore.readStream(runId) }
+        val decisions =
+            stream.filter { it.enforcementPoint == "BEFORE_TOOL_EXECUTION" && it.decision == "REQUIRE_APPROVAL" }
         val suspended = stream.filter { it.enforcementPoint == "APPROVAL_SUSPENDED" }
+        assertEquals(2, decisions.size)
         assertEquals(2, suspended.size)
         assertEquals(
             setOf(challenge1.approvalId, challenge2.approvalId),
             suspended.map { it.metadata["approvalId"] }.toSet(),
         )
-        assertEquals(2, suspended.map { it.metadata["toolCallIdDigest"] }.toSet().size)
+        val decisionDigests = decisions.map { it.metadata["toolCallIdDigest"] }
+        val suspendedDigests = suspended.map { it.metadata["toolCallIdDigest"] }
+        assertTrue(decisionDigests.all { !it.isNullOrBlank() })
+        assertEquals(2, decisionDigests.toSet().size)
+        assertEquals(decisionDigests.toSet(), suspendedDigests.toSet())
         assertTrue(suspended.all { it.correlationId == correlationId })
 
         val resumed = stream.single { it.enforcementPoint == "APPROVAL_RESUMED" }
         val completed = stream.single { it.enforcementPoint == "APPROVAL_COMPLETED" }
         assertEquals(challenge1.approvalId, resumed.metadata["approvalId"])
         assertEquals(challenge1.approvalId, completed.metadata["approvalId"])
+    }
+
+    @Test
+    fun `F3 A8 two concurrent suspensions on same run maintain distinct toolCallIdDigest linkage`() {
+        val harness = Harness()
+        val executor = Executors.newFixedThreadPool(2)
+        val ready = CountDownLatch(2)
+        val start = CountDownLatch(1)
+        try {
+            val futures =
+                listOf("concurrent-a", "concurrent-b").map { payload ->
+                    executor.submit(
+                        Callable {
+                            ready.countDown()
+                            assertTrue(start.await(5, TimeUnit.SECONDS))
+                            harness.boundary.call("""{"value":"$payload"}""")
+                        },
+                    )
+                }
+            assertTrue(ready.await(5, TimeUnit.SECONDS))
+            start.countDown()
+            val payloads = futures.map { it.get(10, TimeUnit.SECONDS) }
+            assertTrue(payloads.all { it.contains("\"governanceOutcome\":\"SUSPENDED_REQUIRE_APPROVAL\"") })
+        } finally {
+            executor.shutdownNow()
+        }
+
+        val challenges = harness.allChallenges()
+        assertEquals(2, challenges.size)
+        assertEquals(2, challenges.map { it.approvalId }.toSet().size)
+
+        val stream = runBlocking { harness.auditStore.readStream(runId) }
+        val decisions =
+            stream.filter { it.enforcementPoint == "BEFORE_TOOL_EXECUTION" && it.decision == "REQUIRE_APPROVAL" }
+        val suspended = stream.filter { it.enforcementPoint == "APPROVAL_SUSPENDED" }
+        assertEquals(2, decisions.size)
+        assertEquals(2, suspended.size)
+
+        val decisionDigests = decisions.mapNotNull { it.metadata["toolCallIdDigest"] }.toSet()
+        val suspendedByDigest = suspended.associateBy { it.metadata["toolCallIdDigest"] }
+        assertEquals(2, decisionDigests.size)
+        assertEquals(decisionDigests, suspendedByDigest.keys)
+        assertEquals(
+            challenges.map { it.approvalId }.toSet(),
+            suspended.mapNotNull { it.metadata["approvalId"] }.toSet(),
+        )
+
+        challenges.forEach { challenge ->
+            harness.approve(challenge.approvalId)
+            val outcome =
+                harness.boundary.continueAfterApproval(
+                    ContinuationCommand(
+                        approvalId = challenge.approvalId,
+                        presentedToken = challenge.token,
+                        resumedBy = "operator-1",
+                    ),
+                )
+            assertTrue(outcome.executed)
+        }
+        assertEquals(2, harness.tool.invocations().size)
+    }
+
+    @Test
+    fun `F3 A8 two coordinator instances on same runId generate distinct toolCallIds and correlate`() {
+        val harness = Harness()
+        val secondBoundary = harness.boundaryWithContext(context(runId = runId))
+
+        val firstResult = harness.boundary.call("""{"value":"coord-1"}""")
+        val secondResult = secondBoundary.call("""{"value":"coord-2"}""")
+        assertTrue(firstResult.contains("\"governanceOutcome\":\"SUSPENDED_REQUIRE_APPROVAL\""))
+        assertTrue(secondResult.contains("\"governanceOutcome\":\"SUSPENDED_REQUIRE_APPROVAL\""))
+
+        val challenges = harness.allChallenges()
+        assertEquals(2, challenges.size)
+        val firstChallenge = challenges[0]
+        val secondChallenge = challenges[1]
+        assertNotEquals(firstChallenge.approvalId, secondChallenge.approvalId)
+
+        val firstContinuation = runBlocking { harness.approvalContinuationStore.get(firstChallenge.approvalId) }
+        val secondContinuation = runBlocking { harness.approvalContinuationStore.get(secondChallenge.approvalId) }
+        assertNotNull(firstContinuation)
+        assertNotNull(secondContinuation)
+        assertNotEquals(
+            firstContinuation.toolCallId,
+            secondContinuation.toolCallId,
+            "two coordinator instances sharing a runId must not collide on toolCallId",
+        )
+
+        val stream = runBlocking { harness.auditStore.readStream(runId) }
+        val decisions =
+            stream.filter { it.enforcementPoint == "BEFORE_TOOL_EXECUTION" && it.decision == "REQUIRE_APPROVAL" }
+        val suspended = stream.filter { it.enforcementPoint == "APPROVAL_SUSPENDED" }
+        assertEquals(2, decisions.size)
+        assertEquals(2, suspended.size)
+
+        val decisionDigests = decisions.mapNotNull { it.metadata["toolCallIdDigest"] }.toSet()
+        val suspendedByDigest = suspended.associateBy { it.metadata["toolCallIdDigest"] }
+        assertEquals(2, decisionDigests.size)
+        assertEquals(decisionDigests, suspendedByDigest.keys)
+        assertEquals(
+            setOf(firstChallenge.approvalId, secondChallenge.approvalId),
+            suspendedByDigest.values.mapNotNull { it.metadata["approvalId"] }.toSet(),
+        )
     }
 
     @Test
@@ -401,7 +517,7 @@ class ApprovalContinuationHardeningTest {
                     allowWorkflowResume = true,
                 ),
             )
-        private val challenges = mutableListOf<ApprovalChallenge>()
+        private val challenges = CopyOnWriteArrayList<ApprovalChallenge>()
 
         val boundary: GovernedContinuableToolCallback =
             GovernedContinuableToolCallback(
@@ -438,6 +554,7 @@ class ApprovalContinuationHardeningTest {
                 approvalContinuationStore = approvalContinuationStore,
                 context = otherContext,
                 clock = clock,
+                onApprovalChallenge = { challenges += it },
             )
 
         fun boundaryWithCallback(otherTool: ToolCallback): GovernedContinuableToolCallback =
