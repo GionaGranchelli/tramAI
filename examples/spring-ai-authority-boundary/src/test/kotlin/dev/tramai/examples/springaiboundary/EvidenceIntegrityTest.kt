@@ -1,5 +1,6 @@
 package dev.tramai.examples.springaiboundary
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import dev.tramai.core.identity.ConfigurationId
 import dev.tramai.core.identity.ConfigurationVersion
 import dev.tramai.core.identity.DeploymentId
@@ -140,6 +141,32 @@ class EvidenceIntegrityTest {
             refusal.any { char -> char < ' ' },
             "no raw control character survives into the payload",
         )
+    }
+
+    @Test
+    fun `a refusal payload round-trips through Jackson ObjectMapper`() {
+        val original =
+            BoundaryRefusal(
+                outcome = BoundaryOutcome.REFUSED_DENY,
+                toolName = "ledger_append",
+                reasonCode = "policy\"denied\\code\u0001",
+                reason = "line1\nline2\t\"quoted\"\\slash\u0007bell",
+                correlationId = "corr-\"roundtrip\"",
+                runId = "run-\\roundtrip",
+                enforcementStrength = EnforcementStrength.AUTHORITATIVE,
+            )
+
+        val json = original.toJson()
+        val parsed = ObjectMapper().readTree(json)
+
+        assertEquals(original.outcome.name, parsed.get("governanceOutcome").asText())
+        assertEquals(original.toolName, parsed.get("toolName").asText())
+        assertEquals(original.reasonCode, parsed.get("reasonCode").asText())
+        assertEquals(original.reason, parsed.get("reason").asText())
+        assertEquals(original.correlationId, parsed.get("correlationId").asText())
+        assertEquals(original.runId, parsed.get("runId").asText())
+        assertEquals(original.enforcementStrength.name, parsed.get("enforcementStrength").asText())
+        assertFalse(parsed.get("executed").asBoolean())
     }
 
     // ── fixtures ────────────────────────────────────────────────────────────
