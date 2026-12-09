@@ -22,6 +22,7 @@ public final class dev/tramai/examples/springaiboundary/BoundaryEvidenceRecorder
 	public static final field DECISION_ALLOW Ljava/lang/String;
 	public static final field DECISION_DENY Ljava/lang/String;
 	public static final field DECISION_REQUIRE_APPROVAL Ljava/lang/String;
+	public static final field TOOL_CALL_ID_DIGEST_KEY Ljava/lang/String;
 	public fun <init> (Ldev/tramai/security/audit/AuditEngine;Ldev/tramai/examples/springaiboundary/BoundaryContext;)V
 	public final fun events ()Ljava/util/List;
 	public final fun evidence ()Ljava/util/List;
