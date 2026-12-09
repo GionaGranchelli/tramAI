@@ -33,10 +33,12 @@ class IndependentCiGateEnrollmentVerifierTest {
         continueOnErrorStep: Boolean = false,
         mask: String = "",
         branches: String? = "[release/0.7.0, master]",
+        branchesIgnore: String? = null,
         pathsFilter: String? = null,
     ): String {
         val lines = mutableListOf("name: CI", "on:", "  pull_request:")
         branches?.let { lines += "    branches: $it" }
+        branchesIgnore?.let { lines += "    branches-ignore: $it" }
         pathsFilter?.let { lines += "    $it" }
         lines += "jobs:"
         lines += "  quality:"
@@ -69,9 +71,11 @@ class IndependentCiGateEnrollmentVerifierTest {
         command: String = "./gradlew verifyIndependentCiGateEnrollment --no-daemon",
         jobIf: String? = null,
         continueOnErrorStep: Boolean = false,
+        branchesIgnore: String? = null,
         pathsFilter: String? = null,
     ): String {
         val lines = mutableListOf("name: Independent Gate Enrollment Audit", "on:", "  pull_request:")
+        branchesIgnore?.let { lines += "    branches-ignore: $it" }
         pathsFilter?.let { lines += "    $it" }
         lines += "jobs:"
         lines += "  independent-gate-enrollment:"
@@ -289,6 +293,28 @@ class IndependentCiGateEnrollmentVerifierTest {
                 it.workflow == "ci-gate-enrollment-audit.yml" &&
                     it.gate == "verifyIndependentCiGateEnrollment" &&
                     it.detail.contains("job is conditional")
+            },
+            "got: $findings",
+        )
+    }
+
+    @Test
+    fun `case 4 pull_request branches-ignore excluding integration branch on ci yml fails`() {
+        val findings = verify(ci = ciWorkflow(branches = null, branchesIgnore = "['release/**']"))
+
+        assertEquals(defaultCiGates.toSet(), findings.map { it.gate }.toSet())
+        assertTrue(findings.all { it.detail.contains("does not run for pull_request events") }, "got: $findings")
+    }
+
+    @Test
+    fun `case 4 pull_request branches-ignore excluding integration branch on audit workflow fails`() {
+        val findings = verify(independent = independentWorkflow(branchesIgnore = "[release/0.7.0]"))
+
+        assertTrue(
+            findings.any {
+                it.workflow == "ci-gate-enrollment-audit.yml" &&
+                    it.gate == "verifyIndependentCiGateEnrollment" &&
+                    it.detail.contains("does not run for pull_request events")
             },
             "got: $findings",
         )

@@ -1,11 +1,13 @@
 package dev.tramai.build.ci
 
+import dev.tramai.build.release.TramaiReleaseVerificationPlugin
 import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /**
@@ -127,5 +129,42 @@ class VerifyIndependentCiGateEnrollmentTaskTest {
 
         assertContains(failure.message.orEmpty(), "ci-gate-enrollment-audit.yml")
         assertContains(failure.message.orEmpty(), "missing")
+    }
+
+    @Test
+    fun `plugin wires verifyIndependentCiGateEnrollment and verifyCiGateEnrollment with expected defaults`() {
+        val project = ProjectBuilder.builder().withProjectDir(tempDir).build()
+        project.plugins.apply(TramaiReleaseVerificationPlugin::class.java)
+
+        val independentTask =
+            project.tasks
+                .named("verifyIndependentCiGateEnrollment", VerifyIndependentCiGateEnrollmentTask::class.java)
+                .get()
+        assertEquals(
+            IndependentCiGateEnrollmentVerifier.DEFAULT_REQUIRED_CI_GATES,
+            independentTask.requiredCiGates.get(),
+        )
+        assertEquals(
+            IndependentCiGateEnrollmentVerifier.DEFAULT_INDEPENDENT_GATE,
+            independentTask.independentGate.get(),
+        )
+        assertEquals(
+            IndependentCiGateEnrollmentVerifier.DEFAULT_PRIMARY_WORKFLOW,
+            independentTask.primaryWorkflow.get(),
+        )
+        assertEquals(
+            IndependentCiGateEnrollmentVerifier.DEFAULT_INDEPENDENT_WORKFLOW,
+            independentTask.independentWorkflow.get(),
+        )
+        assertEquals("release/0.7.0", independentTask.requiredBranch.get())
+
+        val ciGateTask =
+            project.tasks
+                .named("verifyCiGateEnrollment", VerifyCiGateEnrollmentTask::class.java)
+                .get()
+        assertContains(
+            ciGateTask.requiredGates.get(),
+            IndependentCiGateEnrollmentVerifier.DEFAULT_INDEPENDENT_GATE,
+        )
     }
 }

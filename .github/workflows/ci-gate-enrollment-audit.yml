@@ -44,7 +44,41 @@ jobs:
           cache-read-only: true
 
       - name: Verify independent CI gate enrollment
-        run: ./gradlew verifyIndependentCiGateEnrollment :build-logic:test --tests 'dev.tramai.build.ci.*' --no-daemon
+        run: |
+          ./gradlew verifyIndependentCiGateEnrollment :build-logic:test --tests 'dev.tramai.build.ci.*' --no-daemon
+          python3 - <<'EOF'
+          import glob, os, sys, xml.etree.ElementTree as ET
+          # Non-vacuity: ensure all enrolled CI gate test classes actually ran, were non-empty, and had 0 failures/errors/skipped.
+          REQUIRED_CLASSES = (
+              'dev.tramai.build.ci.IndependentCiGateEnrollmentVerifierTest',
+              'dev.tramai.build.ci.VerifyIndependentCiGateEnrollmentTaskTest',
+              'dev.tramai.build.ci.CiGateEnrollmentVerifierTest',
+              'dev.tramai.build.ci.VerifyCiGateEnrollmentTaskTest',
+          )
+          for cls in REQUIRED_CLASSES:
+              paths = glob.glob(f'build-logic/build/test-results/test/TEST-{cls}.xml')
+              if len(paths) != 1:
+                  sys.exit(f'enrollment: expected exactly 1 report for {cls}, found {len(paths)}; '
+                           f'the class was not selected or did not execute')
+              if os.path.getsize(paths[0]) == 0:
+                  sys.exit(f'enrollment: report for {cls} is empty')
+              try:
+                  suite = ET.parse(paths[0]).getroot()
+              except ET.ParseError as exc:
+                  sys.exit(f'enrollment: malformed report for {cls}: {exc}')
+              if suite.get('name') != cls:
+                  sys.exit(f'enrollment: report names {suite.get("name")!r}, not {cls}')
+              got = {k: int(suite.get(k, -1)) for k in ('tests', 'failures', 'errors', 'skipped')}
+              bad = []
+              if got['tests'] <= 0:
+                  bad.append(f"ran {got['tests']} tests, expected > 0")
+              for key in ('failures', 'errors', 'skipped'):
+                  if got[key] != 0:
+                      bad.append(f"{got[key]} {key}")
+              if bad:
+                  sys.exit('enrollment failed for ' + cls + ': ' + '; '.join(bad))
+              print(f'{cls} enrolled and non-vacuous: {got["tests"]} tests, 0 failures, 0 errors, 0 skipped')
+          EOF
 
       - name: Upload enrollment audit reports
         if: always()

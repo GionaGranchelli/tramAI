@@ -134,11 +134,15 @@ object CiGateEnrollmentVerifier {
                 is Map<*, *> -> triggers.keys.map { it.toString() }
                 else -> emptyList()
             }
-        val branches = ((triggers as? Map<*, *>)?.get(requiredEvent) as? Map<*, *>)?.get("branches") as? List<*>
-        val coversBranch =
+        val eventConfig = (triggers as? Map<*, *>)?.get(requiredEvent) as? Map<*, *>
+        val branches = eventConfig?.get("branches") as? List<*>
+        val branchesIgnore = eventConfig?.get("branches-ignore") as? List<*>
+        val includedByBranches =
             branches == null ||
-                branches.any { it?.toString() == requiredBranch || it?.toString() == "release/**" }
-        val reachesBranch = requiredEvent in events && coversBranch
+                branches.any { it != null && matchesBranchPattern(it.toString(), requiredBranch) }
+        val excludedByBranchesIgnore =
+            branchesIgnore?.any { it != null && matchesBranchPattern(it.toString(), requiredBranch) } == true
+        val reachesBranch = requiredEvent in events && includedByBranches && !excludedByBranchesIgnore
         // The upload must belong to the job that runs the gate: an artifact step in some unrelated job proves
         // nothing about this gate's failure evidence.
         val keepsDiagnostics =
@@ -354,4 +358,32 @@ object CiGateEnrollmentVerifier {
         val job: Map<*, *>,
         val step: Map<*, *>,
     )
+}
+
+private fun matchesBranchPattern(
+    pattern: String,
+    branch: String,
+): Boolean {
+    if (pattern.startsWith("!")) return false
+    val regex =
+        buildString {
+            append('^')
+            var i = 0
+            while (i < pattern.length) {
+                if (i + 1 < pattern.length && pattern[i] == '*' && pattern[i + 1] == '*') {
+                    append(".*")
+                    i += 2
+                } else {
+                    when (val ch = pattern[i]) {
+                        '*' -> append("[^/]*")
+                        '?' -> append("[^/]")
+                        '\\', '.', '+', '(', ')', '[', ']', '{', '}', '^', '$', '|' -> append('\\').append(ch)
+                        else -> append(ch)
+                    }
+                    i++
+                }
+            }
+            append('$')
+        }
+    return Regex(regex).matches(branch)
 }
