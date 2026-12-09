@@ -1008,8 +1008,9 @@ class JdbcSovereignOpsAuditOutboxStore(
      *    locks at this point (the fast path selected zero rows), so this wait
      *    cannot participate in a claim-vs-claim lock cycle;
      * 3. re-read the row under the acquired lock; if it is still claimable,
-     *    claim it; otherwise a concurrent transaction took it while we
-     *    waited -- skip and re-evaluate the next candidate.
+     *    claim it; otherwise roll back to a per-candidate savepoint so the
+     *    skipped row's lock is released before waiting on the next candidate
+     *    (zero hold-and-wait across candidates).
      *
      * The bound [CLAIM_BLOCKING_FALLBACK_LIMIT] is a liveness guard only.
      */
@@ -1024,9 +1025,20 @@ class JdbcSovereignOpsAuditOutboxStore(
         var checked = 0
         for (candidateId in candidates) {
             if (checked >= CLAIM_BLOCKING_FALLBACK_LIMIT) break
-            val row = selectByIdForUpdate(conn, candidateId) ?: continue
+            val savepoint = conn.setSavepoint()
+            val row = selectByIdForUpdate(conn, candidateId)
+            if (row == null) {
+                conn.rollback(savepoint)
+                conn.releaseSavepoint(savepoint)
+                continue
+            }
             val record = row.toDomain()
-            if (record.isDispatchable(now)) return listOf(row)
+            if (record.isDispatchable(now)) {
+                conn.releaseSavepoint(savepoint)
+                return listOf(row)
+            }
+            conn.rollback(savepoint)
+            conn.releaseSavepoint(savepoint)
             checked++
         }
         return emptyList()
