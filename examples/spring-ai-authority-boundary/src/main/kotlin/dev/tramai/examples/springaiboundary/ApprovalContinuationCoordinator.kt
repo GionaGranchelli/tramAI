@@ -30,6 +30,8 @@ import dev.tramai.security.audit.AuditEngineApprovalLifecycleAuditEmitter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.springframework.ai.tool.ToolCallback
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Clock
@@ -166,6 +168,16 @@ internal class ApprovalContinuationCoordinator(
 
     fun continueAfterApproval(command: ContinuationCommand): ContinuationOutcome {
         val toolName = delegate.toolDefinition.name()
+        if (command.toolContext != null) {
+            recorder.recordRefusal(toolName, UNSUPPORTED_TOOL_CONTEXT_REASON_CODE)
+            return context.continuationFailure(
+                outcome = BoundaryOutcome.REFUSED_DENY,
+                approvalId = command.approvalId,
+                toolName = toolName,
+                reasonCode = UNSUPPORTED_TOOL_CONTEXT_REASON_CODE,
+                reason = "context-bearing continuation is not supported",
+            )
+        }
         val policyFailure = evaluateResumePolicy(toolName, command)
         val continuationResult = if (policyFailure == null) loadContinuable(toolName, command) else null
         val loaded = continuationResult?.continuation
@@ -309,6 +321,10 @@ internal class ApprovalContinuationCoordinator(
                         "approval continuation already ${loaded.status.name.lowercase()}"
                 }
 
+                loaded.correlationId != context.correlationId -> {
+                    "approval-binding-mismatch" to "approval continuation correlationId mismatch"
+                }
+
                 else -> {
                     null
                 }
@@ -430,7 +446,6 @@ internal class ApprovalContinuationCoordinator(
             )
         }
 
-    @Suppress("TooGenericExceptionCaught")
     private fun executeAndComplete(
         toolName: String,
         command: ContinuationCommand,
@@ -439,41 +454,42 @@ internal class ApprovalContinuationCoordinator(
         replayedAuthorization: Boolean,
     ): ContinuationOutcome {
         val toolResult =
-            try {
-                val input = claimed.arguments.reveal()
-                if (command.toolContext != null) {
-                    delegate.call(input, command.toolContext)
-                } else {
-                    delegate.call(input)
-                }
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: RuntimeException) {
-                runCatching {
-                    runBlocking {
-                        lifecycleAuditEmitter.onUncertainOutcome(
-                            approvalId = command.approvalId,
-                            workflowRunId = context.runId,
-                            toolName = toolName,
-                            reason = "continuation-execution-failed",
-                        )
-                    }
-                }
-                throw failure
+            runWithUncertainAudit(
+                onUncertain = {
+                    lifecycleAuditEmitter.onUncertainOutcome(
+                        approvalId = command.approvalId,
+                        workflowRunId = context.runId,
+                        toolName = toolName,
+                        reason = "continuation-execution-failed",
+                    )
+                },
+            ) {
+                delegate.call(claimed.arguments.reveal())
             }
 
-        runBlocking {
-            approvalContinuationStore.complete(
-                approvalId = command.approvalId,
-                expectedVersion = claimed.continuation.version,
-                completedBy = command.resumedBy,
-            )
-            lifecycleAuditEmitter.onToolExecutionCompleted(
-                approvalId = command.approvalId,
-                workflowRunId = context.runId,
-                toolName = toolName,
-                completedBy = command.resumedBy,
-            )
+        runWithUncertainAudit(
+            onUncertain = {
+                lifecycleAuditEmitter.onUncertainOutcome(
+                    approvalId = command.approvalId,
+                    workflowRunId = context.runId,
+                    toolName = toolName,
+                    reason = "continuation-completion-failed",
+                )
+            },
+        ) {
+            runBlocking {
+                approvalContinuationStore.complete(
+                    approvalId = command.approvalId,
+                    expectedVersion = claimed.continuation.version,
+                    completedBy = command.resumedBy,
+                )
+                lifecycleAuditEmitter.onToolExecutionCompleted(
+                    approvalId = command.approvalId,
+                    workflowRunId = context.runId,
+                    toolName = toolName,
+                    completedBy = command.resumedBy,
+                )
+            }
         }
 
         return ContinuationOutcome(
@@ -506,18 +522,27 @@ internal class ApprovalContinuationCoordinator(
         const val APPROVAL_AUTHORITY_UNAVAILABLE_REASON_CODE = "approval-authority-unavailable"
         const val REQUIRE_APPROVAL_CONTINUATION_REASON_CODE = "require-approval-suspended"
         const val NESTED_APPROVAL_REASON_CODE = "nested-approval-not-supported"
+        const val UNSUPPORTED_TOOL_CONTEXT_REASON_CODE = "unsupported-tool-context"
 
         fun deploymentDigest(context: BoundaryContext): Sha256Digest {
             val d = context.identity.deployment
-            val canonical =
+            val components =
                 listOf(
                     d.workloadId.value,
                     d.configuration.id.value,
                     d.configuration.version.value,
                     d.environmentId.value,
                     d.deploymentId.value,
-                ).joinToString(separator = "|")
-            val bytes = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(StandardCharsets.UTF_8))
+                )
+            val buffer = ByteArrayOutputStream()
+            DataOutputStream(buffer).use { out ->
+                components.forEach { component ->
+                    val componentBytes = component.toByteArray(StandardCharsets.UTF_8)
+                    out.writeInt(componentBytes.size)
+                    out.write(componentBytes)
+                }
+            }
+            val bytes = MessageDigest.getInstance("SHA-256").digest(buffer.toByteArray())
             val hex = bytes.joinToString(separator = "") { "%02x".format(it) }
             return Sha256Digest.of("sha256:$hex")
         }
@@ -649,3 +674,21 @@ private fun BoundaryContext.continuationFailure(
         reasonCode = reasonCode,
         reason = reason,
     )
+
+@Suppress("TooGenericExceptionCaught")
+private fun <T> runWithUncertainAudit(
+    onUncertain: suspend () -> Unit,
+    block: () -> T,
+): T =
+    try {
+        block()
+    } catch (failure: CancellationException) {
+        throw failure
+    } catch (failure: RuntimeException) {
+        runCatching {
+            runBlocking {
+                onUncertain()
+            }
+        }
+        throw failure
+    }

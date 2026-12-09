@@ -62,6 +62,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -691,6 +692,37 @@ class ApprovalContinuationBoundaryTest {
         assertEquals(toolName, completedEvent.metadata["toolName"])
     }
 
+    // ── F1–F4 Regression Proofs ─────────────────────────────────────────────
+
+    @Test
+    fun `F1 A4 delimiter collision in deployment identity produces distinct digests and cannot cross-authorize`() {
+        val contextA = context(runId = runId, workloadId = "payments|prod", configurationId = "v1")
+        val contextB = context(runId = runId, workloadId = "payments", configurationId = "prod|v1")
+        assertNotEquals(
+            GovernedContinuableToolCallback.deploymentDigest(contextA),
+            GovernedContinuableToolCallback.deploymentDigest(contextB),
+        )
+
+        val harness = Harness(contextOverride = contextA)
+        harness.boundary.call("""{"value":"deploy-a"}""")
+        val challenge = harness.lastChallenge()
+        harness.approve(challenge.approvalId)
+
+        val outcome =
+            harness.boundaryWithContext(contextB).continueAfterApproval(
+                ContinuationCommand(
+                    approvalId = challenge.approvalId,
+                    presentedToken = challenge.token,
+                    resumedBy = "operator-1",
+                ),
+            )
+
+        assertFalse(outcome.executed)
+        assertEquals(BoundaryOutcome.REFUSED_DENY, outcome.outcome)
+        assertEquals("approval-binding-mismatch", outcome.reasonCode)
+        assertTrue(harness.tool.invocations().isEmpty())
+    }
+
     // ── harness ─────────────────────────────────────────────────────────────
 
     private inner class Harness(
@@ -704,9 +736,10 @@ class ApprovalContinuationBoundaryTest {
             ),
         engineOverride: PolicyEngine? = null,
         coordinatorOverride: ApprovalGateCoordinator? = null,
+        contextOverride: BoundaryContext? = null,
     ) {
         val tool = SideEffectfulToolCallback()
-        val context = context(runId = runId)
+        val context = contextOverride ?: context(runId = runId)
         val auditStore = InMemoryAuditStore()
         val auditEngine = AuditEngine(auditStore)
         val approvalStore = InMemoryApprovalStore(clock = clock)
@@ -805,7 +838,9 @@ class ApprovalContinuationBoundaryTest {
     private fun context(
         runId: String,
         workloadId: String = "workload-xr1-cont",
+        configurationId: String = "config-xr1-cont",
         configurationVersion: String = "v1",
+        correlationId: String = this.correlationId,
     ): BoundaryContext =
         BoundaryContext(
             identity =
@@ -815,7 +850,7 @@ class ApprovalContinuationBoundaryTest {
                             workloadId = WorkloadId(workloadId),
                             configuration =
                                 WorkloadConfigurationIdentity(
-                                    id = ConfigurationId("config-xr1-cont"),
+                                    id = ConfigurationId(configurationId),
                                     version = ConfigurationVersion(configurationVersion),
                                 ),
                             environmentId = EnvironmentId("environment-local"),

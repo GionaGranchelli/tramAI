@@ -227,4 +227,28 @@ new public API in `tramai-*` modules and no second approval authority.
      approval (`APPROVAL_SUSPENDED` / `APPROVAL_RESUMED`), and actual execution (`APPROVAL_COMPLETED`).
    - **A9–A10:** No second policy or approval authority is introduced, and all existing XR1 proofs remain green.
 
+## Post-suspension authorization and boundary hardening
+
+- **Does changing tool authorization after suspension invalidate existing approval?** **Yes — fail closed.**
+  `GovernedContinuableToolCallback.continueAfterApproval` always re-evaluates `PolicyEngine.evaluate` at
+  `EnforcementPoint.BEFORE_WORKFLOW_RESUME` *before* validating/consuming the one-time approval token,
+  claiming the continuation, or invoking the delegate. If authorization changes after suspension such that
+  `PolicyEngine` returns `PolicyDecision.Deny`, `PolicyDecision.RequireApproval` (nested approval is
+  rejected with `nested-approval-not-supported`), or becomes unavailable, the existing approval cannot
+  authorize execution (`REFUSED_DENY` / `REFUSED_GOVERNANCE_UNAVAILABLE`, `executed = false`). If
+  `policyVersion` in `BoundaryContext` changes, `ApprovalGateCoordinator.validateResume` /
+  `authorizeResume` also rejects the approval with `approval-binding-mismatch`.
+- **Collision-safe deployment digest:** `ApprovalContinuationCoordinator.deploymentDigest` encodes the
+  5 deployment identity components (`workloadId`, `configuration.id`, `configuration.version`,
+  `environmentId`, `deploymentId`) using length-prefixed UTF-8 frames rather than delimiter-joined
+  strings, preventing cross-component delimiter collisions.
+- **Unbound `ToolContext` exclusion:** Non-empty `ToolContext` on `call(toolInput, toolContext)` and any
+  non-null `ContinuationCommand.toolContext` fail closed with `unsupported-tool-context` (`REFUSED_DENY`)
+  before delegating or creating an approval, preventing unbound context substitution.
+- **Correlation continuity & post-effect failure qualification:** `loadContinuable` rejects mismatched
+  `correlationId` (`approval-binding-mismatch`) before token consumption. Failures in
+  `ApprovalContinuationStore.complete` or completion audit after delegate execution emit
+  `APPROVAL_UNCERTAIN_OUTCOME` (`continuation-completion-failed`) when audit is reachable and rethrow
+  rather than masquerading as a pre-effect refusal or allowing duplicate re-execution.
+
 

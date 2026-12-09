@@ -125,7 +125,19 @@ class GovernedContinuableToolCallback(
     override fun call(
         toolInput: String,
         toolContext: ToolContext?,
-    ): String = govern(toolInput) { delegate.call(it, toolContext) }
+    ): String {
+        if (toolContext != null && toolContext.context.isNotEmpty()) {
+            val toolName = delegate.toolDefinition.name()
+            recorder.recordRefusal(toolName, ApprovalContinuationCoordinator.UNSUPPORTED_TOOL_CONTEXT_REASON_CODE)
+            return refusal(
+                toolName = toolName,
+                reasonCode = ApprovalContinuationCoordinator.UNSUPPORTED_TOOL_CONTEXT_REASON_CODE,
+                reason = "context-bearing tool invocation is not supported by this continuable boundary",
+                outcome = BoundaryOutcome.REFUSED_DENY,
+            )
+        }
+        return govern(toolInput) { delegate.call(it, toolContext) }
+    }
 
     /**
      * Continues a previously suspended invocation after authoritative approval.
