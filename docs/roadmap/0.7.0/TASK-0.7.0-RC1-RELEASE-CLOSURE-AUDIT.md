@@ -11,7 +11,7 @@
 
 - **Epic implementation:** **8/8 epics** (`0.7.1`–`0.7.8`) + `P0-A` (`P0-A1`–`P0-A4`) are implemented and merged onto `release/0.7.0` (`fbfc55df`). Feature development for `0.7.0` is complete; no Wave E exists.
 - **Release promotion (`release/0.7.0` → `master`):** **NO-GO** until `RC2`–`RC5` close the remaining formal obligations and promotion-gate blockers:
-  1. **`RC2` (`XR1` disposition):** `CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md` is incomplete on post-approval continuation (Criterion 3b) and capped at `DECLARED` provenance (Criterion 7, Issue `#524`).
+  1. **`RC2` (`XR1` disposition):** **✅ Closed (Bounded)** in PR [#621](https://github.com/GionaGranchelli/tramAI/pull/621) (`48c5320e`, head `8f3f32de`): post-approval continuation proof (A1–A10) landed; `DECLARED` provenance (Criterion 7, Issue `#524`) and bounded `RuntimeEvidenceRecord` export limitation remain explicitly accepted for `0.7.0`.
   2. **`RC3` (`0.7.4` residual risk `R1` — CI enrollment):** `TASK-0.7.4h3-GOVERNANCE-EVIDENCE-INTEGRATION-CLOSURE.md` leaves `R1` open because `verifyCiGateEnrollment` cannot independently detect its own removal from `.github/workflows/ci.yml`. *(Distinct from the `0.7.5h` / `otel-exception-privacy` `model_attempt_observations` retention obligation.)*
   3. **`RC4` (Promotion authority reconciliation on PR #400):**
      - **Architecture Authority (`verify060Architecture`):** 10 modules have chained `0.7.x` entries in `config/quality/api-migrations.yml` instead of consolidated `master → release/0.7.0` exact hash-bound entries.
@@ -35,7 +35,7 @@
 | **0.7.6** — Auth & runtime control | ✅ Delivered | ✅ Risks accepted | `0.7.6a–i` merged; `ACCEPTANCE-0.7.6-SECURITY-RISKS.md` ratified (PR #595). `F3`, `F5` → `0.8.0`; `L4` → `1.0`; Issue `#524` (Slice 2 attestation) deferred. |
 | **0.7.7** — Suspended-run cancellation | ✅ Delivered | ✅ Complete | `D7-A..F` + `0.7.7m` merged (PR #596); `AUDIT-0.7.7-ACCEPTANCE.md` merged (PR #597). |
 | **0.7.8** — Dashboard 2.0 integration | ✅ Delivered | 🟡 Certification pending | `0.7.8a–h` + hardening merged (PRs #604, #605, #608–#619). Missing formal `0.7.8` closure record assigned to **`RC5`**; `README.md` board synced. |
-| **XR1** — Spring AI authority proof | 🟠 Partial | ❌ Incomplete | `examples/spring-ai-authority-boundary/` proves 6 full + 2 partial criteria (see §2.1 below). Post-approval continuation (Criterion 3b) unimplemented (`RC2`); provenance capped at `DECLARED` (`0.7.6g1`). |
+| **XR1** — Spring AI authority proof | ✅ Delivered (Bounded) | ✅ Complete (Bounded — PR #621 `48c5320e`) | `examples/spring-ai-authority-boundary/` proves all 8 criteria within the bounded `DECLARED` provenance profile (post-approval continuation + `toolCallIdDigest` audit linkage landed in PR #621 `48c5320e`; Issue `#524` attestation deferred to `0.8.0`). |
 
 ### 2.1 XR1 Criterion-by-Criterion Status (`CHECKPOINT-0.7-XR1-EXTERNAL-RUNTIME-AUTHORITY-PROOF.md`)
 
@@ -43,11 +43,11 @@
 |---|---|---|---|
 | 1 | **ALLOW** | ✅ Proven | `GovernedToolCallback` records `ALLOW` before delegating (`GovernanceBoundaryTest`, `FrameworkDispatchTest`). |
 | 2 | **DENY** | ✅ Proven | Returns structured `BoundaryRefusal` without execution (`GovernanceBoundaryTest`, `FrameworkDispatchTest`, `AdversarialDiscriminatorTest`). |
-| 3 | **REQUIRE_APPROVAL** | 🟡 Partial | Pre-approval prevention proven (`REFUSED_REQUIRE_APPROVAL`); **post-approval continuation unimplemented (`RC2`)**. |
-| 4 | **Identity continuity** | ✅ Proven | `GovernedRunIdentity` + `correlationId` + `policyVersion` carried via `identity.*` attributes (`0.7.4b1`). |
-| 5 | **Failure semantics** | ✅ Proven | Governance or audit-store unavailability fails closed (`REFUSED_GOVERNANCE_UNAVAILABLE`, `EvidenceIntegrityTest`). |
-| 6 | **No second policy model** | ✅ Proven | All decisions delegate to `PolicyEngine.evaluate(PolicyContext)` at `BEFORE_TOOL_EXECUTION`. |
-| 7 | **Evidence provenance** | 🟡 Partial / Qualified | Emits `boundary.id = "spring-ai-tool-callback"`, but capped at `DECLARED` / `declared` under `0.7.6g1` (Issue `#524` deferred). |
+| 3 | **REQUIRE_APPROVAL** | ✅ Proven (Bounded) | Pre-approval refusal (`REFUSED_REQUIRE_APPROVAL`) + post-approval continuation (`SUSPENDED_REQUIRE_APPROVAL` → `continueAfterApproval`, A1–A10) proven in PR #621 (`48c5320e`). |
+| 4 | **Identity continuity** | ✅ Proven | `GovernedRunIdentity` + `correlationId` + `policyVersion` carried via `identity.*` attributes (`0.7.4b1`) and `toolCallIdDigest` audit linkage. |
+| 5 | **Failure semantics** | ✅ Proven | Governance/approval/audit unavailability fails closed (`REFUSED_GOVERNANCE_UNAVAILABLE`, `APPROVAL_UNCERTAIN_OUTCOME` post-effect). |
+| 6 | **No second policy model** | ✅ Proven | All decisions delegate to `PolicyEngine.evaluate(PolicyContext)` + existing `ApprovalGateCoordinator` / `ApprovalContinuationStore`. |
+| 7 | **Evidence provenance** | 🟡 Qualified (`DECLARED`) | Emits `boundary.id = "spring-ai-tool-callback"`, capped at `DECLARED` / `declared` under `0.7.6g1` (Issue `#524` deferred to `0.8.0`). |
 | 8 | **No projection bypass** | ✅ Proven | Writes no read-model, control-plane, or UI state; emits `AuditEngine` evidence only. |
 
 ---
