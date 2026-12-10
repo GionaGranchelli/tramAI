@@ -159,31 +159,33 @@ class RunExplorerAndSpanProjectionControllerTest {
         assertEquals(HttpStatus.FORBIDDEN, res.statusCode)
     }
 
+    private fun sampleAttempt1(): ModelAttemptObservation =
+        ModelAttemptObservation(
+            invocationId = "inv-1",
+            attempt = 1,
+            workflowRunId = "run-42",
+            correlationId = "corr-1",
+            routeIndex = 0,
+            providerId = "openai",
+            requestedModel = "gpt-4o",
+            reportedModel = null,
+            startedAt = Instant.parse("2026-12-10T00:00:00Z"),
+            completedAt = Instant.parse("2026-12-10T00:00:01Z"),
+            durationMillis = 1000L,
+            outcome = AttemptOutcome.FAILED,
+            failureCategory = "RATE_LIMIT",
+            finishReason = null,
+            finishReasonReported = false,
+            inputTokens = 100,
+            outputTokens = 0,
+            thinkingTokens = null,
+            provenance = AttemptProvenance.OBSERVED_IN_PROCESS,
+        )
+
     @Test
     fun `spans projects hierarchical spans and retry edges for governed run`() {
         val bf = StaticListableBeanFactory()
-        val obs1 =
-            ModelAttemptObservation(
-                invocationId = "inv-1",
-                attempt = 1,
-                workflowRunId = "run-42",
-                correlationId = "corr-1",
-                routeIndex = 0,
-                providerId = "openai",
-                requestedModel = "gpt-4o",
-                reportedModel = null,
-                startedAt = Instant.parse("2026-12-10T00:00:00Z"),
-                completedAt = Instant.parse("2026-12-10T00:00:01Z"),
-                durationMillis = 1000L,
-                outcome = AttemptOutcome.FAILED,
-                failureCategory = "RATE_LIMIT",
-                finishReason = null,
-                finishReasonReported = false,
-                inputTokens = 100,
-                outputTokens = 0,
-                thinkingTokens = null,
-                provenance = AttemptProvenance.OBSERVED_IN_PROCESS,
-            )
+        val obs1 = sampleAttempt1()
         val obs2 =
             obs1.copy(
                 attempt = 2,
@@ -208,7 +210,7 @@ class RunExplorerAndSpanProjectionControllerTest {
                         AttemptHistory.Available(emptyList())
                     }
 
-                override fun findByInvocation(invocationId: String): AttemptHistory = AttemptHistory.Available(emptyList())
+                override fun findByInvocation(invocationId: String) = AttemptHistory.Available(emptyList())
             }
 
         bf.addBean("timeline", SemanticTimelineQuery.of(store, null))

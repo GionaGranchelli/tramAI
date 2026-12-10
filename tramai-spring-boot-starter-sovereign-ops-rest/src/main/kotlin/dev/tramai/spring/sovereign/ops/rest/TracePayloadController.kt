@@ -22,7 +22,9 @@ import org.springframework.web.bind.annotation.RestController
  * never leaks unintentionally.
  */
 @RestController
-@RequestMapping("/tramai/sovereign/governance/runs/{workflowRunId}/invocations/{invocationId}/attempts/{attempt}/payload")
+@RequestMapping(
+    "/tramai/sovereign/governance/runs/{workflowRunId}/invocations/{invocationId}/attempts/{attempt}/payload",
+)
 @ConditionalOnProperty(prefix = "tramai.sovereign.ops", name = ["rest-control-plane-enabled"], havingValue = "true")
 internal class TracePayloadController(
     private val inspectionController: GovernanceInspectionRestController,

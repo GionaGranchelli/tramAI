@@ -28,6 +28,9 @@ internal class RunExplorerRestController(
     private val checkpointCatalog = checkpointCatalogs.ifAvailable
     private val workloadQueries = workloadQueries.ifAvailable
 
+    @Suppress("MagicNumber")
+    private val maxRunLimit: Int = 100
+
     @GetMapping
     fun listRuns(
         @RequestParam(required = false) status: String?,
@@ -35,46 +38,53 @@ internal class RunExplorerRestController(
         @RequestParam(defaultValue = "50") limit: Int,
         authority: OperatorAuthority,
     ): ResponseEntity<Any> {
-        if (!authority.holds(OperatorCapability.INSPECT_GOVERNANCE)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
-                GovernanceInspectionError("UNAUTHORIZED", "*", "missing-capability"),
-            )
-        }
-        val catalog =
-            checkpointCatalog
-                ?: return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(
-                    GovernanceInspectionError("UNAVAILABLE", "*", "run-explorer-store-unavailable"),
+        val catalog = checkpointCatalog
+        return when {
+            !authority.holds(OperatorCapability.INSPECT_GOVERNANCE) -> {
+                ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+                    GovernanceInspectionError("UNAUTHORIZED", "*", "missing-capability"),
                 )
-        val boundedLimit = limit.coerceIn(1, 100)
-        val statusFilter = status?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
-        val textFilter = query?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
-
-        val (checkpoints, identities) =
-            runBlocking<Pair<List<WorkflowCheckpoint>, List<WorkloadDeploymentIdentity>>> {
-                val cps = catalog.listCheckpoints()
-                val ids = workloadQueries?.listAuthoritative().orEmpty().map { it.exposure.identity }
-                cps to ids
             }
 
-        val summaries =
-            checkpoints
-                .map { cp -> cp.toSummary(identities) }
-                .filter { s ->
-                    (statusFilter == null || s.recoveryState.uppercase() == statusFilter) &&
-                        (
-                            textFilter == null ||
-                                s.workflowRunId.lowercase().contains(textFilter) ||
-                                s.workflowName.lowercase().contains(textFilter)
-                        )
-                }.sortedByDescending { it.savedAtEpochMillis }
+            catalog == null -> {
+                ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(
+                    GovernanceInspectionError("UNAVAILABLE", "*", "run-explorer-store-unavailable"),
+                )
+            }
 
-        return ResponseEntity.ok(
-            RunExplorerResponse(
-                status = "OK",
-                runs = summaries.take(boundedLimit),
-                total = summaries.size,
-            ),
-        )
+            else -> {
+                val boundedLimit = limit.coerceIn(1, maxRunLimit)
+                val statusFilter = status?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+                val textFilter = query?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
+
+                val (checkpoints, identities) =
+                    runBlocking<Pair<List<WorkflowCheckpoint>, List<WorkloadDeploymentIdentity>>> {
+                        val cps = catalog.listCheckpoints()
+                        val ids = workloadQueries?.listAuthoritative().orEmpty().map { it.exposure.identity }
+                        cps to ids
+                    }
+
+                val summaries =
+                    checkpoints
+                        .map { cp -> cp.toSummary(identities) }
+                        .filter { s ->
+                            (statusFilter == null || s.recoveryState.uppercase() == statusFilter) &&
+                                (
+                                    textFilter == null ||
+                                        s.workflowRunId.lowercase().contains(textFilter) ||
+                                        s.workflowName.lowercase().contains(textFilter)
+                                )
+                        }.sortedByDescending { it.savedAtEpochMillis }
+
+                ResponseEntity.ok(
+                    RunExplorerResponse(
+                        status = "OK",
+                        runs = summaries.take(boundedLimit),
+                        total = summaries.size,
+                    ),
+                )
+            }
+        }
     }
 
     private fun WorkflowCheckpoint.toSummary(identities: List<WorkloadDeploymentIdentity>): RunExplorerSummaryDto {
