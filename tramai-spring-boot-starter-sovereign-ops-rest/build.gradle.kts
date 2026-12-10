@@ -11,7 +11,9 @@ plugins {
 dependencies {
     api(project(":tramai-spring-boot-starter-sovereign-ops"))
     compileOnly(project(":tramai-control-plane"))
+    compileOnly(project(":tramai-orchestration"))
     testImplementation(project(":tramai-control-plane"))
+    testImplementation(project(":tramai-orchestration"))
 
     compileOnly(libs.spring.boot.starter.security)
     compileOnly(libs.spring.boot.starter.oauth2.resource.server)

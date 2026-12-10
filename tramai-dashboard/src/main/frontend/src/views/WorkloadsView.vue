@@ -125,12 +125,17 @@ function scopeKey(workload: Pick<WorkloadRegistrationView, 'workloadId' | 'envir
 </template>
 
 <style scoped>
-.workloads { max-width: 70rem; overflow-wrap: anywhere; }
-.workloads h1, .workloads :deep(h2) { margin-block: 0.75rem; }
-.workloads :deep(dl) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 0.5rem 1rem; }
-.workloads :deep(dt) { font-weight: 600; }
-.inventory { list-style: none; }
-.inventory li { background: white; margin-block: 0.5rem; padding: 1rem; border-radius: 0.35rem; }
-.workloads button { margin-top: 0.75rem; padding: 0.4rem 0.75rem; }
-.workloads :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.workloads { max-width: 1200px; overflow-wrap: anywhere; }
+.workloads h1 { margin: 0 0 12px; font-size: 18px; font-weight: 600; color: var(--text-primary); }
+.workloads :deep(h2) { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.workloads :deep(dl) { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 6px 12px; }
+.workloads :deep(dt) { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+.workloads :deep(dd) { margin: 0; font-size: 12px; color: var(--text-primary); font-family: 'JetBrains Mono', monospace; }
+.inventory { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.inventory li { background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 14px 16px; border-radius: 8px; }
+.inventory li a { color: var(--accent-hover); font-weight: 600; text-decoration: none; }
+.inventory li a:hover { text-decoration: underline; }
+.workloads button { margin-top: 10px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); color: var(--text-primary); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.workloads button:hover { border-color: var(--border-strong); background: var(--bg-subtle); }
+.workloads :focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>

@@ -48,10 +48,12 @@ defineProps<{ reconstruction: ReconstructionResult }>()
 </template>
 
 <style scoped>
-.panel { background: white; padding: 1rem; border-radius: 0.35rem; margin-block: 0.75rem; }
-dl { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 0.35rem 1rem; margin-block: 0.5rem; }
-dt { font-weight: 600; }
-.badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 0.25rem; background: #eef2ff; font-size: 0.8rem; }
-.note { color: #555; font-size: 0.9rem; margin-top: 0.35rem; }
-.limitation-list { padding-left: 1.25rem; }
+.panel { background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 14px 16px; border-radius: 8px; margin-block: 12px; }
+h2 { margin: 0 0 8px; font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+dl { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 6px 12px; margin-block: 6px; }
+dt { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+dd { margin: 0; font-size: 12px; color: var(--text-primary); font-family: 'JetBrains Mono', monospace; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 9999px; background: var(--accent-soft); color: var(--accent-hover); font-size: 11px; font-weight: 500; }
+.note { color: var(--text-muted); font-size: 12px; margin-top: 4px; }
+.limitation-list { padding-left: 18px; margin: 0; }
 </style>

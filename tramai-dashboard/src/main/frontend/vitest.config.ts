@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [vue()],
   test: {
     environment: 'node',
+    setupFiles: ['./src/test-setup.ts'],
     include: ['src/**/*.spec.ts'],
     clearMocks: true,
     restoreMocks: true,
