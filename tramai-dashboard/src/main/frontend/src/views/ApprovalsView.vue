@@ -142,23 +142,29 @@ function submitFilters() {
 </template>
 
 <style scoped>
-.approvals-page { max-width: 70rem; overflow-wrap: anywhere; }
-.approvals-page h1 { margin-block: 0.75rem; }
+.approvals-page { max-width: 1200px; overflow-wrap: anywhere; }
+.approvals-page h1 { margin: 0 0 12px; font-size: 18px; font-weight: 600; color: var(--text-primary); }
 .filter-form {
   display: grid;
   grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
-  gap: 0.5rem 1rem;
-  background: white;
-  padding: 1rem;
-  border-radius: 0.35rem;
-  margin-bottom: 1rem;
+  gap: 8px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  padding: 14px 16px;
+  border-radius: 8px;
+  margin-bottom: 14px;
 }
-.actions { grid-column: 1 / -1; display: flex; gap: 0.75rem; margin-top: 0.25rem; }
-.actions button, .pagination button { padding: 0.4rem 0.75rem; }
-.approval-list { list-style: none; }
-.approval-card { background: white; margin-block: 0.5rem; padding: 1rem; border-radius: 0.35rem; }
-.pagination { display: flex; gap: 0.75rem; margin-top: 0.75rem; }
-.error-banner { background: #fee2e2; color: #991b1b; padding: 0.75rem; border-radius: 0.35rem; }
-[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
-.approvals-page :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.filter-form label { font-size: 12px; color: var(--text-secondary); align-self: center; }
+.filter-form input, .filter-form select { background: var(--bg-canvas); border: 1px solid var(--border-subtle); color: var(--text-primary); border-radius: 6px; padding: 6px 10px; font-size: 12.5px; }
+.actions { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 6px; }
+.actions button, .pagination button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); color: var(--text-primary); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.actions button[type="submit"] { background: var(--accent-primary); border-color: var(--accent-primary); color: #fff; }
+.approval-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.approval-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 14px 16px; border-radius: 8px; }
+.approval-card a { color: var(--accent-hover); font-weight: 600; text-decoration: none; }
+.approval-card a:hover { text-decoration: underline; }
+.pagination { display: flex; gap: 8px; margin-top: 12px; }
+.error-banner { background: var(--sem-deny-soft); border: 1px solid rgba(239, 68, 68, 0.35); color: var(--sem-deny); padding: 10px 12px; border-radius: 6px; }
+[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
+.approvals-page :focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>

@@ -383,6 +383,7 @@ internal fun effectiveProtectedPaths(configuredPaths: List<String>): List<String
         add(GOVERNANCE_INSPECTION_ROUTE_PATTERN)
         add(WORKFLOW_CANCELLATION_ROUTE_PATTERN)
         add(CONTROL_PLANE_WORKLOAD_ROUTE_PATTERN)
+        add("/tramai/sovereign/runs/**")
     }.distinct()
 
 internal const val WORKFLOW_CANCELLATION_ROUTE_PATTERN: String =

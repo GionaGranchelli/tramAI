@@ -97,17 +97,21 @@ function trigger(action: 'approve' | 'deny') {
 </template>
 
 <style scoped>
-.panel { background: white; padding: 1rem; border-radius: 0.35rem; margin-block: 0.75rem; }
-dl { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 0.35rem 1rem; margin-block: 0.5rem; }
-dt { font-weight: 600; }
-.badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 0.25rem; background: #eef2ff; font-size: 0.85rem; }
-.decision-box { border-top: 1px solid #e5e7eb; margin-top: 1rem; padding-top: 1rem; }
-.decision-fields { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 0.5rem 1rem; margin-block: 0.5rem; }
-.actions { display: flex; gap: 0.75rem; margin-top: 0.5rem; }
-.actions button { padding: 0.4rem 0.8rem; }
-[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
-.note { color: #555; font-size: 0.9rem; margin-block: 0.35rem; }
-.error-banner { background: #fee2e2; color: #991b1b; padding: 0.75rem; border-radius: 0.35rem; margin-top: 0.75rem; }
-.success-banner { background: #dcfce7; color: #166534; padding: 0.75rem; border-radius: 0.35rem; margin-top: 0.75rem; }
-.panel :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.panel { background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 16px; border-radius: 8px; margin-block: 12px; }
+.panel h2, .panel h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+dl { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 6px 12px; margin-block: 8px; }
+dt { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+dd { margin: 0; font-size: 12px; color: var(--text-primary); font-family: 'JetBrains Mono', monospace; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 9999px; background: var(--accent-soft); color: var(--accent-hover); font-size: 11px; font-weight: 500; }
+.decision-box { border-top: 1px solid var(--border-subtle); margin-top: 14px; padding-top: 14px; }
+.decision-fields { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 8px 12px; margin-block: 8px; }
+.decision-fields label { font-size: 12px; color: var(--text-secondary); align-self: center; }
+.decision-fields input, .decision-fields textarea { background: var(--bg-canvas); border: 1px solid var(--border-subtle); color: var(--text-primary); border-radius: 6px; padding: 6px 10px; font-size: 12.5px; }
+.actions { display: flex; gap: 8px; margin-top: 10px; }
+.actions button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); color: var(--text-primary); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
+.note { color: var(--text-muted); font-size: 12px; margin-block: 6px; }
+.error-banner { background: var(--sem-deny-soft); border: 1px solid rgba(239, 68, 68, 0.35); color: var(--sem-deny); padding: 10px 12px; border-radius: 6px; margin-top: 10px; }
+.success-banner { background: var(--sem-allow-soft); border: 1px solid rgba(16, 185, 129, 0.35); color: var(--sem-allow); padding: 10px 12px; border-radius: 6px; margin-top: 10px; }
+.panel :focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>

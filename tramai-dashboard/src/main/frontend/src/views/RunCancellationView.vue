@@ -115,24 +115,28 @@ async function submit() {
 </template>
 
 <style scoped>
-.cancellation-page { max-width: 70rem; overflow-wrap: anywhere; }
-.cancellation-page h1 { margin-block: 0.75rem; }
-.note { color: #555; font-size: 0.9rem; margin-bottom: 0.75rem; }
+.cancellation-page { max-width: 1200px; overflow-wrap: anywhere; }
+.cancellation-page h1 { margin: 0 0 8px; font-size: 18px; font-weight: 600; color: var(--text-primary); }
+.note { color: var(--text-secondary); font-size: 12.5px; margin-bottom: 12px; }
 .cancel-form {
   display: grid;
   grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
-  gap: 0.5rem 1rem;
-  background: white;
-  padding: 1rem;
-  border-radius: 0.35rem;
-  margin-bottom: 1rem;
+  gap: 8px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  padding: 14px 16px;
+  border-radius: 8px;
+  margin-bottom: 14px;
 }
-.actions { grid-column: 1 / -1; margin-top: 0.25rem; }
-.actions button { padding: 0.4rem 0.75rem; }
-.panel { background: white; padding: 1rem; border-radius: 0.35rem; }
-dl { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 0.35rem 1rem; margin-top: 0.5rem; }
-dt { font-weight: 600; }
-.error-banner { background: #fee2e2; color: #991b1b; padding: 0.75rem; border-radius: 0.35rem; }
-[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
-.cancellation-page :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.cancel-form label { font-size: 12px; color: var(--text-secondary); align-self: center; }
+.cancel-form input { background: var(--bg-canvas); border: 1px solid var(--border-subtle); color: var(--text-primary); border-radius: 6px; padding: 6px 10px; font-size: 12.5px; }
+.actions { grid-column: 1 / -1; margin-top: 6px; }
+.actions button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--sem-deny); background: var(--sem-deny-soft); color: var(--sem-deny); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.panel { background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 14px 16px; border-radius: 8px; }
+dl { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 6px 12px; margin-top: 8px; }
+dt { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+dd { margin: 0; font-size: 12px; color: var(--text-primary); font-family: 'JetBrains Mono', monospace; }
+.error-banner { background: var(--sem-deny-soft); border: 1px solid rgba(239, 68, 68, 0.35); color: var(--sem-deny); padding: 10px 12px; border-radius: 6px; }
+[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
+.cancellation-page :focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>
