@@ -69,98 +69,123 @@ internal class TraceSpanProjectionController(
 
     private fun projectSpans(timeline: SemanticTimeline): TraceSpanResponse {
         val rootId = "run:${timeline.workflowRunId}"
+        return TraceSpanResponse(
+            status = "FOUND",
+            workflowRunId = timeline.workflowRunId,
+            spans = collectSpans(timeline, rootId),
+            edges = collectEdges(timeline, rootId),
+        )
+    }
+
+    private fun collectSpans(
+        timeline: SemanticTimeline,
+        rootId: String,
+    ): List<TraceSpanDto> {
         val gov = timeline.governance
-        val spans =
-            buildList {
+        return buildList {
+            add(
+                TraceSpanDto(
+                    spanId = rootId,
+                    parentSpanId = null,
+                    kind = "WORKFLOW_RUN",
+                    name = "WorkflowRun ${timeline.workflowRunId}",
+                    status = timeline.history.name,
+                    startedAt = timeline.firstAttemptAt?.toString(),
+                    metadata = mapOf("correlation" to timeline.correlation.name),
+                ),
+            )
+            if (gov is GovernanceSection.Snapshot) {
+                add(governanceGateSpan(timeline.workflowRunId, rootId, gov))
+            }
+            for (inv in timeline.invocations) {
+                val invId = "inv:${inv.invocationId}"
                 add(
                     TraceSpanDto(
-                        spanId = rootId,
-                        parentSpanId = null,
-                        kind = "WORKFLOW_RUN",
-                        name = "WorkflowRun ${timeline.workflowRunId}",
-                        status = timeline.history.name,
-                        startedAt = timeline.firstAttemptAt?.toString(),
-                        metadata = mapOf("correlation" to timeline.correlation.name),
+                        spanId = invId,
+                        parentSpanId = rootId,
+                        kind = "LLM_INVOCATION",
+                        name = "Invocation ${inv.invocationId}",
+                        status = inv.finalOutcome.name,
                     ),
                 )
-                if (gov is GovernanceSection.Snapshot) {
-                    add(
-                        TraceSpanDto(
-                            spanId = "gov:${timeline.workflowRunId}",
-                            parentSpanId = rootId,
-                            kind = "GOVERNANCE_GATE",
-                            name = "Governance Policy Gate",
-                            status = gov.view.currency.registration.name,
-                            metadata =
-                                mapOf(
-                                    "decisions" to gov.decisionKinds.joinToString(","),
-                                    "auditHead" to
-                                        gov.view.provenance.auditHeadPosition
-                                            .toString(),
-                                ),
-                        ),
-                    )
-                }
-                for (inv in timeline.invocations) {
-                    val invId = "inv:${inv.invocationId}"
-                    add(
-                        TraceSpanDto(
-                            spanId = invId,
-                            parentSpanId = rootId,
-                            kind = "LLM_INVOCATION",
-                            name = "Invocation ${inv.invocationId}",
-                            status = inv.finalOutcome.name,
-                        ),
-                    )
-                    for (attempt in inv.attempts) {
-                        add(
-                            TraceSpanDto(
-                                spanId = "attempt:${inv.invocationId}:${attempt.attempt}",
-                                parentSpanId = invId,
-                                kind = "LLM_ATTEMPT",
-                                name = "${attempt.providerId} · ${attempt.requestedModel}",
-                                status = attempt.outcome.name,
-                                startedAt = attempt.startedAt.toString(),
-                                completedAt = attempt.completedAt.toString(),
-                                durationMillis = attempt.durationMillis,
-                                metadata =
-                                    buildMap {
-                                        put("providerId", attempt.providerId)
-                                        put("requestedModel", attempt.requestedModel)
-                                        put("attempt", attempt.attempt.toString())
-                                        attempt.reportedModel?.let { put("reportedModel", it) }
-                                    },
-                            ),
-                        )
-                    }
+                for (attempt in inv.attempts) {
+                    add(attemptSpan(inv.invocationId, invId, attempt))
                 }
             }
-        val edges =
-            buildList {
-                var prevSpanId = rootId
-                if (gov is GovernanceSection.Snapshot) {
-                    val govId = "gov:${timeline.workflowRunId}"
-                    add(TraceEdgeDto(prevSpanId, govId, "GOVERNANCE", gov.decisionKinds.firstOrNull()?.name))
-                    prevSpanId = govId
-                }
-                for (inv in timeline.invocations) {
-                    var attemptPrev = prevSpanId
-                    for (attempt in inv.attempts) {
-                        val attemptId = "attempt:${inv.invocationId}:${attempt.attempt}"
-                        val isRetry = attempt.attempt > 1
-                        add(
-                            TraceEdgeDto(
-                                fromSpanId = attemptPrev,
-                                toSpanId = attemptId,
-                                kind = if (isRetry) "RETRY" else "CAUSAL",
-                                label = if (isRetry) "retry #${attempt.attempt}" else null,
-                            ),
-                        )
-                        attemptPrev = attemptId
-                    }
-                    prevSpanId = attemptPrev
-                }
-            }
-        return TraceSpanResponse("FOUND", timeline.workflowRunId, spans, edges)
+        }
     }
+
+    private fun governanceGateSpan(
+        workflowRunId: String,
+        rootId: String,
+        gov: GovernanceSection.Snapshot,
+    ): TraceSpanDto =
+        TraceSpanDto(
+            spanId = "gov:$workflowRunId",
+            parentSpanId = rootId,
+            kind = "GOVERNANCE_GATE",
+            name = "Governance Policy Gate",
+            status = gov.view.currency.registration.name,
+            metadata =
+                mapOf(
+                    "decisions" to gov.decisionKinds.joinToString(","),
+                    "auditHead" to
+                        gov.view.provenance.auditHeadPosition
+                            .toString(),
+                ),
+        )
+
+    private fun attemptSpan(
+        invocationId: String,
+        invId: String,
+        attempt: dev.tramai.core.observation.attempt.ModelAttemptObservation,
+    ): TraceSpanDto =
+        TraceSpanDto(
+            spanId = "attempt:$invocationId:${attempt.attempt}",
+            parentSpanId = invId,
+            kind = "LLM_ATTEMPT",
+            name = "${attempt.providerId} · ${attempt.requestedModel}",
+            status = attempt.outcome.name,
+            startedAt = attempt.startedAt.toString(),
+            completedAt = attempt.completedAt.toString(),
+            durationMillis = attempt.durationMillis,
+            metadata =
+                buildMap {
+                    put("providerId", attempt.providerId)
+                    put("requestedModel", attempt.requestedModel)
+                    put("attempt", attempt.attempt.toString())
+                    attempt.reportedModel?.let { put("reportedModel", it) }
+                },
+        )
+
+    private fun collectEdges(
+        timeline: SemanticTimeline,
+        rootId: String,
+    ): List<TraceEdgeDto> =
+        buildList {
+            val gov = timeline.governance
+            var prevSpanId = rootId
+            if (gov is GovernanceSection.Snapshot) {
+                val govId = "gov:${timeline.workflowRunId}"
+                add(TraceEdgeDto(prevSpanId, govId, "GOVERNANCE", gov.decisionKinds.firstOrNull()?.name))
+                prevSpanId = govId
+            }
+            for (inv in timeline.invocations) {
+                var attemptPrev = prevSpanId
+                for (attempt in inv.attempts) {
+                    val attemptId = "attempt:${inv.invocationId}:${attempt.attempt}"
+                    val isRetry = attempt.attempt > 1
+                    add(
+                        TraceEdgeDto(
+                            fromSpanId = attemptPrev,
+                            toSpanId = attemptId,
+                            kind = if (isRetry) "RETRY" else "CAUSAL",
+                            label = if (isRetry) "retry #${attempt.attempt}" else null,
+                        ),
+                    )
+                    attemptPrev = attemptId
+                }
+                prevSpanId = attemptPrev
+            }
+        }
 }
