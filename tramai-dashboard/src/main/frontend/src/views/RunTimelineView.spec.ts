@@ -303,9 +303,15 @@ describe('RunTimelineView', () => {
           governance: { type: 'NotQueried' },
         },
       })
-    const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(emptyRunPayload())
-      .mockReturnValueOnce(secondFetch)
+    let timelineCalls = 0
+    const fetcher = vi.fn<typeof fetch>(async input => {
+      const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (urlStr.includes('/spans')) {
+        return Response.json({ status: 'UNAVAILABLE', workflowRunId: 'run-42', spans: [], edges: [] }, { status: 404 })
+      }
+      timelineCalls++
+      return timelineCalls === 1 ? emptyRunPayload() : secondFetch
+    })
 
     const findRefreshButton = (container: HTMLElement) =>
       Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
@@ -324,12 +330,12 @@ describe('RunTimelineView', () => {
 
       refreshButton.click()
       await nextTick()
-      expect(fetcher).toHaveBeenCalledTimes(2)
+      expect(timelineCalls).toBe(2)
       expect(refreshButton.getAttribute('aria-disabled')).toBe('true')
       expect(view.container.querySelector('[role="status"]')?.textContent).toBe('Loading semantic run timeline…')
 
       refreshButton.click()
-      expect(fetcher).toHaveBeenCalledTimes(2)
+      expect(timelineCalls).toBe(2)
 
       resolveSecond(emptyRunPayload())
       await vi.waitFor(() => {
@@ -712,6 +718,10 @@ describe('RunTimelineView', () => {
             governance: { type: 'NotMaterialized' },
           },
         })
+      }
+      const urlStr = typeof url === 'string' ? url : url instanceof URL ? url.toString() : url.url
+      if (urlStr.includes('/spans')) {
+        return Response.json({ status: 'UNAVAILABLE', workflowRunId: 'run-42', spans: [], edges: [] }, { status: 404 })
       }
       recCalls++
       if (recCalls === 1) {

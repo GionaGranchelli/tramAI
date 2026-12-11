@@ -204,6 +204,8 @@ class DashboardControlPlaneReleaseProofE2ETest {
                     "tramai/persistence/jdbc/postgres/V7__approval_continuations_resume_retry.sql",
                     "tramai/persistence/jdbc/postgres/V8__control_plane_workload_registration.sql",
                     "tramai/persistence/jdbc/postgres/V9__model_attempt_observations.sql",
+                    "tramai/persistence/jdbc/postgres/V11__model_attempt_step_attribution.sql",
+                    "tramai/persistence/jdbc/postgres/V12__workflow_trace_events.sql",
                 )
             dataSource.connection.use { conn ->
                 conn.createStatement().use { stmt ->

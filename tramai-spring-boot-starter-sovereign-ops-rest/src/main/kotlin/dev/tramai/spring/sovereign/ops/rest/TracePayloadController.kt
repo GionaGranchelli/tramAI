@@ -1,6 +1,8 @@
 package dev.tramai.spring.sovereign.ops.rest
 
 import dev.tramai.controlplane.WorkloadControlPlaneQueries
+import dev.tramai.core.observation.attempt.AttemptPayloadRecord
+import dev.tramai.core.observation.attempt.TracePayloadStore
 import dev.tramai.core.operator.OperatorCapability
 import dev.tramai.spring.sovereign.ops.OperatorAuthority
 import org.springframework.beans.factory.ObjectProvider
@@ -12,16 +14,14 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
-import org.springframework.web.bind.annotation.RestController
 
 /**
- * Opt-in, redaction-aware LLM interaction payload endpoint for TramAI Studio (Phase 3).
+ * Unregistered payload handler retained for future work on separate payload authorization.
  *
  * Disabled by default (`tramai.sovereign.ops.trace-payloads.enabled=false`). When disabled,
  * refuses payload reads with HTTP 404 `DISABLED` so sensitive prompt/completion content
  * never leaks unintentionally.
  */
-@RestController
 @RequestMapping(
     "/tramai/sovereign/governance/runs/{workflowRunId}/invocations/{invocationId}/attempts/{attempt}/payload",
 )
@@ -107,8 +107,29 @@ internal class TracePayloadController(
                 workflowRunId = workflowRunId,
                 invocationId = invocationId,
                 attempt = attempt,
-                payload = TracePayloadRedactor.redact(raw),
+                payload = TracePayloadRedactor.redact(raw.toDto()),
             ),
         )
     }
+
+    private fun AttemptPayloadRecord.toDto(): LlmInteractionPayloadDto =
+        LlmInteractionPayloadDto(
+            invocationId = invocationId,
+            attempt = attempt,
+            systemPrompt = systemPrompt,
+            inputMessages = inputMessages.map { TraceMessageDto(it.role, it.content) },
+            rawOutput = rawOutput,
+            parsedStructuredOutput = parsedStructuredOutput,
+            structuredValidationError = structuredValidationError,
+            toolCalls =
+                toolCalls.map {
+                    TraceToolCallDto(
+                        name = it.name,
+                        argumentsJson = it.argumentsJson,
+                        resultJson = it.resultJson,
+                        policyVerdict = it.policyVerdict,
+                    )
+                },
+            redacted = redacted,
+        )
 }

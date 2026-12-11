@@ -26,8 +26,10 @@ public final class dev/tramai/sovereign/SovereignProfileConfiguration {
 	public final fun getAllowedProviders ()Ljava/util/Set;
 	public final fun getAllowedTools ()Ljava/util/Set;
 	public final fun getDeploymentMode ()Ldev/tramai/sovereign/SovereignDeploymentMode;
+	public final fun getGovernedRouting ()Ldev/tramai/security/ProviderRoutingConfiguration;
 	public final fun getProviderZones ()Ljava/util/Map;
 	public fun hashCode ()I
+	public final fun setGovernedRouting (Ldev/tramai/security/ProviderRoutingConfiguration;)V
 	public final fun toPolicyConfiguration ()Ldev/tramai/security/PolicyConfiguration;
 	public fun toString ()Ljava/lang/String;
 }

@@ -5,6 +5,7 @@ import dev.tramai.core.observation.event.RuntimeAttributes
 import dev.tramai.core.observation.event.RuntimeEvent
 import dev.tramai.core.observation.event.RuntimeEvents
 import dev.tramai.core.observation.event.RuntimeMetrics
+import dev.tramai.core.observation.workflow.WorkflowTraceEvent
 import dev.tramai.orchestration.WorkflowContext
 import dev.tramai.orchestration.WorkflowObserver
 import io.opentelemetry.api.OpenTelemetry
@@ -16,6 +17,7 @@ import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.api.trace.Tracer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /**
  * OpenTelemetry-backed [WorkflowObserver] implementation.
@@ -142,6 +144,25 @@ class OpenTelemetryWorkflowObserver(
         }
     }
 
+    internal fun recordWorkflowTraceEvent(event: WorkflowTraceEvent) {
+        val name = "tramai.workflow.trace.${event.kind.name.lowercase()}"
+        val attributes = workflowTraceAttributes(event)
+        activeWorkflows[WorkflowRunKey(event.workflowName, event.workflowRunId)]?.recordEvent(
+            name,
+            attributes,
+            event.occurredAt.toEpochMilli(),
+        )
+        metrics.events.add(
+            1,
+            workflowAttributes(
+                workflowName = event.workflowName,
+                workflowId = event.workflowRunId,
+                outcome = event.outcome,
+                extraAttributes = mapOf(RuntimeAttributes.EVENT_NAME.name to name) + attributes,
+            ),
+        )
+    }
+
     override fun onWorkflowCompleted(
         workflowName: String,
         context: WorkflowContext,
@@ -255,11 +276,45 @@ private data class ActiveWorkflowSpan(
     fun recordEvent(
         name: String,
         attributes: Map<String, Any?>,
+        occurredAtEpochMillis: Long? = null,
     ) {
-        span.addEvent(name, (baseAttributes + attributes).toOpenTelemetryAttributes())
+        val eventAttributes = (baseAttributes + attributes).toOpenTelemetryAttributes()
+        if (occurredAtEpochMillis == null) {
+            span.addEvent(name, eventAttributes)
+        } else {
+            span.addEvent(name, eventAttributes, occurredAtEpochMillis, TimeUnit.MILLISECONDS)
+        }
     }
 
     fun recordEvent(event: RuntimeEvent) {
         span.addEvent(event.name, (baseAttributes + event.attributes()).toOpenTelemetryAttributes())
     }
 }
+
+private fun workflowTraceAttributes(event: WorkflowTraceEvent): Map<String, Any?> =
+    buildMap {
+        put(RuntimeAttributes.WORKFLOW_EVENT_ID.name, event.eventId)
+        put(RuntimeAttributes.WORKFLOW_EVENT_KIND.name, event.kind.name)
+        event.stepName?.let { put(RuntimeAttributes.STEP_NAME.name, it) }
+        event.stepKind?.let { put(RuntimeAttributes.WORKFLOW_STEP_KIND.name, it) }
+        event.outcome?.let { put(RuntimeAttributes.WORKFLOW_OUTCOME.name, it) }
+        event.branchTarget?.let { put(RuntimeAttributes.WORKFLOW_BRANCH_TARGET.name, it) }
+        event.reasonCode?.let { put(RuntimeAttributes.WORKFLOW_REASON_CODE.name, it) }
+        event.durationMillis?.let { put(RuntimeAttributes.WORKFLOW_DURATION_MS.name, it) }
+        event.metadata.forEach { (key, value) ->
+            val attribute = workflowTraceAttributeName(key)
+            attribute?.let { put(it, value) }
+        }
+    }
+
+private fun workflowTraceAttributeName(key: String): String? =
+    when (key) {
+        "stepExecutionId" -> RuntimeAttributes.WORKFLOW_STEP_EXECUTION_ID.name
+        "parentStepExecutionId" -> RuntimeAttributes.WORKFLOW_STEP_PARENT_EXECUTION_ID.name
+        "predecessorExecutionIds" -> RuntimeAttributes.WORKFLOW_STEP_PREDECESSOR_EXECUTION_IDS.name
+        "persistedStepAttemptId" -> RuntimeAttributes.WORKFLOW_STEP_PERSISTED_ATTEMPT_ID.name
+        "retryOfStepAttemptId" -> RuntimeAttributes.WORKFLOW_STEP_RETRY_OF_ATTEMPT_ID.name
+        "resumeFromStepExecutionId" -> RuntimeAttributes.WORKFLOW_STEP_RESUME_FROM_EXECUTION_ID.name
+        "invocationId" -> RuntimeAttributes.WORKFLOW_INVOCATION_ID.name
+        else -> null
+    }

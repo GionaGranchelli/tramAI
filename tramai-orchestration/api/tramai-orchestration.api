@@ -727,6 +727,7 @@ public final class dev/tramai/orchestration/NoOpTramaiWorkerObserver : dev/trama
 
 public final class dev/tramai/orchestration/NoOpWorkflowObserver : dev/tramai/orchestration/WorkflowObserver {
 	public static final field INSTANCE Ldev/tramai/orchestration/NoOpWorkflowObserver;
+	public fun onBranchEvaluated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onMissedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onScheduledTick (Ljava/lang/String;Ljava/time/Instant;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onSkippedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
@@ -1511,6 +1512,7 @@ public final class dev/tramai/orchestration/WorkflowMcpException : java/lang/Run
 }
 
 public abstract interface class dev/tramai/orchestration/WorkflowObserver {
+	public fun onBranchEvaluated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onMissedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onScheduledTick (Ljava/lang/String;Ljava/time/Instant;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onSkippedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
@@ -1526,6 +1528,7 @@ public abstract interface class dev/tramai/orchestration/WorkflowObserver {
 }
 
 public final class dev/tramai/orchestration/WorkflowObserver$DefaultImpls {
+	public static fun onBranchEvaluated (Ldev/tramai/orchestration/WorkflowObserver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public static fun onMissedTick (Ldev/tramai/orchestration/WorkflowObserver;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public static fun onScheduledTick (Ldev/tramai/orchestration/WorkflowObserver;Ljava/lang/String;Ljava/time/Instant;Ldev/tramai/orchestration/WorkflowContext;)V
 	public static fun onSkippedTick (Ldev/tramai/orchestration/WorkflowObserver;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
@@ -1727,5 +1730,24 @@ public final class dev/tramai/orchestration/WorkflowStepKind : java/lang/Enum {
 
 public final class dev/tramai/orchestration/WorkflowSuspendedException : java/lang/RuntimeException {
 	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/tramai/orchestration/WorkflowTraceRecordingObserver : dev/tramai/orchestration/WorkflowObserver {
+	public fun <init> (Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;)V
+	public fun <init> (Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;Ljava/time/Clock;)V
+	public fun <init> (Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;Ljava/time/Clock;Ldev/tramai/orchestration/WorkflowObserver;)V
+	public synthetic fun <init> (Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;Ljava/time/Clock;Ldev/tramai/orchestration/WorkflowObserver;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun onBranchEvaluated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onMissedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onScheduledTick (Ljava/lang/String;Ljava/time/Instant;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onSkippedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onStepCompleted (Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onStepFailed (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onStepStarted (Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onWorkflowCompleted (Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onWorkflowEvent (Ljava/lang/String;Ldev/tramai/core/observation/event/RuntimeEvent;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onWorkflowEvent (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onWorkflowFailed (Ljava/lang/String;Ljava/lang/Throwable;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onWorkflowStarted (Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 }
 

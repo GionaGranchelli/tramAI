@@ -2,10 +2,10 @@ package dev.tramai.persistence.jdbc
 
 import dev.tramai.core.observation.attempt.AttemptAppendOutcome
 import dev.tramai.core.observation.attempt.AttemptHistory
-import dev.tramai.core.observation.attempt.AttemptObservationStore
 import dev.tramai.core.observation.attempt.AttemptOutcome
 import dev.tramai.core.observation.attempt.AttemptProvenance
 import dev.tramai.core.observation.attempt.ModelAttemptObservation
+import dev.tramai.core.observation.attempt.StepAttributedAttemptObservationStore
 import java.sql.ResultSet
 import java.sql.Timestamp
 import javax.sql.DataSource
@@ -21,8 +21,13 @@ import javax.sql.DataSource
  */
 class JdbcModelAttemptObservationStore(
     private val dataSource: DataSource,
-) : AttemptObservationStore {
-    override fun append(observation: ModelAttemptObservation): AttemptAppendOutcome =
+) : StepAttributedAttemptObservationStore {
+    override fun append(observation: ModelAttemptObservation) = appendAttributed(observation, null)
+
+    override fun appendAttributed(
+        observation: ModelAttemptObservation,
+        stepExecutionId: String?,
+    ): AttemptAppendOutcome =
         dataSource.connection.use { conn ->
             conn
                 .prepareStatement(
@@ -32,8 +37,8 @@ class JdbcModelAttemptObservationStore(
                         provider_id, requested_model, reported_model, started_at, completed_at,
                         duration_millis, outcome, failure_category, finish_reason,
                         finish_reason_reported, input_tokens, output_tokens, thinking_tokens,
-                        provenance
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        provenance, step_execution_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT (invocation_id, attempt) DO NOTHING
                     """.trimIndent(),
                 ).use { stmt ->
@@ -56,7 +61,8 @@ class JdbcModelAttemptObservationStore(
                     stmt.setNullableInt(index++, observation.inputTokens)
                     stmt.setNullableInt(index++, observation.outputTokens)
                     stmt.setNullableInt(index++, observation.thinkingTokens)
-                    stmt.setString(index, observation.provenance.name)
+                    stmt.setString(index++, observation.provenance.name)
+                    stmt.setString(index, stepExecutionId?.takeIf(String::isNotBlank))
                     if (stmt.executeUpdate() == 0) {
                         AttemptAppendOutcome.ALREADY_RECORDED
                     } else {
@@ -64,6 +70,23 @@ class JdbcModelAttemptObservationStore(
                     }
                 }
         }
+
+    override fun findStepExecutionId(
+        invocationId: String,
+        attempt: Int,
+    ): String? =
+        dataSource.connection.use { conn ->
+            conn
+                .prepareStatement(
+                    "SELECT step_execution_id FROM model_attempt_observations WHERE invocation_id = ? AND attempt = ?",
+                ).use { stmt ->
+                    stmt.setString(1, invocationId)
+                    stmt.setInt(2, attempt)
+                    stmt.executeQuery().use { rows -> rows.firstStepExecutionId() }
+                }
+        }
+
+    private fun ResultSet.firstStepExecutionId(): String? = if (next()) getString("step_execution_id") else null
 
     override fun findByWorkflowRun(workflowRunId: String): AttemptHistory = read("workflow_run_id = ?", workflowRunId)
 

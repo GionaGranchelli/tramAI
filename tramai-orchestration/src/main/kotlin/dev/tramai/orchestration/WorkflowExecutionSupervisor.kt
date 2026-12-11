@@ -373,6 +373,7 @@ internal class ExecutionTracker(
     private var preparedStepName: String? = null
     private var preparedReplayDescriptor: WorkflowStepReplayDescriptor? = null
     private var activeAttempt: StepAttemptRecord? = null
+    private var retryOfAttempt: StepAttemptRecord? = null
 
     suspend fun prepareForCheckpoint(checkpoint: WorkflowCheckpoint) {
         val replayDescriptor = binding.replayDescriptor(checkpoint, context)
@@ -389,6 +390,9 @@ internal class ExecutionTracker(
         val nextStepName = workflow.stepNameAt(checkpoint.nextStepIndex) ?: return null
         val latest = stepAttemptStore.latestStepAttempt(checkpoint.workflowId, nextStepName) ?: return null
         if (latest.status == StepAttemptStatus.UNKNOWN) {
+            if (latest.resolutionAction == StepAttemptResolutionAction.RETRY_APPROVED) {
+                synchronized(monitor) { retryOfAttempt = latest }
+            }
             return latest
         }
         if (latest.status == StepAttemptStatus.STARTED) {
@@ -401,6 +405,9 @@ internal class ExecutionTracker(
                             "checkpoint",
                 )
             stepAttemptStore.updateStepAttempt(unknown)
+            if (unknown.resolutionAction == StepAttemptResolutionAction.RETRY_APPROVED) {
+                synchronized(monitor) { retryOfAttempt = unknown }
+            }
             observability.onUnknownAttempt(
                 runId = unknown.runId,
                 stepName = unknown.stepName,
@@ -460,6 +467,13 @@ internal class ExecutionTracker(
             stepName = stepName,
             attemptId = attempt.attemptId,
             startedAtEpochMillis = attempt.startedAt,
+            retryOfAttemptId =
+                synchronized(monitor) {
+                    retryOfAttempt
+                        ?.takeIf { it.stepName == stepName }
+                        ?.also { retryOfAttempt = null }
+                        ?.attemptId
+                },
         )
     }
 

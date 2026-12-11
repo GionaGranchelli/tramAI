@@ -14,6 +14,11 @@ import dev.tramai.core.identity.WorkloadConfigurationIdentity
 import dev.tramai.core.identity.WorkloadDeploymentIdentity
 import dev.tramai.core.identity.WorkloadId
 import dev.tramai.core.identity.WorkloadMetadata
+import dev.tramai.core.observation.attempt.AttemptPayloadRecord
+import dev.tramai.core.observation.attempt.InMemoryTracePayloadStore
+import dev.tramai.core.observation.attempt.TraceMessageRecord
+import dev.tramai.core.observation.attempt.TracePayloadStore
+import dev.tramai.core.observation.attempt.TraceToolCallRecord
 import dev.tramai.core.operator.OperatorCapability
 import dev.tramai.core.operator.OperatorPrincipal
 import dev.tramai.security.governance.query.GovernanceQueryService
@@ -127,23 +132,26 @@ class TracePayloadControllerTest {
     @Test
     fun `returns redacted payload when enabled and recorded`() {
         val store =
-            TracePayloadStore { _, _, _ ->
-                LlmInteractionPayloadDto(
-                    invocationId = "inv-1",
-                    attempt = 1,
-                    systemPrompt = "You are a claims assistant. Use Bearer supersecret12345.",
-                    inputMessages = listOf(TraceMessageDto("user", "apiKey=my_secret_key_999 classify claim")),
-                    rawOutput = """{"decision":"APPROVE"}""",
-                    parsedStructuredOutput = """{"decision":"APPROVE"}""",
-                    toolCalls =
-                        listOf(
-                            TraceToolCallDto(
-                                name = "lookupClaim",
-                                argumentsJson = """{"id":"c-1"}""",
-                                resultJson = """{"amount":420}""",
-                                policyVerdict = "ALLOW",
+            InMemoryTracePayloadStore().apply {
+                recordAttemptPayload(
+                    AttemptPayloadRecord(
+                        workflowRunId = "run-42",
+                        invocationId = "inv-1",
+                        attempt = 1,
+                        systemPrompt = "You are a claims assistant. Use Bearer supersecret12345.",
+                        inputMessages = listOf(TraceMessageRecord("user", "apiKey=my_secret_key_999 classify claim")),
+                        rawOutput = """{"decision":"APPROVE"}""",
+                        parsedStructuredOutput = """{"decision":"APPROVE"}""",
+                        toolCalls =
+                            listOf(
+                                TraceToolCallRecord(
+                                    name = "lookupClaim",
+                                    argumentsJson = """{"id":"c-1"}""",
+                                    resultJson = """{"amount":420}""",
+                                    policyVerdict = "ALLOW",
+                                ),
                             ),
-                        ),
+                    ),
                 )
             }
         val ctrl = controller(enabled = true, store = store)

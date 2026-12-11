@@ -89,6 +89,13 @@ class RuntimeEventCatalogueArchitectureTest {
             "tramai.sovereign.ops.security",
             "tramai.sovereign.ops.security.enabled",
             "tramai.sovereign.persistence",
+            "tramai.sovereign.ops.trace-payloads",
+            "tramai.sovereign.identity",
+            "tramai.sovereign.identity.workload-id",
+            "tramai.sovereign.identity.configuration-id",
+            "tramai.sovereign.identity.configuration-version",
+            "tramai.sovereign.identity.environment-id",
+            "tramai.sovereign.identity.deployment-id",
         )
 
     /**

@@ -49,6 +49,7 @@ internal data class WorkflowStepExecutionServices(
     val stepAdmission: WorkflowStepAdmission? = null,
     /** Synchronous step attempt authority, when the run claims authoritative attempt lineage. */
     val stepAttemptAuthority: StepAttemptAuthority? = null,
+    val observationIdentitySource: WorkflowObservationIdentitySource = DefaultWorkflowObservationIdentitySource,
 )
 
 /**
@@ -69,6 +70,8 @@ internal data class WorkflowStepExecutionRequest<S>(
     val topLevelStepIndex: Int?,
     val resumedCheckpointMetadata: Map<String, String>?,
     val services: WorkflowStepExecutionServices,
+    val evidence: WorkflowExecutionEvidence? = null,
+    val suppressEvidence: Boolean = false,
     val executeNestedSteps: suspend (
         steps: List<InternalWorkflowStep<S>>,
         state: S,

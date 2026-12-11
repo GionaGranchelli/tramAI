@@ -11,12 +11,11 @@ import dev.tramai.core.observation.event.RuntimeAttributes
 import dev.tramai.core.observation.event.RuntimeEvent
 import dev.tramai.core.observation.event.RuntimeEvents
 import dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi
+import dev.tramai.core.observation.workflow.WorkflowStepExecutionScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
-import java.net.http.HttpClient
-import java.time.Clock
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -63,15 +62,11 @@ internal class WorkflowRunner<S, R>(
     private val steps: List<InternalWorkflowStep<S>>,
     private val resultSelector: (S) -> R,
     private val stopPolicy: StopPolicy,
-    private val clock: Clock,
-    private val externalStepExecutorResolver: ExternalStepExecutorResolver,
-    private val httpClient: HttpClient,
-    private val httpTransport: HttpTransport?,
-    private val outboundNetworkPolicy: OutboundNetworkPolicy,
-    private val failureDiagnosticObserver: WorkflowStepFailureDiagnosticObserver,
+    private val runtimeServices: WorkflowStepExecutionServices,
     private val definitionCompatibility: WorkflowDefinitionCompatibility,
 ) {
-    private val stepExecutor = WorkflowStepExecutor<S>(name, failureDiagnosticObserver)
+    private val stepExecutor = WorkflowStepExecutor<S>(name, runtimeServices.failureDiagnosticObserver)
+    private val completionTarget = WorkflowCompletionTarget(name, resultSelector)
 
     suspend fun run(
         initialState: S,
@@ -95,18 +90,21 @@ internal class WorkflowRunner<S, R>(
                         context = context,
                         observer = isolatedObserver,
                         workflowDefinitionCompatibility = definitionCompatibility,
-                        clock = clock,
+                        clock = runtimeServices.clock,
                         governedRunIdentity = governedRunIdentity,
                     ),
                 )
-            persistenceSession?.saveCheckpoint(
-                state = initialState,
-                nextStepIndex = 0,
-                lastCompletedStepName = null,
-                stepExecutions = stepCounter.stepExecutions,
-            )
+            saveInitialWorkflowCheckpoint(persistenceSession, initialState, stepCounter.stepExecutions)
             val finalState =
-                withContext(effectAdmissionContext(persistenceSession, governedRunIdentity, context)) {
+                withContext(
+                    workflowEffectAdmissionContext(
+                        workflowName = name,
+                        runtimeServices = runtimeServices,
+                        persistenceSession = persistenceSession,
+                        governedRunIdentity = governedRunIdentity,
+                        context = context,
+                    ),
+                ) {
                     executeTopLevelSteps(
                         startIndex = 0,
                         state = initialState,
@@ -121,9 +119,7 @@ internal class WorkflowRunner<S, R>(
                             ),
                     )
                 }
-            persistenceSession?.complete(workflowName = name, context = context)
-            isolatedObserver.onWorkflowCompleted(name, context)
-            resultSelector(finalState)
+            completeWorkflowRun(completionTarget, finalState, persistenceSession, isolatedObserver, context)
         } catch (suspended: WorkflowSuspendedException) {
             failSuspended(suspended, persistenceSession, isolatedObserver, context)
         } catch (error: CancellationException) {
@@ -147,31 +143,31 @@ internal class WorkflowRunner<S, R>(
         // Phases 1-2: load the run's own checkpoint and validate every continuity
         // precondition. Read-only — a failure here has mutated nothing.
         val (checkpoint, persistedDefinitionCompatibility) =
-            loadResumeCheckpoint(
-                context = context,
-                persistence = persistence,
-                governedRunIdentity = governedRunIdentity,
-            )
-        emitResumeStarted(context, isolatedObserver, checkpoint, persistedDefinitionCompatibility)
+            loadResumeCheckpoint(context, persistence, governedRunIdentity, isolatedObserver)
         // Phase 3: establish the session that will checkpoint the resumed run.
-        val persistenceSession: WorkflowPersistenceSession<S> =
-            persistence.session(
-                WorkflowSessionInputs(
-                    workflowName = name,
-                    context = context,
-                    observer = isolatedObserver,
-                    workflowDefinitionCompatibility = definitionCompatibility,
-                    clock = clock,
-                    governedRunIdentity = governedRunIdentity,
-                ),
-                initialRevision = checkpoint.revision,
-                initialGeneration = checkpoint.checkpointGeneration,
+        val sessionInputs =
+            WorkflowSessionInputs(
+                name,
+                context,
+                isolatedObserver,
+                definitionCompatibility,
+                runtimeServices.clock,
+                governedRunIdentity,
             )
+        val session = persistence.session(sessionInputs, checkpoint.revision, checkpoint.checkpointGeneration)
         // Phase 4: execute the remaining steps.
         return try {
             val resumedState = persistence.stateCodec.decode(checkpoint.statePayload)
             val finalState =
-                withContext(effectAdmissionContext(persistenceSession, governedRunIdentity, context)) {
+                withContext(
+                    workflowEffectAdmissionContext(
+                        workflowName = name,
+                        runtimeServices = runtimeServices,
+                        persistenceSession = session,
+                        governedRunIdentity = governedRunIdentity,
+                        context = context,
+                    ),
+                ) {
                     executeTopLevelSteps(
                         startIndex = checkpoint.nextStepIndex,
                         state = resumedState,
@@ -184,50 +180,24 @@ internal class WorkflowRunner<S, R>(
                             WorkflowExecutionFrame(
                                 context = context,
                                 observer = isolatedObserver,
-                                persistenceSession = persistenceSession,
+                                persistenceSession = session,
                                 resumedCheckpointMetadata = checkpoint.metadata,
                                 governedRunIdentity = governedRunIdentity,
                             ),
                     )
                 }
-            persistenceSession.complete(workflowName = name, context = context)
-            isolatedObserver.onWorkflowCompleted(name, context)
-            resultSelector(finalState)
+            completeWorkflowRun(completionTarget, finalState, session, isolatedObserver, context)
         } catch (suspended: WorkflowSuspendedException) {
-            failSuspended(suspended, persistenceSession, isolatedObserver, context)
+            failSuspended(suspended, session, isolatedObserver, context)
         } catch (error: CancellationException) {
             withContext(NonCancellable) {
-                persistenceSession.runCatchingAbort(error)
+                session.runCatchingAbort(error)
             }
             throw error
         } catch (error: Throwable) {
             error.rethrowIfCancellation()
-            failRun(error, persistenceSession, isolatedObserver, context)
+            failRun(error, session, isolatedObserver, context)
         }
-    }
-
-    /** Resume telemetry: the run has started again and its checkpoint has been read. */
-    private fun emitResumeStarted(
-        context: WorkflowContext,
-        observer: WorkflowObserver,
-        checkpoint: WorkflowCheckpoint,
-        persistedDefinitionCompatibility: WorkflowDefinitionCompatibility,
-    ) {
-        observer.onWorkflowStarted(name, context)
-        observer.emitWorkflowEvent(
-            workflowName = name,
-            context = context,
-            event =
-                RuntimeEvent.of(RuntimeEvents.WORKFLOW_CHECKPOINT_LOADED) {
-                    set(RuntimeAttributes.WORKFLOW_ID_BARE, checkpoint.workflowId)
-                    set(RuntimeAttributes.NEXT_STEP_INDEX, checkpoint.nextStepIndex.toLong())
-                    set(RuntimeAttributes.STEP_EXECUTIONS, checkpoint.stepExecutions.toLong())
-                    set(RuntimeAttributes.REVISION, checkpoint.revision)
-                    set(RuntimeAttributes.HAS_LAST_COMPLETED_STEP, checkpoint.lastCompletedStepName != null)
-                    set(RuntimeAttributes.DEFINITION_VERSION, persistedDefinitionCompatibility.version)
-                    set(RuntimeAttributes.DEFINITION_DIGEST_ALGORITHM, persistedDefinitionCompatibility.digestAlgorithm)
-                },
-        )
     }
 
     /**
@@ -261,6 +231,7 @@ internal class WorkflowRunner<S, R>(
         context: WorkflowContext,
         persistence: WorkflowPersistence<S>,
         governedRunIdentity: GovernedRunIdentity?,
+        observer: FailureIsolatingWorkflowObserver,
     ): Pair<WorkflowCheckpoint, WorkflowDefinitionCompatibility> {
         val checkpoint =
             persistence.checkpointStore.load(name, context.workflowId)
@@ -287,6 +258,7 @@ internal class WorkflowRunner<S, R>(
             persisted = persistedDefinitionCompatibility,
             current = definitionCompatibility,
         )
+        emitResumeStarted(name, context, observer, checkpoint, persistedDefinitionCompatibility)
         return checkpoint to persistedDefinitionCompatibility
     }
 
@@ -297,57 +269,104 @@ internal class WorkflowRunner<S, R>(
         frame: WorkflowExecutionFrame<S>,
     ): S {
         var currentState = state
+        var predecessorExecutionId =
+            frame.resumedCheckpointMetadata
+                ?.takeIf { startIndex > 0 }
+                ?.get(LAST_COMPLETED_STEP_EXECUTION_ID_METADATA_KEY)
+        val needsEvidence =
+            frame.observer.needsExecutionEvidence() || currentCoroutineContext()[WorkflowStepExecutionScope] != null
         val services =
-            executionServices().copy(
+            runtimeServices.copy(
                 stepAdmission = frame.persistenceSession?.stepAdmission(),
                 stepAttemptAuthority = resolveStepAttemptAuthority(frame),
             )
         for (index in startIndex until steps.size) {
             val step = steps[index]
-            val request =
-                WorkflowStepExecutionRequest(
+            val evidence = topLevelEvidence(index, startIndex, predecessorExecutionId, needsEvidence, frame)
+            val execution =
+                TopLevelStepExecution(
                     workflowName = name,
-                    state = currentState,
-                    context = frame.context,
-                    observer = frame.observer,
+                    step = step,
                     stepCounter = stepCounter,
-                    persistenceSession = frame.persistenceSession,
-                    topLevelStepIndex = index,
-                    resumedCheckpointMetadata = if (index == startIndex) frame.resumedCheckpointMetadata else null,
-                    services = services,
-                    executeNestedSteps = { nestedSteps, nestedState ->
-                        executeSteps(
-                            steps = nestedSteps,
-                            state = nestedState,
-                            context = frame.context,
-                            observer = frame.observer,
-                            stepCounter = stepCounter,
-                            services = services,
-                        )
-                    },
+                    frame = frame,
+                    index = index,
+                    state = currentState,
+                    needsEvidence = needsEvidence,
+                    evidence = evidence,
+                    resumedCheckpointMetadata =
+                        if (index == startIndex) frame.resumedCheckpointMetadata else null,
                 )
+            val request = executeTopLevelStep(services, execution)
             val stepResult =
                 if (frame.governedRunIdentity == null) {
                     stepExecutor.executeStep(step, request)
                 } else {
                     withContext(governedStepContext(name, frame)) { stepExecutor.executeStep(step, request) }
                 }
-            when (val result = stepResult) {
-                is WorkflowStepExecutionResult.Completed -> currentState = result.state
-
-                WorkflowStepExecutionResult.Suspended -> throw WorkflowSuspendedException(
-                    "Workflow '$name' suspended at step '${step.name}' for workflowId='${frame.context.workflowId}'",
-                )
-            }
-            frame.persistenceSession?.saveCheckpoint(
-                state = currentState,
-                nextStepIndex = index + 1,
-                lastCompletedStepName = step.name,
-                stepExecutions = stepCounter.stepExecutions,
-            )
+            currentState =
+                completeTopLevelStep(execution, stepResult)
+            predecessorExecutionId = evidence?.executionId
         }
         return currentState
     }
+
+    private fun topLevelEvidence(
+        index: Int,
+        startIndex: Int,
+        predecessorExecutionId: String?,
+        needsEvidence: Boolean,
+        frame: WorkflowExecutionFrame<S>,
+    ): WorkflowExecutionEvidence? {
+        if (!needsEvidence || frame.context.workflowId.isBlank()) return null
+        val resumeFromExecutionId =
+            if (index == startIndex) {
+                frame.resumedCheckpointMetadata?.get(SUSPENDED_STEP_EXECUTION_ID_METADATA_KEY)
+            } else {
+                null
+            }
+        return newWorkflowExecutionEvidence(
+            runId = frame.context.workflowId,
+            lineage =
+                WorkflowExecutionLineage(
+                    parentExecutionId = null,
+                    predecessorExecutionIds = listOfNotNull(predecessorExecutionId),
+                    resumeFromExecutionId = resumeFromExecutionId,
+                ),
+            observer = frame.observer,
+            source = runtimeServices.observationIdentitySource,
+        )
+    }
+
+    private fun executeTopLevelStep(
+        services: WorkflowStepExecutionServices,
+        execution: TopLevelStepExecution<S>,
+    ): WorkflowStepExecutionRequest<S> =
+        WorkflowStepExecutionRequest(
+            workflowName = execution.workflowName,
+            state = execution.state,
+            context = execution.frame.context,
+            observer = execution.frame.observer,
+            stepCounter = execution.stepCounter,
+            persistenceSession = execution.frame.persistenceSession,
+            topLevelStepIndex = execution.index,
+            resumedCheckpointMetadata = execution.resumedCheckpointMetadata,
+            services = services,
+            evidence = execution.evidence,
+            suppressEvidence =
+                execution.frame.context.workflowId
+                    .isBlank() ||
+                    (execution.needsEvidence && execution.evidence == null),
+            executeNestedSteps = { nestedSteps, nestedState ->
+                executeSteps(
+                    steps = nestedSteps,
+                    state = nestedState,
+                    context = execution.frame.context,
+                    observer = execution.frame.observer,
+                    stepCounter = execution.stepCounter,
+                    services = services,
+                )
+            },
+        )
 
     private suspend fun executeSteps(
         steps: List<InternalWorkflowStep<S>>,
@@ -358,7 +377,26 @@ internal class WorkflowRunner<S, R>(
         services: WorkflowStepExecutionServices,
     ): S {
         var currentState = state
+        val coroutineContext = currentCoroutineContext()
+        val parentEvidence = coroutineContext[WorkflowEvidenceScope]?.evidence
+        var predecessorExecutionId = parentEvidence?.executionId?.takeIf { parentEvidence.selectedBranch != null }
+        val needsEvidence = observer.needsExecutionEvidence() || coroutineContext[WorkflowStepExecutionScope] != null
         for (step in steps) {
+            val evidence =
+                if (needsEvidence && context.workflowId.isNotBlank()) {
+                    newWorkflowExecutionEvidence(
+                        runId = context.workflowId,
+                        lineage =
+                            WorkflowExecutionLineage(
+                                parentExecutionId = parentEvidence?.executionId,
+                                predecessorExecutionIds = listOfNotNull(predecessorExecutionId),
+                            ),
+                        observer = observer,
+                        source = runtimeServices.observationIdentitySource,
+                    )
+                } else {
+                    null
+                }
             val request =
                 WorkflowStepExecutionRequest(
                     workflowName = name,
@@ -370,6 +408,8 @@ internal class WorkflowRunner<S, R>(
                     topLevelStepIndex = null,
                     resumedCheckpointMetadata = null,
                     services = services,
+                    evidence = evidence,
+                    suppressEvidence = context.workflowId.isBlank() || (needsEvidence && evidence == null),
                     executeNestedSteps = { nestedSteps, nestedState ->
                         executeSteps(
                             steps = nestedSteps,
@@ -381,25 +421,12 @@ internal class WorkflowRunner<S, R>(
                         )
                     },
                 )
-            when (val result = stepExecutor.executeStep(step, request)) {
-                is WorkflowStepExecutionResult.Completed -> currentState = result.state
-
-                WorkflowStepExecutionResult.Suspended -> throw WorkflowSuspendedException(
-                    "Workflow '$name' suspended at nested step '${step.name}', but nested checkpoint suspension is not supported",
-                )
-            }
+            val stepResult = stepExecutor.executeStep(step, request)
+            currentState = executeNestedWorkflowStep(stepResult, step, name)
+            predecessorExecutionId = evidence?.executionId
         }
         return currentState
     }
-
-    private fun executionServices(): WorkflowStepExecutionServices =
-        WorkflowStepExecutionServices(
-            clock = clock,
-            httpTransport = httpTransport ?: JdkHttpTransport(httpClient),
-            outboundNetworkPolicy = outboundNetworkPolicy,
-            externalStepExecutorResolver = externalStepExecutorResolver,
-            failureDiagnosticObserver = failureDiagnosticObserver,
-        )
 
     /**
      * Terminal failure handling for one run: a cancellation aborts under [NonCancellable]
@@ -416,36 +443,35 @@ internal class WorkflowRunner<S, R>(
         observer.onWorkflowFailed(name, error, context)
         throw error
     }
+}
 
-    // The effect authorities for one run, established for the whole step execution. A governed run never sends or
-    // starts anything unfenced: with no session to admit against it gets capabilities that only refuse, so "no
-    // authority installed" is never read as permission. An ordinary run gets nulls and keeps dispatching as before.
-    private fun effectAdmissionContext(
-        persistenceSession: WorkflowPersistenceSession<S>?,
-        governedRunIdentity: GovernedRunIdentity?,
-        context: WorkflowContext,
-    ): CoroutineContext {
-        val effects = persistenceSession?.effectAdmissions()
-        val refusing = governedRunIdentity?.let { refusingEffectAdmissions(name, context.workflowId) }
-        val process = effects?.process ?: refusing?.process
-        val http = effects?.http ?: refusing?.http
-        val mcp = effects?.mcp ?: refusing?.mcp
-        val external = effects?.external ?: refusing?.external
-        val evidenceStore =
-            if (governedRunIdentity == null) {
-                null
-            } else {
-                persistenceSession?.persistence?.evidenceStore
-                    ?: persistenceSession?.persistence?.checkpointStore.resolveEvidenceStore()
-            }
-        // One context, four authorities: the process, HTTP, MCP and external-executor capabilities are separate types,
-        // and each dispatch site asks only its own. All are installed here so no run has to remember the next one.
-        return WorkflowProcessAdmissionScope(process) +
-            WorkflowHttpAdmissionScope(http) +
-            WorkflowMcpAdmissionScope(mcp) +
-            WorkflowExternalAdmissionScope(external) +
-            WorkflowEffectEvidenceStoreScope(evidenceStore, clock)
-    }
+// Effect authorities are installed for the whole step execution. Governed runs fail closed
+// when no session can admit the effect; ordinary runs keep their existing dispatch behavior.
+private fun <S> workflowEffectAdmissionContext(
+    workflowName: String,
+    runtimeServices: WorkflowStepExecutionServices,
+    persistenceSession: WorkflowPersistenceSession<S>?,
+    governedRunIdentity: GovernedRunIdentity?,
+    context: WorkflowContext,
+): CoroutineContext {
+    val effects = persistenceSession?.effectAdmissions()
+    val refusing = governedRunIdentity?.let { refusingEffectAdmissions(workflowName, context.workflowId) }
+    val process = effects?.process ?: refusing?.process
+    val http = effects?.http ?: refusing?.http
+    val mcp = effects?.mcp ?: refusing?.mcp
+    val external = effects?.external ?: refusing?.external
+    val evidenceStore =
+        if (governedRunIdentity == null) {
+            null
+        } else {
+            persistenceSession?.persistence?.evidenceStore
+                ?: persistenceSession?.persistence?.checkpointStore.resolveEvidenceStore()
+        }
+    return WorkflowProcessAdmissionScope(process) +
+        WorkflowHttpAdmissionScope(http) +
+        WorkflowMcpAdmissionScope(mcp) +
+        WorkflowExternalAdmissionScope(external) +
+        WorkflowEffectEvidenceStoreScope(evidenceStore, runtimeServices.clock)
 }
 
 /**
@@ -464,3 +490,116 @@ internal data class WorkflowExecutionFrame<S>(
     val resumedCheckpointMetadata: Map<String, String>?,
     val governedRunIdentity: GovernedRunIdentity?,
 )
+
+private data class TopLevelStepExecution<S>(
+    val workflowName: String,
+    val step: InternalWorkflowStep<S>,
+    val stepCounter: StepCounter,
+    val frame: WorkflowExecutionFrame<S>,
+    val index: Int,
+    val state: S,
+    val needsEvidence: Boolean,
+    val evidence: WorkflowExecutionEvidence?,
+    val resumedCheckpointMetadata: Map<String, String>?,
+)
+
+private suspend fun <S> saveInitialWorkflowCheckpoint(
+    session: WorkflowPersistenceSession<S>?,
+    state: S,
+    stepExecutions: Int,
+) {
+    session?.saveCheckpoint(
+        state = state,
+        nextStepIndex = 0,
+        lastCompletedStepName = null,
+        stepExecutions = stepExecutions,
+    )
+}
+
+private suspend fun <S> completeTopLevelStep(
+    execution: TopLevelStepExecution<S>,
+    stepResult: WorkflowStepExecutionResult<S>,
+): S {
+    val step = execution.step
+    val frame = execution.frame
+    val nextState =
+        when (stepResult) {
+            is WorkflowStepExecutionResult.Completed -> stepResult.state
+
+            WorkflowStepExecutionResult.Suspended -> throw WorkflowSuspendedException(
+                "Workflow '${execution.workflowName}' suspended at step '${step.name}' " +
+                    "for workflowId='${frame.context.workflowId}'",
+            )
+        }
+    frame.persistenceSession?.saveCheckpoint(
+        state = nextState,
+        nextStepIndex = execution.index + 1,
+        lastCompletedStepName = step.name,
+        stepExecutions = execution.stepCounter.stepExecutions,
+        extraMetadata =
+            execution.evidence
+                ?.executionId
+                ?.let { mapOf(LAST_COMPLETED_STEP_EXECUTION_ID_METADATA_KEY to it) }
+                .orEmpty(),
+    )
+    return nextState
+}
+
+private fun <S> executeNestedWorkflowStep(
+    result: WorkflowStepExecutionResult<S>,
+    step: InternalWorkflowStep<S>,
+    workflowName: String,
+): S =
+    when (result) {
+        is WorkflowStepExecutionResult.Completed -> {
+            result.state
+        }
+
+        WorkflowStepExecutionResult.Suspended -> {
+            throw WorkflowSuspendedException(
+                "Workflow '$workflowName' suspended at nested step '${step.name}', " +
+                    "but nested checkpoint suspension is not supported",
+            )
+        }
+    }
+
+private fun emitResumeStarted(
+    workflowName: String,
+    context: WorkflowContext,
+    observer: WorkflowObserver,
+    checkpoint: WorkflowCheckpoint,
+    persistedDefinitionCompatibility: WorkflowDefinitionCompatibility,
+) {
+    observer.onWorkflowStarted(workflowName, context)
+    observer.emitWorkflowEvent(
+        workflowName = workflowName,
+        context = context,
+        event =
+            RuntimeEvent.of(RuntimeEvents.WORKFLOW_CHECKPOINT_LOADED) {
+                set(RuntimeAttributes.WORKFLOW_ID_BARE, checkpoint.workflowId)
+                set(RuntimeAttributes.NEXT_STEP_INDEX, checkpoint.nextStepIndex.toLong())
+                set(RuntimeAttributes.STEP_EXECUTIONS, checkpoint.stepExecutions.toLong())
+                set(RuntimeAttributes.REVISION, checkpoint.revision)
+                set(RuntimeAttributes.HAS_LAST_COMPLETED_STEP, checkpoint.lastCompletedStepName != null)
+                set(RuntimeAttributes.DEFINITION_VERSION, persistedDefinitionCompatibility.version)
+                set(RuntimeAttributes.DEFINITION_DIGEST_ALGORITHM, persistedDefinitionCompatibility.digestAlgorithm)
+            },
+    )
+}
+
+private data class WorkflowCompletionTarget<S, R>(
+    val workflowName: String,
+    val resultSelector: (S) -> R,
+)
+
+private suspend fun <S, R> completeWorkflowRun(
+    target: WorkflowCompletionTarget<S, R>,
+    state: S,
+    persistenceSession: WorkflowPersistenceSession<S>?,
+    observer: FailureIsolatingWorkflowObserver,
+    context: WorkflowContext,
+): R {
+    persistenceSession?.complete(workflowName = target.workflowName, context = context)
+    observer.onWorkflowCompleted(target.workflowName, context)
+    return target.resultSelector(state)
+}

@@ -74,6 +74,7 @@ class TimelineReconstructionPersistenceTest {
             }
         migrate("tramai/security/governance/postgres/V1__governance_projection_read_model.sql")
         migrate("tramai/persistence/jdbc/postgres/V9__model_attempt_observations.sql")
+        migrate("tramai/persistence/jdbc/postgres/V11__model_attempt_step_attribution.sql")
     }
 
     @AfterAll

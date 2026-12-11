@@ -1,7 +1,8 @@
 package dev.tramai.spring.sovereign.ops.rest
 
 import dev.tramai.controlplane.WorkloadControlPlaneQueries
-import dev.tramai.core.identity.WorkloadDeploymentIdentity
+import dev.tramai.core.observation.workflow.WorkflowTraceEventKind
+import dev.tramai.core.observation.workflow.WorkflowTraceEventStore
 import dev.tramai.core.operator.OperatorCapability
 import dev.tramai.orchestration.WorkflowCheckpoint
 import dev.tramai.orchestration.WorkflowCheckpointCatalog
@@ -23,10 +24,11 @@ import org.springframework.web.bind.annotation.RestController
 @ConditionalOnProperty(prefix = "tramai.sovereign.ops", name = ["rest-control-plane-enabled"], havingValue = "true")
 internal class RunExplorerRestController(
     checkpointCatalogs: ObjectProvider<WorkflowCheckpointCatalog>,
-    workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
+    @Suppress("UNUSED_PARAMETER") workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
+    stepEventStores: ObjectProvider<WorkflowTraceEventStore>? = null,
 ) {
     private val checkpointCatalog = checkpointCatalogs.ifAvailable
-    private val workloadQueries = workloadQueries.ifAvailable
+    private val stepEventStore = stepEventStores?.ifAvailable
 
     @Suppress("MagicNumber")
     private val maxRunLimit: Int = 100
@@ -57,16 +59,11 @@ internal class RunExplorerRestController(
                 val statusFilter = status?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
                 val textFilter = query?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
 
-                val (checkpoints, identities) =
-                    runBlocking<Pair<List<WorkflowCheckpoint>, List<WorkloadDeploymentIdentity>>> {
-                        val cps = catalog.listCheckpoints()
-                        val ids = workloadQueries?.listAuthoritative().orEmpty().map { it.exposure.identity }
-                        cps to ids
-                    }
+                val checkpoints = runBlocking { catalog.listCheckpoints() }
 
                 val summaries =
                     checkpoints
-                        .map { cp -> cp.toSummary(identities) }
+                        .map { cp -> cp.toSummary() }
                         .filter { s ->
                             (statusFilter == null || s.recoveryState.uppercase() == statusFilter) &&
                                 (
@@ -87,27 +84,29 @@ internal class RunExplorerRestController(
         }
     }
 
-    private fun WorkflowCheckpoint.toSummary(identities: List<WorkloadDeploymentIdentity>): RunExplorerSummaryDto {
-        val metaWorkloadId = metadata["workloadId"]
-        val matched =
-            if (metaWorkloadId != null) {
-                identities.singleOrNull { it.workloadId.value == metaWorkloadId }
-            } else {
-                identities.singleOrNull()
-            }
-        return RunExplorerSummaryDto(
+    private fun WorkflowCheckpoint.toSummary(): RunExplorerSummaryDto =
+        RunExplorerSummaryDto(
             workflowRunId = workflowId,
             workflowName = workflowName,
-            recoveryState = recoveryState::class.simpleName ?: recoveryState.toString(),
+            recoveryState = resolveRecoveryStatus(),
             nextStepIndex = nextStepIndex,
             stepExecutions = stepExecutions,
             lastCompletedStepName = lastCompletedStepName,
             savedAtEpochMillis = savedAtEpochMillis,
-            workloadId = metaWorkloadId ?: matched?.workloadId?.value,
-            environmentId = metadata["environmentId"] ?: matched?.environmentId?.value,
-            deploymentId = metadata["deploymentId"] ?: matched?.deploymentId?.value,
-            configurationId = metadata["configurationId"] ?: matched?.configuration?.id?.value,
-            configurationVersion = metadata["configurationVersion"] ?: matched?.configuration?.version?.value,
+            workloadId = metadata["checkpoint.identity.workload"],
+            environmentId = metadata["checkpoint.identity.environment"],
+            deploymentId = metadata["checkpoint.identity.deployment"],
+            configurationId = metadata["checkpoint.identity.configuration"],
+            configurationVersion = metadata["checkpoint.identity.configuration_version"],
         )
+
+    private fun WorkflowCheckpoint.resolveRecoveryStatus(): String {
+        val terminalEvent =
+            stepEventStore?.findByWorkflowRun(workflowId)?.lastOrNull {
+                it.kind == WorkflowTraceEventKind.WORKFLOW_COMPLETED ||
+                    it.kind == WorkflowTraceEventKind.WORKFLOW_FAILED ||
+                    it.kind == WorkflowTraceEventKind.WORKFLOW_CANCELLED
+            }
+        return terminalEvent?.outcome ?: recoveryState::class.simpleName ?: recoveryState.toString()
     }
 }

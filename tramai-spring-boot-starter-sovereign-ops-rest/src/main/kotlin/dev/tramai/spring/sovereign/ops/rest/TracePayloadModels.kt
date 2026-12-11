@@ -32,11 +32,3 @@ internal data class TracePayloadResponse(
     val payload: LlmInteractionPayloadDto? = null,
     val reasonCode: String? = null,
 )
-
-internal fun interface TracePayloadStore {
-    fun findAttemptPayload(
-        workflowRunId: String,
-        invocationId: String,
-        attempt: Int,
-    ): LlmInteractionPayloadDto?
-}
