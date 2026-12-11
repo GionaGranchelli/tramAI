@@ -9,6 +9,7 @@ const props = defineProps<{
   node: StudioNodeData | null
   payload?: LlmInteractionPayload | null
   payloadStatus?: 'IDLE' | 'LOADING' | 'FOUND' | 'DISABLED' | 'NOT_RECORDED' | 'ERROR'
+  payloadError?: string | null
 }>()
 
 type InspectorTab = 'interaction' | 'tools' | 'governance' | 'telemetry' | 'raw'
@@ -167,7 +168,9 @@ async function copyJson() {
                   {{
                     payloadStatus === 'DISABLED'
                       ? 'Trace payload capture is disabled (tramai.sovereign.ops.trace-payloads.enabled=false).'
-                      : 'No prompt/completion payload recorded for this attempt.'
+                      : payloadStatus === 'ERROR'
+                        ? payloadError || 'Failed to load prompt/completion payload.'
+                        : 'No prompt/completion payload recorded for this attempt.'
                   }}
                 </p>
               </div>
@@ -195,7 +198,14 @@ async function copyJson() {
         </section>
 
         <section v-else-if="activeTab === 'tools'" class="tab-section">
-          <div v-if="payload && payload.toolCalls.length" class="tool-list">
+          <p v-if="payloadStatus === 'LOADING'" class="muted">Loading tool call payloads…</p>
+          <p v-else-if="payloadStatus === 'DISABLED'" class="muted">
+            Tool call payload capture is disabled (tramai.sovereign.ops.trace-payloads.enabled=false).
+          </p>
+          <p v-else-if="payloadStatus === 'ERROR'" class="muted">
+            {{ payloadError || 'Failed to load tool call payloads.' }}
+          </p>
+          <div v-else-if="payload && payload.toolCalls.length" class="tool-list">
             <div v-for="(tc, idx) in payload.toolCalls" :key="idx" class="tool-card">
               <div class="tool-head">
                 <strong class="mono">{{ tc.name }}</strong>

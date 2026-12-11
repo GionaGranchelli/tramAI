@@ -22,6 +22,9 @@ import dev.tramai.core.model.ModelResponse
 import dev.tramai.core.observation.NoOpOperationObserver
 import dev.tramai.core.observation.NoOpToolFailureDiagnosticObserver
 import dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi
+import dev.tramai.core.observation.workflow.WorkflowStepAttributionSuppressionScope
+import dev.tramai.core.observation.workflow.WorkflowStepExecutionIdentity
+import dev.tramai.core.observation.workflow.WorkflowStepExecutionScope
 import dev.tramai.core.policy.NoOpPolicyDecisionAuditEmitter
 import dev.tramai.core.policy.PolicyContext
 import dev.tramai.core.policy.PolicyDecision
@@ -56,6 +59,20 @@ import java.util.concurrent.CopyOnWriteArrayList
  * `EngineExecutionIdentity.workflowRunId == the canonical RunId` on the governed path.
  */
 class GovernedRunScopeIdentityTest {
+    @Test
+    fun `blocking proxy preserves suppression across dispatcher changes`() =
+        runBlocking<Unit> {
+            val provider = ObservingProvider()
+            val service = buildEngine(GeneratedRunIdSource("legacy"), provider).create(ScopeIdentityService::class)
+            val step = WorkflowStepExecutionIdentity("outer", "step")
+            withContext(WorkflowStepExecutionScope(step) + WorkflowStepAttributionSuppressionScope(true)) {
+                service.answerBlocking("hello")
+            }
+            assertThat(provider.observedSteps).containsExactly(null)
+            assertThat(provider.observedSuppression).containsExactly(true)
+            Unit
+        }
+
     @AiService
     interface ScopeIdentityService {
         @Operation(prompt = "Answer", model = "logical-model")
@@ -106,9 +123,14 @@ class GovernedRunScopeIdentityTest {
         private val failWith: Throwable? = null,
     ) : ModelProvider {
         val observedIdentities = CopyOnWriteArrayList<GovernedRunIdentity?>()
+        val observedSteps = CopyOnWriteArrayList<WorkflowStepExecutionIdentity?>()
+        val observedSuppression = CopyOnWriteArrayList<Boolean>()
 
         override suspend fun complete(request: ModelRequest): ModelResponse {
             observedIdentities += GovernedRunScope.currentThreadIdentity()
+            observedSteps += withContext(Dispatchers.IO) { WorkflowStepExecutionScope.currentThreadIdentity() }
+            observedSuppression +=
+                withContext(Dispatchers.IO) { WorkflowStepAttributionSuppressionScope.isThreadSuppressed() }
             failWith?.let { throw it }
             return ModelResponse(content = "answer")
         }
@@ -176,6 +198,28 @@ class GovernedRunScopeIdentityTest {
     }
 
     // ── Propagation on both proxy paths ─────────────────────────────
+
+    @Test
+    fun `step observation identity reaches the suspend proxy provider`() =
+        runBlocking<Unit> {
+            val provider = ObservingProvider()
+            val service = buildEngine(GeneratedRunIdSource("legacy"), provider).create(ScopeIdentityService::class)
+            val step = WorkflowStepExecutionIdentity("run", "step-suspend")
+            withContext(WorkflowStepExecutionScope(step)) { service.answerSuspend("hello") }
+            assertThat(provider.observedSteps).containsExactly(step)
+            assertThat(WorkflowStepExecutionScope.currentThreadIdentity()).isNull()
+        }
+
+    @Test
+    fun `step observation identity reaches the blocking proxy provider`() =
+        runBlocking<Unit> {
+            val provider = ObservingProvider()
+            val service = buildEngine(GeneratedRunIdSource("legacy"), provider).create(ScopeIdentityService::class)
+            val step = WorkflowStepExecutionIdentity("run", "step-blocking")
+            withContext(WorkflowStepExecutionScope(step)) { service.answerBlocking("hello") }
+            assertThat(provider.observedSteps).containsExactly(step)
+            assertThat(WorkflowStepExecutionScope.currentThreadIdentity()).isNull()
+        }
 
     @Test
     fun `suspend proxy invocation sees the exact governed identity`() {

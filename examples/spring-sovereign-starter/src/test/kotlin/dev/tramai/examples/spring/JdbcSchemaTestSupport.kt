@@ -23,7 +23,12 @@ object JdbcSchemaTestSupport {
             "/tramai/persistence/jdbc/postgres/V4__audit_outbox_hardening.sql",
             "/tramai/persistence/jdbc/postgres/V5__worker_leases_hardening.sql",
             "/tramai/persistence/jdbc/postgres/V6__approval_resume_credential_custody.sql",
+            "/tramai/persistence/jdbc/postgres/V7__approval_continuations_resume_retry.sql",
+            "/tramai/persistence/jdbc/postgres/V8__control_plane_workload_registration.sql",
+            "/tramai/persistence/jdbc/postgres/V9__model_attempt_observations.sql",
             "/tramai/persistence/jdbc/postgres/V10__approval_actor_provenance.sql",
+            "/tramai/persistence/jdbc/postgres/V11__model_attempt_step_attribution.sql",
+            "/tramai/persistence/jdbc/postgres/V12__workflow_trace_events.sql",
         )
 
     /**

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { getBearerToken, onBearerTokenChange, setBearerToken } from './api/authContext'
 import {
   Activity,
   Box,
@@ -9,6 +10,7 @@ import {
   Cpu,
   FileText,
   GitBranch,
+  KeyRound,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -29,6 +31,34 @@ const theme = ref<'dark' | 'light'>(
 )
 const commandOpen = ref(false)
 const commandQuery = ref('')
+const authModalOpen = ref(false)
+const authTokenInput = ref('')
+const hasOperatorToken = ref(Boolean(getBearerToken()))
+const authRequired = computed(() => Boolean(window.__TRAMAI__?.auth?.required))
+const authProvider = computed(() => window.__TRAMAI__?.auth?.provider ?? 'none')
+
+let unsubToken: (() => void) | null = null
+onMounted(() => {
+  unsubToken = onBearerTokenChange(token => {
+    hasOperatorToken.value = Boolean(token)
+  })
+})
+onUnmounted(() => {
+  unsubToken?.()
+})
+
+function submitOperatorToken() {
+  if (!authTokenInput.value.trim()) return
+  setBearerToken(authTokenInput.value)
+  authTokenInput.value = ''
+  authModalOpen.value = false
+}
+
+function clearOperatorToken() {
+  setBearerToken(null)
+  authTokenInput.value = ''
+  authModalOpen.value = false
+}
 
 function toggleTheme() {
   theme.value = theme.value === 'dark' ? 'light' : 'dark'
@@ -158,6 +188,15 @@ onUnmounted(() => {
         <div class="topbar-actions">
           <button
             type="button"
+            class="studio-btn"
+            :class="{ 'studio-badge-warn': authRequired && !hasOperatorToken }"
+            @click="authModalOpen = true"
+          >
+            <KeyRound :size="13" />
+            <span>{{ hasOperatorToken ? 'Operator Signed In' : authRequired ? 'Sign In Required' : 'Operator Token' }}</span>
+          </button>
+          <button
+            type="button"
             class="studio-btn command-trigger"
             @click="commandOpen = true"
           >
@@ -180,6 +219,36 @@ onUnmounted(() => {
       <main class="studio-content">
         <router-view />
       </main>
+    </div>
+
+    <div
+      v-if="authModalOpen"
+      class="command-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Operator authentication"
+      @click.self="authModalOpen = false"
+    >
+      <div class="command-modal studio-panel" style="padding: 16px;">
+        <h2 style="margin: 0 0 8px; font-size: 14px;">Operator Authentication ({{ authProvider }})</h2>
+        <p style="margin: 0 0 12px; font-size: 12px; color: var(--text-secondary);">
+          Token is kept strictly in memory (never saved to browser storage) and sent as a Bearer credential.
+        </p>
+        <form style="display: flex; gap: 8px;" @submit.prevent="submitOperatorToken">
+          <input
+            v-model="authTokenInput"
+            type="password"
+            class="studio-input mono"
+            style="flex: 1;"
+            placeholder="Paste operator Bearer token / JWT"
+            aria-label="Operator Bearer token"
+          />
+          <button type="submit" class="studio-btn studio-btn-primary">Sign In</button>
+          <button v-if="hasOperatorToken" type="button" class="studio-btn" @click="clearOperatorToken">
+            Sign Out
+          </button>
+        </form>
+      </div>
     </div>
 
     <div

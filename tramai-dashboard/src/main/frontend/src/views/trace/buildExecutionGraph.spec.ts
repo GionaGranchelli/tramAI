@@ -62,7 +62,39 @@ function sampleTimeline(): SemanticTimeline {
           sourceVersion: null,
           watermark: null,
         },
-        decisions: [],
+        decisions: [
+          {
+            kind: 'POLICY_DECISION',
+            fact: {
+              authority: 'AUTHORITATIVE_PERSISTED',
+              freshness: 'CURRENT_AT_VERSION',
+              established: 'Policy evaluated',
+              mustNotInfer: [],
+              valuePresent: true,
+              observedVersion: 1,
+              sourceVersion: 1,
+              watermark: null,
+            },
+            rawCoverage: {
+              verifiedRange: null,
+              observedHeadHash: null,
+            },
+            recordCoverage: {
+              completeness: 'COMPLETE',
+              accountedPositions: 1,
+              unrecordedDecisionPositions: [],
+              unclassifiedPositions: [],
+              classificationRevision: 'rev-1',
+            },
+            decision: 'REQUIRE_APPROVAL',
+            reasonCode: 'HIGH_AMOUNT',
+            boundaryId: null,
+            boundaryStrength: null,
+            duplicatesIgnored: 0,
+            staleIgnored: 0,
+            reasonExposure: 'EXPOSED',
+          },
+        ],
       },
     },
     invocations: [
@@ -120,7 +152,7 @@ function sampleTimeline(): SemanticTimeline {
 }
 
 describe('buildExecutionGraph & buildWaterfallSpans', () => {
-  it('builds a dagre-laid-out DAG with governance gate, retry edge, and outcome node', () => {
+  it('builds a dagre-laid-out DAG with governance gate and retry edge labeled retry #1', () => {
     const { nodes, edges } = buildExecutionGraph(sampleTimeline())
 
     expect(nodes.map(n => n.id)).toEqual([
@@ -128,7 +160,6 @@ describe('buildExecutionGraph & buildWaterfallSpans', () => {
       'gov-gate',
       'attempt-inv-1-1',
       'attempt-inv-1-2',
-      'run-outcome',
     ])
 
     const govNode = nodes.find(n => n.id === 'gov-gate')!
@@ -140,7 +171,7 @@ describe('buildExecutionGraph & buildWaterfallSpans', () => {
 
     const retryEdge = edges.find(e => e.target === 'attempt-inv-1-2')!
     expect(retryEdge.animated).toBe(true)
-    expect(retryEdge.label).toBe('retry #2')
+    expect(retryEdge.label).toBe('retry #1')
 
     for (const node of nodes) {
       expect(Number.isFinite(node.position.x)).toBe(true)
@@ -148,7 +179,7 @@ describe('buildExecutionGraph & buildWaterfallSpans', () => {
     }
   })
 
-  it('computes hierarchical waterfall spans with proportional offsets and widths', () => {
+  it('computes hierarchical waterfall spans without fabricating workflow duration from model attempts', () => {
     const spans = buildWaterfallSpans(sampleTimeline())
     expect(spans.map(s => s.id)).toEqual([
       'run-start',
@@ -158,9 +189,194 @@ describe('buildExecutionGraph & buildWaterfallSpans', () => {
       'attempt-inv-1-2',
     ])
     expect(spans[0]!.depth).toBe(0)
-    expect(spans[0]!.durationMillis).toBe(1200)
+    expect(spans[0]!.durationMillis).toBeUndefined()
     expect(spans[3]!.depth).toBe(2)
     expect(spans[3]!.offsetPct).toBeGreaterThan(0)
     expect(spans[4]!.offsetPct).toBeGreaterThan(spans[3]!.offsetPct)
+  })
+
+  it('uses backend TraceSpanResponse for workflow duration, steps, branches, and actual DENY policy verdict', () => {
+    const timeline = sampleTimeline()
+    const deniedTimeline: SemanticTimeline = {
+      ...timeline,
+      governance: {
+        type: 'Snapshot',
+        decisionKinds: ['POLICY_DECISION'],
+        view: {
+          ...(timeline.governance as Extract<SemanticTimeline['governance'], { type: 'Snapshot' }>).view,
+          decisions: [
+            {
+              kind: 'POLICY_DECISION',
+              fact: {
+                authority: 'AUTHORITATIVE_PERSISTED',
+                freshness: 'CURRENT_AT_VERSION',
+                established: 'Policy evaluated',
+                mustNotInfer: [],
+                valuePresent: true,
+                observedVersion: 1,
+                sourceVersion: 1,
+                watermark: null,
+              },
+              rawCoverage: {
+                verifiedRange: null,
+                observedHeadHash: null,
+              },
+              recordCoverage: {
+                completeness: 'COMPLETE',
+                accountedPositions: 1,
+                unrecordedDecisionPositions: [],
+                unclassifiedPositions: [],
+                classificationRevision: 'rev-1',
+              },
+              decision: 'DENY',
+              reasonCode: 'MISSING_RECEIPT',
+              boundaryId: null,
+              boundaryStrength: null,
+              duplicatesIgnored: 0,
+              staleIgnored: 0,
+              reasonExposure: 'EXPOSED',
+            },
+          ],
+        },
+      },
+    }
+    const { nodes } = buildExecutionGraph(deniedTimeline, {
+      status: 'FOUND',
+      workflowRunId: 'run-1',
+      spans: [
+        {
+          spanId: 'run:run-1',
+          parentSpanId: null,
+          kind: 'WORKFLOW_RUN',
+          name: 'WorkflowRun run-1',
+          status: 'COMPLETED',
+          startedAt: '2026-12-09T18:00:00Z',
+          completedAt: '2026-12-09T18:00:05Z',
+          durationMillis: 5000,
+          metadata: {},
+        },
+        {
+          spanId: 'gov:run-1',
+          parentSpanId: 'run:run-1',
+          kind: 'GOVERNANCE_GATE',
+          name: 'Governance Policy Gate',
+          status: 'DENY',
+          startedAt: null,
+          completedAt: null,
+          durationMillis: null,
+          metadata: {},
+        },
+        {
+          spanId: 'step:check-receipt',
+          parentSpanId: 'run:run-1',
+          kind: 'WORKFLOW_STEP',
+          name: 'check-receipt',
+          status: 'COMPLETED',
+          startedAt: '2026-12-09T18:00:00Z',
+          completedAt: '2026-12-09T18:00:01Z',
+          durationMillis: 1000,
+          metadata: {},
+        },
+        {
+          spanId: 'branch:route-outcome:DENIED',
+          parentSpanId: 'step:check-receipt',
+          kind: 'BRANCH',
+          name: 'Branch -> DENIED',
+          status: 'BRANCH_SELECTED',
+          startedAt: '2026-12-09T18:00:01Z',
+          completedAt: '2026-12-09T18:00:01Z',
+          durationMillis: null,
+          metadata: { stepName: 'route-outcome', branchTarget: 'DENIED' },
+        },
+        {
+          spanId: 'step:denied-result',
+          parentSpanId: 'step:check-receipt',
+          kind: 'WORKFLOW_STEP',
+          name: 'record-denial',
+          status: 'COMPLETED',
+          startedAt: '2026-12-09T18:00:01Z',
+          completedAt: '2026-12-09T18:00:02Z',
+          durationMillis: 1000,
+          metadata: { stepExecutionId: 'denied-result', predecessorExecutionIds: 'check-receipt' },
+        },
+      ],
+      edges: [
+        { fromSpanId: 'run:run-1', toSpanId: 'gov:run-1', kind: 'GOVERNANCE', label: 'POLICY_DECISION' },
+        { fromSpanId: 'run:run-1', toSpanId: 'step:check-receipt', kind: 'CAUSAL', label: null },
+        { fromSpanId: 'step:check-receipt', toSpanId: 'branch:route-outcome:DENIED', kind: 'BRANCH', label: 'DENIED' },
+        { fromSpanId: 'branch:route-outcome:DENIED', toSpanId: 'step:denied-result', kind: 'BRANCH_PATH', label: 'DENIED' },
+      ],
+    })
+
+    const runNode = nodes.find(n => n.id === 'run:run-1')!
+    expect(runNode.data.durationMillis).toBe(5000)
+
+    const govNode = nodes.find(n => n.id === 'gov:run-1')!
+    expect(govNode.data.tone).toBe('deny')
+    expect(govNode.data.status).toBe('DENY')
+
+    const stepNode = nodes.find(n => n.id === 'step:check-receipt')!
+    expect(stepNode.data.kind).toBe('step')
+
+    const branchNode = nodes.find(n => n.id === 'branch:route-outcome:DENIED')!
+    expect(branchNode.data.kind).toBe('branch')
+    const deniedResult = nodes.find(n => n.id === 'step:denied-result')!
+    expect(branchNode.position.x).toBeGreaterThan(stepNode.position.x)
+    expect(deniedResult.position.x).toBeGreaterThan(branchNode.position.x)
+  })
+
+  it('keeps repeated step executions distinct and lays out predecessor flow ahead of containment', () => {
+    const { nodes, edges } = buildExecutionGraph(sampleTimeline(), {
+      status: 'FOUND',
+      workflowRunId: 'run-1',
+      spans: [
+        {
+          spanId: 'run:run-1',
+          parentSpanId: null,
+          kind: 'WORKFLOW_RUN',
+          name: 'WorkflowRun run-1',
+          status: 'COMPLETED',
+          startedAt: null,
+          completedAt: null,
+          durationMillis: null,
+          metadata: {},
+        },
+        {
+          spanId: 'step:exec-1',
+          parentSpanId: 'run:run-1',
+          kind: 'WORKFLOW_STEP',
+          name: 'summarize-expense',
+          status: 'COMPLETED',
+          startedAt: '2026-12-09T18:00:00Z',
+          completedAt: '2026-12-09T18:00:01Z',
+          durationMillis: 1000,
+          metadata: { stepExecutionId: 'exec-1' },
+        },
+        {
+          spanId: 'step:exec-2',
+          parentSpanId: 'run:run-1',
+          kind: 'WORKFLOW_STEP',
+          name: 'summarize-expense',
+          status: 'COMPLETED',
+          startedAt: '2026-12-09T18:00:01Z',
+          completedAt: '2026-12-09T18:00:02Z',
+          durationMillis: 1000,
+          metadata: { stepExecutionId: 'exec-2', predecessorExecutionIds: 'exec-1' },
+        },
+      ],
+      edges: [
+        { fromSpanId: 'run:run-1', toSpanId: 'step:exec-1', kind: 'CONTAINS', label: null },
+        { fromSpanId: 'run:run-1', toSpanId: 'step:exec-2', kind: 'CONTAINS', label: null },
+        { fromSpanId: 'step:exec-1', toSpanId: 'step:exec-2', kind: 'PREDECESSOR', label: null },
+      ],
+    })
+
+    const first = nodes.find(n => n.id === 'step:exec-1')!
+    const second = nodes.find(n => n.id === 'step:exec-2')!
+    expect(first.data.title).toBe(second.data.title)
+    expect(first.data.subtitle).not.toBe(second.data.subtitle)
+    expect(second.position.x).toBeGreaterThan(first.position.x)
+    expect(edges.find(e => e.kind === 'CONTAINS')?.style?.strokeDasharray).toBe('3 5')
+    expect(edges.find(e => e.kind === 'PREDECESSOR')?.style?.stroke).toBe('var(--accent-primary)')
   })
 })

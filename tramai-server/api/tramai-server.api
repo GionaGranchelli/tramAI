@@ -121,6 +121,7 @@ public final class dev/tramai/server/ScheduleController {
 
 public final class dev/tramai/server/ScheduleEventObserver : dev/tramai/orchestration/WorkflowObserver {
 	public fun <init> (Lorg/springframework/beans/factory/ObjectProvider;)V
+	public fun onBranchEvaluated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onMissedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onScheduledTick (Ljava/lang/String;Ljava/time/Instant;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onSkippedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V

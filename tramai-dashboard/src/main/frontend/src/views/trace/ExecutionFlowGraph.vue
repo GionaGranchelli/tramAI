@@ -5,11 +5,12 @@ import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { MiniMap } from '@vue-flow/minimap'
 import { Cpu, GitBranch, Play, ShieldCheck } from 'lucide-vue-next'
-import type { SemanticTimeline } from '../../api'
+import type { SemanticTimeline, TraceSpanResponse } from '../../api'
 import { buildExecutionGraph, type StudioNodeData } from './buildExecutionGraph'
 
 const props = defineProps<{
   timeline: SemanticTimeline
+  spanResponse?: TraceSpanResponse | null
   selectedNodeId: string | null
 }>()
 
@@ -17,7 +18,7 @@ const emit = defineEmits<{
   select: [node: StudioNodeData]
 }>()
 
-const graph = computed(() => buildExecutionGraph(props.timeline))
+const graph = computed(() => buildExecutionGraph(props.timeline, props.spanResponse))
 
 function onNodeClick(event: { node: { data?: StudioNodeData } }) {
   if (event.node.data) {
@@ -36,7 +37,7 @@ function onNodeClick(event: { node: { data?: StudioNodeData } }) {
       :nodes-connectable="false"
       @node-click="onNodeClick"
     >
-      <Background :gap="18" :size="1" pattern-color="#27272a" />
+      <Background :gap="18" :size="1" pattern-color="var(--border-subtle)" />
       <Controls :show-interactive="false" />
       <MiniMap pannable zoomable />
 
@@ -66,7 +67,7 @@ function onNodeClick(event: { node: { data?: StudioNodeData } }) {
             <span v-if="data.durationMillis !== undefined" class="node-meta mono">
               {{ data.durationMillis }} ms
             </span>
-            <span v-else-if="data.badge" class="node-meta mono">
+            <span v-if="data.badge" class="node-meta mono">
               {{ data.badge }}
             </span>
           </div>

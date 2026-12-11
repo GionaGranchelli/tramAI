@@ -4,6 +4,8 @@ package dev.tramai.engine.invocation
 import dev.tramai.core.exception.ConfigurationException
 import dev.tramai.core.identity.GovernedRunScope
 import dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi
+import dev.tramai.core.observation.workflow.WorkflowStepAttributionSuppressionScope
+import dev.tramai.core.observation.workflow.WorkflowStepExecutionScope
 import dev.tramai.engine.planning.ServiceDefinition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -92,8 +94,17 @@ internal class TramaiInvocationHandler(
                     engineThreadMarker.asContextElement(true) +
                     GovernedRunScope(governedRun)
             }
+        val stepIdentity = WorkflowStepExecutionScope.currentThreadIdentity()
+        val scopedContext =
+            if (WorkflowStepAttributionSuppressionScope.isThreadSuppressed()) {
+                engineContext + WorkflowStepAttributionSuppressionScope(true)
+            } else {
+                engineContext
+            }
+        val attributedContext =
+            if (stepIdentity == null) scopedContext else scopedContext + WorkflowStepExecutionScope(stepIdentity)
         val result =
-            runBlocking(engineContext) {
+            runBlocking(attributedContext) {
                 executionCoordinator.execute(context)
             }
         // The engine may have closed while this blocking call was in
@@ -117,6 +128,12 @@ internal class TramaiInvocationHandler(
                 )
 
         val callArguments = args.dropLast(1)
+        // Suspend proxies execute on the engine dispatcher, so explicitly capture the
+        // step attribution at the caller boundary and carry it with the invocation.
+        val stepIdentity = WorkflowStepExecutionScope.resolve(continuation.context)
+        val stepSuppressed =
+            continuation.context[WorkflowStepAttributionSuppressionScope]?.suppressed == true ||
+                WorkflowStepAttributionSuppressionScope.isThreadSuppressed()
         // Launch as a child of the CALLER's job (continuation.context, with the
         // caller's Job element retained) so parent cancellation propagates
         // synchronously into the in-flight invocation (validated by the
@@ -140,8 +157,7 @@ internal class TramaiInvocationHandler(
                 check(!isClosed.get()) { "Tramai runtime is closed" }
                 val job =
                     lifecycleScope.launch(
-                        continuation.context.minusKey(kotlin.coroutines.ContinuationInterceptor) +
-                            engineThreadMarker.asContextElement(true),
+                        invocationCoroutineContext(continuation.context, stepIdentity, stepSuppressed),
                     ) {
                         var result =
                             runCatching {
@@ -182,6 +198,24 @@ internal class TramaiInvocationHandler(
             }
         }
         return COROUTINE_SUSPENDED
+    }
+
+    private fun invocationCoroutineContext(
+        callerContext: kotlin.coroutines.CoroutineContext,
+        stepIdentity: dev.tramai.core.observation.workflow.WorkflowStepExecutionIdentity?,
+        stepSuppressed: Boolean,
+    ): kotlin.coroutines.CoroutineContext =
+        callerContext.minusKey(kotlin.coroutines.ContinuationInterceptor) + engineThreadMarker.asContextElement(true) +
+            suppressionContext(stepSuppressed) + stepIdentityContext(stepIdentity)
+
+    private fun suppressionContext(suppressed: Boolean): kotlin.coroutines.CoroutineContext =
+        if (suppressed) WorkflowStepAttributionSuppressionScope(true) else kotlin.coroutines.EmptyCoroutineContext
+
+    private fun stepIdentityContext(
+        identity: dev.tramai.core.observation.workflow.WorkflowStepExecutionIdentity?,
+    ): kotlin.coroutines.CoroutineContext {
+        if (identity == null) return kotlin.coroutines.EmptyCoroutineContext
+        return WorkflowStepExecutionScope(identity)
     }
 
     private fun handleObjectMethod(

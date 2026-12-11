@@ -34,7 +34,18 @@ defineProps<{
             <div class="attempt-head">
               <strong class="mono">Attempt #{{ attempt.attempt }}</strong>
               <span v-if="attempt.attempt > 1" class="studio-badge studio-badge-warn">RETRY</span>
-              <span class="studio-badge studio-badge-allow">{{ attempt.outcome }}</span>
+              <span
+                class="studio-badge"
+                :class="
+                  attempt.outcome.includes('FAIL') || attempt.outcome.includes('DENY')
+                    ? 'studio-badge-deny'
+                    : attempt.outcome.includes('SUSPEND') || attempt.outcome.includes('RETRY')
+                      ? 'studio-badge-warn'
+                      : 'studio-badge-allow'
+                "
+              >
+                {{ attempt.outcome }}
+              </span>
               <span class="studio-badge mono">{{ attempt.provenance }}</span>
             </div>
             <dl>

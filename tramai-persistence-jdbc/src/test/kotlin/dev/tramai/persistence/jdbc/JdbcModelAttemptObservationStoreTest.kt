@@ -142,6 +142,17 @@ class JdbcModelAttemptObservationStoreTest {
     }
 
     @Test
+    fun `step execution attribution survives a fresh store and duplicate appends`() {
+        val firstProcess = store()
+        assertThat(firstProcess.appendAttributed(observation(), "step-execution-7"))
+            .isEqualTo(AttemptAppendOutcome.RECORDED)
+        assertThat(firstProcess.appendAttributed(observation(), "other-step"))
+            .isEqualTo(AttemptAppendOutcome.ALREADY_RECORDED)
+
+        assertThat(store().findStepExecutionId("inv-1", 0)).isEqualTo("step-execution-7")
+    }
+
+    @Test
     fun `attempts of one invocation are ordered and distinct attempts are both kept`() {
         val store = store()
         store.append(observation(attempt = 1, outcome = AttemptOutcome.SUCCEEDED))
@@ -186,6 +197,9 @@ class JdbcModelAttemptObservationStoreTest {
                         "V7__approval_continuations_resume_retry.sql",
                         "V8__control_plane_workload_registration.sql",
                         "V9__model_attempt_observations.sql",
+                        "V10__approval_actor_provenance.sql",
+                        "V11__model_attempt_step_attribution.sql",
+                        "V12__workflow_trace_events.sql",
                     )
                 for (migration in migrations) {
                     val sql =

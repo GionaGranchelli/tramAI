@@ -5,6 +5,7 @@ public final class dev/tramai/spring/sovereign/SovereignTramaiAutoConfiguration 
 	public final fun approvalGateCoordinator (Ldev/tramai/core/approval/ApprovalStore;Ldev/tramai/core/approval/ApprovalTokenDigester;Ljava/time/Clock;)Ldev/tramai/core/approval/ApprovalGateCoordinator;
 	public final fun approvalStore (Ljava/time/Clock;)Ldev/tramai/core/approval/ApprovalStore;
 	public final fun approvalTokenDigester ()Ldev/tramai/core/approval/ApprovalTokenDigester;
+	public final fun attemptObservationStore ()Ldev/tramai/core/observation/attempt/AttemptObservationStore;
 	public final fun auditStore ()Ldev/tramai/security/audit/AuditStore;
 	public final fun modelRegistry (Ldev/tramai/spring/sovereign/SovereignTramaiProperties;)Ldev/tramai/core/model/ModelRegistry;
 	public final fun sovereignClock ()Ljava/time/Clock;
@@ -13,6 +14,7 @@ public final class dev/tramai/spring/sovereign/SovereignTramaiAutoConfiguration 
 	public final fun sovereignTramaiInfrastructure (Ldev/tramai/core/approval/ApprovalGateCoordinator;Ldev/tramai/core/approval/ApprovalContinuationStore;Lorg/springframework/beans/factory/ObjectProvider;Ldev/tramai/core/approval/ToolArgumentsDigester;Ljava/time/Clock;)Ldev/tramai/spring/sovereign/SovereignTramaiAutoConfiguration$SovereignTramaiInfrastructure;
 	public final fun sovereignTramaiRuntime (Ldev/tramai/sovereign/SovereignTramai;)Ldev/tramai/sovereign/SovereignTramaiRuntime;
 	public final fun toolArgumentsDigester ()Ldev/tramai/core/approval/ToolArgumentsDigester;
+	public final fun workloadDeploymentIdentity (Ldev/tramai/spring/sovereign/SovereignTramaiProperties;)Ldev/tramai/core/identity/WorkloadDeploymentIdentity;
 }
 
 public final class dev/tramai/spring/sovereign/SovereignTramaiAutoConfiguration$Companion {
@@ -56,16 +58,60 @@ public final class dev/tramai/spring/sovereign/SovereignTramaiProperties {
 	public final fun getAllowedProviders ()Ljava/util/Set;
 	public final fun getAllowedTools ()Ljava/util/Set;
 	public final fun getEnabled ()Z
+	public final fun getIdentity ()Ldev/tramai/spring/sovereign/SovereignTramaiProperties$IdentityProperties;
 	public final fun getModels ()Ljava/util/Map;
 	public final fun getProviderZones ()Ljava/util/Map;
+	public final fun getWorkflow ()Ldev/tramai/spring/sovereign/SovereignTramaiProperties$WorkflowProperties;
 	public fun hashCode ()I
 	public final fun setAllowedModels (Ljava/util/Set;)V
 	public final fun setAllowedPermissions (Ljava/util/Set;)V
 	public final fun setAllowedProviders (Ljava/util/Set;)V
 	public final fun setAllowedTools (Ljava/util/Set;)V
 	public final fun setEnabled (Z)V
+	public final fun setIdentity (Ldev/tramai/spring/sovereign/SovereignTramaiProperties$IdentityProperties;)V
 	public final fun setModels (Ljava/util/Map;)V
 	public final fun setProviderZones (Ljava/util/Map;)V
+	public final fun setWorkflow (Ldev/tramai/spring/sovereign/SovereignTramaiProperties$WorkflowProperties;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/spring/sovereign/SovereignTramaiProperties$IdentityProperties {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/tramai/spring/sovereign/SovereignTramaiProperties$IdentityProperties;
+	public static synthetic fun copy$default (Ldev/tramai/spring/sovereign/SovereignTramaiProperties$IdentityProperties;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/spring/sovereign/SovereignTramaiProperties$IdentityProperties;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConfigurationId ()Ljava/lang/String;
+	public final fun getConfigurationVersion ()Ljava/lang/String;
+	public final fun getDeploymentId ()Ljava/lang/String;
+	public final fun getEnvironmentId ()Ljava/lang/String;
+	public final fun getWorkloadId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun setConfigurationId (Ljava/lang/String;)V
+	public final fun setConfigurationVersion (Ljava/lang/String;)V
+	public final fun setDeploymentId (Ljava/lang/String;)V
+	public final fun setEnvironmentId (Ljava/lang/String;)V
+	public final fun setWorkloadId (Ljava/lang/String;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/spring/sovereign/SovereignTramaiProperties$WorkflowProperties {
+	public fun <init> ()V
+	public fun <init> (Z)V
+	public synthetic fun <init> (ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun copy (Z)Ldev/tramai/spring/sovereign/SovereignTramaiProperties$WorkflowProperties;
+	public static synthetic fun copy$default (Ldev/tramai/spring/sovereign/SovereignTramaiProperties$WorkflowProperties;ZILjava/lang/Object;)Ldev/tramai/spring/sovereign/SovereignTramaiProperties$WorkflowProperties;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRetainCompletedCheckpoints ()Z
+	public fun hashCode ()I
+	public final fun setRetainCompletedCheckpoints (Z)V
 	public fun toString ()Ljava/lang/String;
 }
 

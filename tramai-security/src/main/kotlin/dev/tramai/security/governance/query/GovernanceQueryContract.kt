@@ -2,6 +2,7 @@ package dev.tramai.security.governance.query
 
 import dev.tramai.controlplane.WorkloadControlPlaneQueries
 import dev.tramai.security.audit.AuditStore
+import dev.tramai.security.governance.AuditBackedGovernanceProjectionReadModel
 import dev.tramai.security.governance.JdbcGovernanceProjectionStore
 import dev.tramai.security.governance.StoreBackedGovernanceQueryService
 import javax.sql.DataSource
@@ -72,6 +73,23 @@ public fun interface GovernanceQueryService {
         ): GovernanceQueryService =
             StoreBackedGovernanceQueryService(
                 store = JdbcGovernanceProjectionStore(dataSource),
+                controlPlaneQueries = controlPlaneQueries,
+                auditStore = auditStore,
+            )
+
+        /**
+         * Creates a read-only [GovernanceQueryService] backed directly by [auditStore] and optional
+         * [controlPlaneQueries], materializing run-scoped projections in memory without writing to
+         * durable projection storage.
+         */
+        @JvmStatic
+        @JvmOverloads
+        public fun fromAuditStore(
+            auditStore: AuditStore,
+            controlPlaneQueries: WorkloadControlPlaneQueries? = null,
+        ): GovernanceQueryService =
+            StoreBackedGovernanceQueryService(
+                readModel = AuditBackedGovernanceProjectionReadModel(auditStore, controlPlaneQueries),
                 controlPlaneQueries = controlPlaneQueries,
                 auditStore = auditStore,
             )

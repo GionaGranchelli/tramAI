@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { SemanticTimeline } from '../../api'
+import type { SemanticTimeline, TraceSpanResponse } from '../../api'
 import { buildWaterfallSpans, type StudioNodeData } from './buildExecutionGraph'
 
 const props = defineProps<{
   timeline: SemanticTimeline
+  spanResponse?: TraceSpanResponse | null
   selectedNodeId: string | null
 }>()
 
@@ -12,7 +13,7 @@ const emit = defineEmits<{
   select: [node: StudioNodeData]
 }>()
 
-const spans = computed(() => buildWaterfallSpans(props.timeline))
+const spans = computed(() => buildWaterfallSpans(props.timeline, props.spanResponse))
 </script>
 
 <template>
@@ -48,7 +49,7 @@ const spans = computed(() => buildWaterfallSpans(props.timeline))
         </div>
 
         <div class="span-duration mono">
-          {{ span.durationMillis }} ms
+          {{ span.durationMillis !== undefined ? `${span.durationMillis} ms` : '—' }}
         </div>
       </li>
     </ul>

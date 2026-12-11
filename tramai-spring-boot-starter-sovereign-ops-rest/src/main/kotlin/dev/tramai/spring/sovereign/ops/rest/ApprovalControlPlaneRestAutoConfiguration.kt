@@ -3,6 +3,18 @@ package dev.tramai.spring.sovereign.ops.rest
 import dev.tramai.controlplane.WorkloadControlPlaneQueries
 import dev.tramai.core.approval.ApprovalContinuationStore
 import dev.tramai.core.approval.ApprovalStore
+import dev.tramai.core.observation.attempt.AttemptObservationStore
+import dev.tramai.core.observation.attempt.InMemoryTracePayloadStore
+import dev.tramai.core.observation.attempt.TracePayloadStore
+import dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi
+import dev.tramai.core.observation.workflow.WorkflowTraceEventStore
+import dev.tramai.core.time.defaultRuntimeClock
+import dev.tramai.orchestration.InMemoryWorkflowCheckpointStore
+import dev.tramai.orchestration.WorkflowCheckpointCatalog
+import dev.tramai.orchestration.WorkflowCheckpointStore
+import dev.tramai.orchestration.WorkflowObserver
+import dev.tramai.orchestration.WorkflowTraceRecordingObserver
+import dev.tramai.security.audit.AuditStore
 import dev.tramai.security.governance.query.GovernanceQueryService
 import dev.tramai.security.reconstruction.EvidenceBackedReconstructor
 import dev.tramai.security.timeline.SemanticTimelineQuery
@@ -12,6 +24,7 @@ import dev.tramai.spring.sovereign.ops.WorkflowCancellationControlPlane
 import dev.tramai.spring.sovereign.ops.inbox.ApprovalInboxQueryService
 import dev.tramai.spring.sovereign.ops.rest.security.OperatorSecurityProperties
 import org.springframework.beans.factory.ObjectProvider
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
@@ -19,6 +32,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import java.time.Clock
+import javax.sql.DataSource
 
 /**
  * Spring Boot auto-configuration for the Preview REST approval control plane
@@ -147,4 +163,106 @@ class ApprovalControlPlaneRestAutoConfiguration {
         havingValue = "true",
     )
     fun approvalReviewerUiController(): ApprovalReviewerUiController = ApprovalReviewerUiController()
+
+    @Configuration(proxyBeanMethods = false)
+    class TraceObservabilityAutoConfiguration {
+        @Bean
+        @ConditionalOnMissingBean(GovernanceQueryService::class)
+        @ConditionalOnBean(AuditStore::class)
+        fun governanceQueryService(
+            dataSourceProvider: ObjectProvider<DataSource>,
+            auditStore: AuditStore,
+            workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
+        ): GovernanceQueryService {
+            val ds = dataSourceProvider.ifAvailable
+            val queries = workloadQueries.ifAvailable
+            return if (ds != null) {
+                GovernanceQueryService.jdbc(ds, queries, auditStore)
+            } else {
+                GovernanceQueryService.fromAuditStore(auditStore, queries)
+            }
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(SemanticTimelineQuery::class)
+        @ConditionalOnBean(AttemptObservationStore::class)
+        fun semanticTimelineQuery(
+            attemptStore: AttemptObservationStore,
+            governanceQueryService: ObjectProvider<GovernanceQueryService>,
+        ): SemanticTimelineQuery =
+            SemanticTimelineQuery.of(
+                attempts = attemptStore,
+                governance = governanceQueryService.ifAvailable,
+            )
+
+        @Bean
+        @ConditionalOnMissingBean(TraceSpanProjectionController::class)
+        internal fun traceSpanProjectionController(
+            inspectionController: GovernanceInspectionRestController,
+            timelineQueries: ObjectProvider<SemanticTimelineQuery>,
+            workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
+            stepEventStores: ObjectProvider<WorkflowTraceEventStore>,
+            attemptStores: ObjectProvider<AttemptObservationStore>,
+        ): TraceSpanProjectionController =
+            TraceSpanProjectionController(
+                inspectionController = inspectionController,
+                timelineQueries = timelineQueries,
+                workloadQueries = workloadQueries,
+                stepEventStores = stepEventStores,
+                attemptStores = attemptStores,
+            )
+
+        @Bean
+        @ConditionalOnMissingBean(TracePayloadStore::class)
+        @ConditionalOnProperty(
+            prefix = "tramai.sovereign.ops.trace-payloads",
+            name = ["enabled"],
+            havingValue = "true",
+        )
+        fun inMemoryTracePayloadStore(): TracePayloadStore = InMemoryTracePayloadStore()
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(WorkflowCheckpointStore::class)
+    class OrchestrationObservabilityAutoConfiguration {
+        @Bean
+        @ConditionalOnMissingBean(WorkflowCheckpointStore::class)
+        fun inMemoryWorkflowCheckpointStore(): InMemoryWorkflowCheckpointStore = InMemoryWorkflowCheckpointStore()
+
+        @Bean
+        @ConditionalOnMissingBean(WorkflowCheckpointCatalog::class)
+        @ConditionalOnBean(WorkflowCheckpointStore::class)
+        fun workflowCheckpointCatalog(store: WorkflowCheckpointStore): WorkflowCheckpointCatalog =
+            if (store is WorkflowCheckpointCatalog) {
+                store
+            } else {
+                WorkflowCheckpointCatalog { emptyList() }
+            }
+
+        @Bean
+        @ConditionalOnMissingBean(WorkflowObserver::class)
+        @ConditionalOnBean(WorkflowTraceEventStore::class)
+        @OptIn(ExperimentalTramaiInternalApi::class)
+        fun workflowTraceRecordingObserver(
+            store: WorkflowTraceEventStore,
+            clock: ObjectProvider<Clock>,
+        ): WorkflowObserver =
+            WorkflowTraceRecordingObserver(
+                store = store,
+                clock = clock.getIfAvailable { defaultRuntimeClock() },
+            )
+
+        @Bean
+        @ConditionalOnMissingBean(RunExplorerRestController::class)
+        internal fun runExplorerRestController(
+            checkpointCatalogs: ObjectProvider<WorkflowCheckpointCatalog>,
+            workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
+            stepEventStores: ObjectProvider<WorkflowTraceEventStore>,
+        ): RunExplorerRestController =
+            RunExplorerRestController(
+                checkpointCatalogs = checkpointCatalogs,
+                workloadQueries = workloadQueries,
+                stepEventStores = stepEventStores,
+            )
+    }
 }

@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Activity, GitBranch, Layers, RefreshCw, ShieldCheck } from 'lucide-vue-next'
-import { createControlPlaneClient, type LlmInteractionPayload } from '../api'
+import { createControlPlaneClient, type LlmInteractionPayload, type TraceSpanResponse } from '../api'
 import { useReconstructionRead } from '../composables/useReconstructionRead'
 import { type TimelineQueryTarget, useTimelineRead } from '../composables/useTimelineRead'
 import GovernanceSnapshotPanel from './GovernanceSnapshotPanel.vue'
@@ -118,15 +118,39 @@ const {
 
 const traceMode = ref<'graph' | 'waterfall'>('graph')
 const selectedNode = ref<StudioNodeData | null>(null)
+const spanResponse = ref<TraceSpanResponse | null>(null)
 const attemptPayload = ref<LlmInteractionPayload | null>(null)
 const payloadStatus = ref<'IDLE' | 'LOADING' | 'FOUND' | 'DISABLED' | 'NOT_RECORDED' | 'ERROR'>('IDLE')
+const payloadError = ref<string | null>(null)
 let payloadAbortController: AbortController | null = null
+let spansAbortController: AbortController | null = null
+
+watch(
+  [activeTarget, isTimelineRoute],
+  async ([target, active]) => {
+    spansAbortController?.abort()
+    spanResponse.value = null
+    if (!target || !active) return
+    const controller = new AbortController()
+    spansAbortController = controller
+    try {
+      const res = await runsClient.getRunSpans(target.workflowRunId, target.scope, { signal: controller.signal })
+      if (!controller.signal.aborted && res.ok && res.data.status === 'FOUND') {
+        spanResponse.value = res.data
+      }
+    } catch {
+      // Spans remain null when unavailable; graph falls back to timeline without inventing edges.
+    }
+  },
+  { immediate: true },
+)
 
 watch(
   [selectedNode, activeTarget],
   async ([node, target]) => {
     payloadAbortController?.abort()
     attemptPayload.value = null
+    payloadError.value = null
     if (!node?.attempt || !target) {
       payloadStatus.value = 'IDLE'
       return
@@ -148,23 +172,29 @@ watch(
         payloadStatus.value = 'FOUND'
       } else if (!res.ok && res.error.kind === 'NOT_FOUND') {
         payloadStatus.value = res.error.reasonCode === 'trace-payloads-disabled' ? 'DISABLED' : 'NOT_RECORDED'
+      } else if (!res.ok) {
+        payloadError.value = res.error.message
+        payloadStatus.value = 'ERROR'
       } else {
         payloadStatus.value = 'NOT_RECORDED'
       }
-    } catch {
-      if (!controller.signal.aborted) payloadStatus.value = 'NOT_RECORDED'
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        payloadError.value = err instanceof Error ? err.message : 'Network error loading payload.'
+        payloadStatus.value = 'ERROR'
+      }
     }
   },
 )
 
 watch(
-  timeline,
-  value => {
+  [timeline, spanResponse],
+  ([value, spans]) => {
     if (!value) {
       selectedNode.value = null
       return
     }
-    const graph = buildExecutionGraph(value)
+    const graph = buildExecutionGraph(value, spans)
     const firstLlm = graph.nodes.find(n => n.data.kind === 'llm')?.data ?? graph.nodes[0]?.data ?? null
     selectedNode.value = firstLlm
   },
@@ -306,12 +336,14 @@ function submitScope() {
             <ExecutionFlowGraph
               v-if="traceMode === 'graph'"
               :timeline="timeline"
+              :span-response="spanResponse"
               :selected-node-id="selectedNode?.id ?? null"
               @select="selectedNode = $event"
             />
             <ExecutionWaterfall
               v-else
               :timeline="timeline"
+              :span-response="spanResponse"
               :selected-node-id="selectedNode?.id ?? null"
               @select="selectedNode = $event"
             />
@@ -320,12 +352,20 @@ function submitScope() {
             :node="selectedNode"
             :payload="attemptPayload"
             :payload-status="payloadStatus"
+            :payload-error="payloadError"
           />
         </div>
       </div>
 
       <InvocationTimelineList :invocations="timeline.invocations" :history="timeline.history" />
       <GovernanceSnapshotPanel :governance="timeline.governance" />
+      <section class="studio-panel logs-separation-note" aria-label="Application Logs">
+        <h3>Application Logs</h3>
+        <p class="status-note">
+          Application logs are not exposed by the Sovereign Governance API and remain strictly distinct from
+          the hash-chained audit &amp; policy evidence shown above.
+        </p>
+      </section>
     </template>
     <p v-else role="status" class="status-note">
       Enter a workflow run ID and governed workload scope to inspect its semantic timeline.

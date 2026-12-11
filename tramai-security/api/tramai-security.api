@@ -1380,6 +1380,8 @@ public final class dev/tramai/security/governance/query/GovernanceQueryResult$Un
 
 public abstract interface class dev/tramai/security/governance/query/GovernanceQueryService {
 	public static final field Companion Ldev/tramai/security/governance/query/GovernanceQueryService$Companion;
+	public static fun fromAuditStore (Ldev/tramai/security/audit/AuditStore;)Ldev/tramai/security/governance/query/GovernanceQueryService;
+	public static fun fromAuditStore (Ldev/tramai/security/audit/AuditStore;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public static fun jdbc (Ljavax/sql/DataSource;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public static fun jdbc (Ljavax/sql/DataSource;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public static fun jdbc (Ljavax/sql/DataSource;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;Ldev/tramai/security/audit/AuditStore;)Ldev/tramai/security/governance/query/GovernanceQueryService;
@@ -1387,6 +1389,9 @@ public abstract interface class dev/tramai/security/governance/query/GovernanceQ
 }
 
 public final class dev/tramai/security/governance/query/GovernanceQueryService$Companion {
+	public final fun fromAuditStore (Ldev/tramai/security/audit/AuditStore;)Ldev/tramai/security/governance/query/GovernanceQueryService;
+	public final fun fromAuditStore (Ldev/tramai/security/audit/AuditStore;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;)Ldev/tramai/security/governance/query/GovernanceQueryService;
+	public static synthetic fun fromAuditStore$default (Ldev/tramai/security/governance/query/GovernanceQueryService$Companion;Ldev/tramai/security/audit/AuditStore;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;ILjava/lang/Object;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public final fun jdbc (Ljavax/sql/DataSource;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public final fun jdbc (Ljavax/sql/DataSource;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public final fun jdbc (Ljavax/sql/DataSource;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;Ldev/tramai/security/audit/AuditStore;)Ldev/tramai/security/governance/query/GovernanceQueryService;

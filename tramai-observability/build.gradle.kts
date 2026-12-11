@@ -29,6 +29,7 @@ dependencies {
     // reverse edge (:tramai-security -> :tramai-observability) would be a cycle. Test scope only.
     testImplementation(testFixtures(project(":tramai-security")))
     testImplementation(testFixtures(project(":tramai-orchestration")))
+    testImplementation(testFixtures(project(":tramai-testing")))
     testImplementation(platform(libs.testcontainers.bom))
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.testcontainers.junit.jupiter)

@@ -36,6 +36,28 @@ object RuntimeAttributes {
     val WORKFLOW_OUTCOME = RuntimeAttributeKey<String>("tramai.workflow.outcome", String::class)
     val EVENT_NAME = RuntimeAttributeKey<String>("tramai.event.name", String::class)
     val STEP_NAME = RuntimeAttributeKey<String>("step_name", String::class)
+    val WORKFLOW_EVENT_ID = RuntimeAttributeKey<String>("tramai.workflow.event.id", String::class)
+    val WORKFLOW_EVENT_KIND = RuntimeAttributeKey<String>("tramai.workflow.event.kind", String::class)
+    val WORKFLOW_STEP_KIND = RuntimeAttributeKey<String>("tramai.workflow.step.kind", String::class)
+    val WORKFLOW_BRANCH_TARGET = RuntimeAttributeKey<String>("tramai.workflow.branch.target", String::class)
+    val WORKFLOW_REASON_CODE = RuntimeAttributeKey<String>("tramai.workflow.reason_code", String::class)
+    val WORKFLOW_DURATION_MS = RuntimeAttributeKey<Long>("tramai.workflow.duration_ms", Long::class)
+    val WORKFLOW_STEP_EXECUTION_ID = RuntimeAttributeKey<String>("tramai.workflow.step.execution.id", String::class)
+    val WORKFLOW_STEP_PARENT_EXECUTION_ID =
+        RuntimeAttributeKey<String>("tramai.workflow.step.parent_execution.id", String::class)
+    val WORKFLOW_STEP_PREDECESSOR_EXECUTION_IDS =
+        RuntimeAttributeKey<String>("tramai.workflow.step.predecessor_execution.ids", String::class)
+    val WORKFLOW_STEP_PERSISTED_ATTEMPT_ID =
+        RuntimeAttributeKey<String>("tramai.workflow.step.persisted_attempt.id", String::class)
+    val WORKFLOW_STEP_RETRY_OF_ATTEMPT_ID =
+        RuntimeAttributeKey<String>("tramai.workflow.step.retry_of_attempt.id", String::class)
+    val WORKFLOW_STEP_RESUME_FROM_EXECUTION_ID =
+        RuntimeAttributeKey<String>("tramai.workflow.step.resume_from_execution.id", String::class)
+    val WORKFLOW_INVOCATION_ID = RuntimeAttributeKey<String>("tramai.workflow.invocation.id", String::class)
+    val LAST_COMPLETED_STEP_EXECUTION_ID =
+        RuntimeAttributeKey<String>("tramai.observation.lastCompletedStepExecutionId", String::class)
+    val SUSPENDED_STEP_EXECUTION_ID =
+        RuntimeAttributeKey<String>("tramai.observation.suspendedStepExecutionId", String::class)
 
     // Error/outcome
     val ERROR_TYPE = RuntimeAttributeKey<String>("error_type", String::class)
