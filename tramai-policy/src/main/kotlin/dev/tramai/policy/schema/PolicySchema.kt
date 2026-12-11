@@ -206,14 +206,6 @@ class PolicySchema(
             enumValuesByType[enumType.enumTypeId] == null
         }
         require(invalidEnumFacts.isEmpty()) { "PolicySchema fact descriptors reference undeclared enum types" }
-        require(this.enums.all { enumValuesByType[it.id] == it.valueIds.toSet() }) {
-            "PolicySchema enum values are inconsistent"
-        }
-        this.facts.forEach { descriptor ->
-            val enumType = descriptor.type as? EnumPolicyType ?: return@forEach
-            val knownValues = enumValuesByType.getValue(enumType.enumTypeId)
-            require(knownValues.isNotEmpty())
-        }
     }
 
     override fun equals(other: Any?): Boolean =
