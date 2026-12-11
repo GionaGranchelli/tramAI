@@ -36,7 +36,7 @@ class PolicyJavaConsumerContractTest {
         PolicyRule rule = new PolicyRule(
                 new RuleId("rule"),
                 new BoundaryId("provider-input"),
-                new Literal<Boolean>(Boolean.TRUE, BooleanPolicyType.INSTANCE),
+                new Literal<Boolean>(Boolean.TRUE, BooleanPolicyType.BOOLEAN),
                 Collections.emptyList());
         List<PolicyRule> sourceRules = new ArrayList<>();
         sourceRules.add(rule);
@@ -56,7 +56,7 @@ class PolicyJavaConsumerContractTest {
         assertThrows(UnsupportedOperationException.class, () -> policy.getRules().clear());
         assertThrows(IllegalArgumentException.class, () -> new PolicyId(" "));
         assertThrows(IllegalArgumentException.class,
-                () -> new Literal("true", BooleanPolicyType.INSTANCE));
+                () -> new Literal("true", BooleanPolicyType.BOOLEAN));
         assertTrue(policy.getRules().get(0).getCondition() instanceof Literal<?>);
     }
 }

@@ -2,7 +2,6 @@ package dev.tramai.policy.model
 
 import dev.tramai.policy.expression.PolicyExpression
 import java.util.Collections
-import java.util.LinkedHashMap
 
 /** Exact identity of the host-owned schema against which a policy is authored. */
 data class PolicySchemaIdentity(
@@ -18,7 +17,9 @@ data class PolicyScopeRef(
 )
 
 /** Reference to a capability registered by the trusted host schema. */
-data class CapabilityRef(val id: CapabilityId)
+data class CapabilityRef(
+    val id: CapabilityId,
+)
 
 class PolicyDefinition(
     val id: PolicyId,
@@ -30,7 +31,12 @@ class PolicyDefinition(
     val rules: List<PolicyRule> = immutableList(rules)
 
     init {
-        require(this.rules.map { it.id }.toSet().size == this.rules.size) {
+        require(
+            this.rules
+                .map { it.id }
+                .toSet()
+                .size == this.rules.size,
+        ) {
             "PolicyDefinition rule identifiers must be unique"
         }
     }
@@ -42,7 +48,8 @@ class PolicyDefinition(
 
     override fun hashCode(): Int = listOf(id, scope, revision, schemaIdentity, rules).hashCode()
 
-    override fun toString(): String = "PolicyDefinition(id=$id, scope=$scope, revision=$revision, schemaIdentity=$schemaIdentity, rules=$rules)"
+    override fun toString(): String =
+        "PolicyDefinition(id=$id, scope=$scope, revision=$revision, schemaIdentity=$schemaIdentity, rules=$rules)"
 }
 
 class PolicyRule(
@@ -59,7 +66,9 @@ class PolicyRule(
 
     override fun hashCode(): Int = listOf(id, boundary, condition, constraints).hashCode()
 
-    override fun toString(): String = "PolicyRule(id=$id, boundary=$boundary, condition=$condition, constraints=$constraints)"
+    override fun toString(): String =
+        "PolicyRule(id=$id, boundary=$boundary, " +
+            "condition=$condition, constraints=$constraints)"
 }
 
 /** Closed structural constraint catalog for PAC-1. */
@@ -69,7 +78,9 @@ sealed interface PolicyConstraint
 data object Deny : PolicyConstraint
 
 /** Adds one or more declarative minimization requirements. */
-class RequireMinimization(obligations: Collection<ObligationSpec>) : PolicyConstraint {
+class RequireMinimization(
+    obligations: Collection<ObligationSpec>,
+) : PolicyConstraint {
     val obligations: List<ObligationSpec> = immutableList(obligations)
 
     init {
@@ -99,11 +110,8 @@ class ObligationSpec(
     override fun toString(): String = "ObligationSpec(id=$id, capability=$capability, arguments=$arguments)"
 }
 
-internal fun <T> immutableList(values: Collection<T>): List<T> =
-    Collections.unmodifiableList(ArrayList(values))
+internal fun <T> immutableList(values: Collection<T>): List<T> = Collections.unmodifiableList(ArrayList(values))
 
-internal fun <T> immutableSet(values: Collection<T>): Set<T> =
-    Collections.unmodifiableSet(LinkedHashSet(values))
+internal fun <T> immutableSet(values: Collection<T>): Set<T> = Collections.unmodifiableSet(LinkedHashSet(values))
 
-internal fun <K, V> immutableMap(values: Map<K, V>): Map<K, V> =
-    Collections.unmodifiableMap(LinkedHashMap(values))
+internal fun <K, V> immutableMap(values: Map<K, V>): Map<K, V> = Collections.unmodifiableMap(values.toMap())
