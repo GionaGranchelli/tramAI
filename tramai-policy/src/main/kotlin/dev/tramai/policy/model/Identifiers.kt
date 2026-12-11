@@ -24,7 +24,6 @@ data class EnumTypeId(val value: String) { init { requireIdentifier(value, "Enum
 data class EnumValueId(val value: String) { init { requireIdentifier(value, "EnumValueId") } }
 data class ObligationId(val value: String) { init { requireIdentifier(value, "ObligationId") } }
 data class CapabilityId(val value: String) { init { requireIdentifier(value, "CapabilityId") } }
-data class CapabilityRevision(val value: String) { init { requireIdentifier(value, "CapabilityRevision") } }
 data class ParameterId(val value: String) { init { requireIdentifier(value, "ParameterId") } }
 
 /** Content identity only; it does not attest who authorized an artifact. */
