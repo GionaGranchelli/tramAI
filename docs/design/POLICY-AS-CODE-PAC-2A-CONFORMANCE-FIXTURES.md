@@ -100,7 +100,7 @@ For every limit below, the exact maximum is accepted if all other rules pass; th
 
 | ID | Input | Expected result |
 |---|---|---|
-| RL01 | Policy or schema artifact 1,048,576 bytes / 1,048,577 bytes | At limit accepted; over limit rejected before parse/evaluation |
+| RL01 | Policy or schema artifact 4,194,304 bytes / 4,194,305 bytes | At limit accepted; over limit rejected before parse/evaluation |
 | RL02 | 256 / 257 rules | At limit accepted; over limit validation invalid |
 | RL03 | Root depth 64 / 65 | At limit accepted; over limit validation invalid |
 | RL04 | Structurally equivalent DAG-backed in-memory expression and expanded tree after encode/decode, each with 50,000 occurrences | Identical validation outcome and policy digest; representation does not affect acceptance |

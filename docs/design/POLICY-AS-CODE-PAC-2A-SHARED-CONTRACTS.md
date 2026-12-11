@@ -146,7 +146,7 @@ The following numerical maxima are **provisional** until qualified against imple
 
 | Resource | Hard maximum | Bound rationale / counting rule |
 |---|---:|---|
-| Canonical policy or schema artifact | 1,048,576 UTF-8 bytes each (1 MiB) | Bounds parser, memory and digest input; reject raw bytes before parsing and canonical output beyond cap |
+| Canonical policy or schema artifact | 4,194,304 UTF-8 bytes each (4 MiB) | Bounds parser, memory and digest input; reject raw bytes before parsing and canonical output beyond cap |
 | Fact snapshot | 4,096 entries and 1,048,576 canonical UTF-8 bytes total | Bounds snapshot copy/resolution work; count IDs, provenance, timestamps, state tags and encoded values |
 | Rules per policy | 256 | Caps rule dispatch and diagnostics while allowing many independently scoped boundaries |
 | Expression depth | 64 | Root is depth 1; caps recursive implementations and makes iterative implementations straightforward |
@@ -182,8 +182,8 @@ Accumulate with checked nonnegative integer arithmetic. If any intermediate addi
 ### Other bounded work
 
 - **Validation:** reject policies/schemas beyond artifact, rule, depth, expanded-occurrence, membership, identifier and raw/canonical scalar bounds. Validator algorithms must have bounded work under those limits; evaluation cost units are not a validation budget.
-- **Decoding:** reject raw input over 1 MiB before parsing. Use bounded-depth/token parsing, reject unknown/duplicate fields, and apply the same expanded-occurrence and scalar limits before constructing an accepted definition. Decoding cost is not charged to the evaluator.
-- **Canonicalization:** bound input scalars and expanded occurrences; encode with a 1 MiB output cap and incremental digest calculation. Decimal normalization must not expand beyond the canonical scalar bound. Canonicalization/digest work is not charged to the evaluator.
+- **Decoding:** reject raw input over 4 MiB before parsing. Use bounded-depth/token parsing, reject unknown/duplicate fields, and apply the same expanded-occurrence and scalar limits before constructing an accepted definition. Decoding cost is not charged to the evaluator.
+- **Canonicalization:** bound input scalars and expanded occurrences; encode with a 4 MiB output cap and incremental digest calculation. Decimal normalization must not expand beyond the canonical scalar bound. Canonicalization/digest work is not charged to the evaluator.
 - **Evaluation:** use only the deterministic cost formula above, plus the fact snapshot's entry/byte cap. Do not recalculate cost from runtime values.
 
 The expanded-occurrence limit is the authoritative representation-independent AST size limit. Do not apply a smaller distinct-object/node-identity cap. An implementation may use identity tracking to detect cycles, but it must count each incoming path occurrence and cannot accept a shared in-memory graph that would be rejected after tree expansion. JSON/tree artifacts contain expanded nodes; no graph-reference format is introduced. Every accepted definition must also fit the same canonical artifact byte limit, regardless of authoring route.
@@ -243,7 +243,8 @@ To make the package graph genuinely acyclic, the coordinator-owned shared bootst
 | `dev.tramai.policy.expression` | Foundation expression nodes | `identity`, `schema`, `internal.collections` |
 | `dev.tramai.policy.model` | Policy/rule definitions, declarative constraints and obligations | `identity`, `schema`, `expression`, `internal.collections` |
 | `dev.tramai.policy.internal.canonical` | All canonicalization/digest/order primitives listed above | `identity`, `schema`, `expression`, `model` |
-| `dev.tramai.policy.facts` | Immutable trusted snapshots and observations | `identity`, `schema`, `internal.collections` |
+| `dev.tramai.policy.facts` | Immutable trusted snapshots and observations | `identity`, `schema`, `internal.collections`, `internal.canonical` |
+| `dev.tramai.policy.internal.resource` | Structural, snapshot and deterministic preflight resource accounting | `identity`, `schema`, `expression`, `model`, `facts`, `internal.canonical` |
 | `dev.tramai.policy.validation` | Diagnostics, validation result and validator-only creation of `ValidatedPolicy` | `identity`, `schema`, `expression`, `model`, `internal.canonical` |
 | `dev.tramai.policy.dsl` | Kotlin authoring builders; emits unvalidated definitions | `identity`, `schema`, `expression`, `model` |
 | `dev.tramai.policy.evaluation` | Targets' evaluation operation, resolved constraints/obligations and result variants | `identity`, `schema`, `expression`, `model`, `facts`, `validation`, `internal.canonical` |
