@@ -46,6 +46,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Collection;
+import java.util.AbstractMap;
+import java.util.AbstractSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -160,6 +163,72 @@ class PolicyJavaConsumerContractTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new ObligationSpec(new ObligationId("minimize"),
                         new CapabilityRef(new CapabilityId("redact")), rawNullKey));
+    }
+
+    @Test
+    void mapEntryValuesAreCapturedOnceValidatedAndStored() {
+        ParameterId acceptedKey = new ParameterId("field");
+        PolicyExpression<?> acceptedValue = new Literal<>("value", StringPolicyType.STRING);
+        Map<ParameterId, PolicyExpression<?>> adversarialMap = new SingleEntryMap(
+                new ChangingEntry<>(acceptedKey, acceptedValue,
+                        new StringBuilder("later-invalid-key"), new StringBuilder("later-invalid-value")));
+
+        ObligationSpec obligation = new ObligationSpec(new ObligationId("minimize"),
+                new CapabilityRef(new CapabilityId("redact")), adversarialMap);
+
+        assertEquals(1, obligation.getArguments().size());
+        assertTrue(obligation.getArguments().containsKey(acceptedKey));
+        assertTrue(obligation.getArguments().get(acceptedKey) == acceptedValue);
+        assertThrows(UnsupportedOperationException.class,
+                () -> obligation.getArguments().clear());
+    }
+
+    private static final class SingleEntryMap<K, V> extends AbstractMap<K, V> {
+        private final Map.Entry<K, V> entry;
+
+        private SingleEntryMap(Map.Entry<K, V> entry) {
+            this.entry = entry;
+        }
+
+        @Override
+        public java.util.Set<Map.Entry<K, V>> entrySet() {
+            return new AbstractSet<>() {
+                @Override
+                public Iterator<Map.Entry<K, V>> iterator() {
+                    return Collections.singleton(entry).iterator();
+                }
+
+                @Override
+                public int size() {
+                    return 1;
+                }
+            };
+        }
+    }
+
+    private static final class ChangingEntry<K, V> extends AbstractMap.SimpleEntry<K, V> {
+        private final Object laterKey;
+        private final Object laterValue;
+        private int keyReads;
+        private int valueReads;
+
+        private ChangingEntry(K key, V value, Object laterKey, Object laterValue) {
+            super(key, value);
+            this.laterKey = laterKey;
+            this.laterValue = laterValue;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public K getKey() {
+            return keyReads++ == 0 ? super.getKey() : (K) laterKey;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public V getValue() {
+            return valueReads++ == 0 ? super.getValue() : (V) laterValue;
+        }
     }
 
     @Test

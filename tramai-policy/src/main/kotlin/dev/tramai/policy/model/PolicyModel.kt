@@ -153,11 +153,13 @@ internal fun <K, V> immutableMap(
 ): Map<K, V> {
     val validatedEntries =
         values.entries.mapIndexed { index, entry ->
-            require(keyType.isInstance(entry.key)) { "$name key at entry $index must be a ${keyType.simpleName}" }
-            require(valueType.isInstance(entry.value)) {
+            val key = entry.key
+            val value = entry.value
+            require(keyType.isInstance(key)) { "$name key at entry $index must be a ${keyType.simpleName}" }
+            require(valueType.isInstance(value)) {
                 "$name value at entry $index must be a ${valueType.simpleName}"
             }
-            entry.key to entry.value
+            key to value
         }
     return Collections.unmodifiableMap(validatedEntries.toMap())
 }
