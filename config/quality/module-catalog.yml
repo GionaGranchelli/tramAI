@@ -9,6 +9,7 @@ dependencyPolicies:
   testing: { allowedLayers: [core-contracts, framework-integrations, testing-support] }
   example: { allowedLayers: [core-contracts, runtime-execution, governance-security, persistence, provider-adapters, framework-integrations, operations-observability, higher-capabilities, applications-examples, testing-support] }
   bom: { allowedLayers: [core-contracts, runtime-execution, governance-security, persistence, provider-adapters, framework-integrations, operations-observability, higher-capabilities, applications-examples, testing-support] }
+  policy-foundation: { allowedLayers: [governance-security] }
 
 # YAML merges keep each entry complete while making the shared module classifications auditable.
 entryDefaults:
@@ -258,6 +259,18 @@ modules:
     rationale: "Composable runtime platform wiring the TramAI engine, server and operations surface."
     layer: operations-observability
     publishability: published
+    apiStability: preview
+
+  - path: ":tramai-policy"
+    description: "Standalone canonical policy model and declarative governance constraints."
+    maturity: preview
+    visibility: internal
+    owner: security
+    dependencyPolicy: policy-foundation
+    releaseInclusion: internal_only
+    rationale: "Independent policy-as-code model foundation targeted for TramAI 0.8; excluded from 0.7 artifacts and BOM."
+    layer: governance-security
+    publishability: internal
     apiStability: preview
 
   - path: ":tramai-rag"
