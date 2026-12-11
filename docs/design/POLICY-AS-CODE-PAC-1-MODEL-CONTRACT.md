@@ -91,9 +91,6 @@ These tests qualify the model and its module boundary. They do not prove express
 
 Public collection constructors check each runtime element, key and value before copying it into an unmodifiable snapshot. This is a local structural guarantee for Java interoperability, not schema-level semantic validation. The catalogue's current parser rejects an empty `allowedLayers` set, so `policy-foundation` keeps the required nonempty declaration. It is not the authoritative zero-dependency guarantee: `verifyTramaiPolicyDependencyIsolation` checks both production classpaths and is wired to the module's `check` and `test` tasks. `verifyPr` and CI run the module test task, so this stricter guard runs in the mandatory paths.
 
-## PAC-2 questions to resolve
+## PAC-2A contract resolution
 
-- Define whether decimal equality and membership use numeric comparison (`compareTo`) or scale-sensitive object equality (`equals`), and make canonical encoding follow that choice.
-- Bound scalar cost as well as expression structure: integer bit length, decimal precision/scale, string size, and finite membership cardinality need explicit limits in addition to depth, node and evaluation-step limits.
-
-These are PAC-2 evaluator/codec requirements and do not expand PAC-1.
+Decimal equality/membership, decimal canonicalization, scalar-cost bounds and the remaining shared PAC-2 semantics are specified in the [PAC-2A shared contracts](POLICY-AS-CODE-PAC-2A-SHARED-CONTRACTS.md). Those decisions do not change PAC-1 implementation scope or freeze public signatures.
