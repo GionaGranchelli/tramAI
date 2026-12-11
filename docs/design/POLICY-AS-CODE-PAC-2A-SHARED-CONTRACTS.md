@@ -27,21 +27,29 @@ All scalar operators require identical declared `PolicyType` identities. There i
 
 Strings containing unpaired UTF-16 surrogates are invalid. Canonical encoding uses UTF-8. Decimal semantic comparison uses `BigDecimal.compareTo`; structural model equality remains the model's ordinary structural equality and may therefore distinguish `BigDecimal("1.0")` from `BigDecimal("1.00")`. Implementations must not use structural equality for policy decimal `EQ`, `NEQ` or `IN`.
 
-For canonical bytes only, normalize decimals by removing trailing coefficient zeros; encode every numeric zero as coefficient `0`, scale `0`. Thus scale-only differences preserve policy meaning and produce the same canonical policy digest when all other content is identical. This canonical normalization does not mutate model values or redefine Kotlin/JVM structural equality. Artifact digests identify canonical content; they are not signatures or activation authorization.
+For canonical bytes, normalize decimals by removing trailing coefficient zeros; encode every numeric zero as coefficient `0`, scale `0`. Check raw input precision `<=256` and absolute raw scale `<=1024`, then check the normalized coefficient precision `<=256` and absolute normalized scale `<=1024`. A raw value within the first pair of bounds is still rejected if normalization crosses the canonical scale bound; this guarantees every accepted definition can be encoded and decoded under the same canonical scalar limits. Scale-only differences within these bounds preserve policy meaning and produce the same canonical policy digest when all other content is identical. This canonical normalization does not mutate model values or redefine Kotlin/JVM structural equality. Artifact digests identify canonical content; they are not signatures or activation authorization.
 
 ## 3. Trusted fact snapshot
 
 Evaluation receives an immutable snapshot containing:
 
-- the exact evaluation target (opaque scope and one boundary), so the snapshot cannot be reused for a different target;
+- the exact trusted schema identity (ID, revision and content digest);
+- the exact evaluation target (opaque scope and one boundary), so the snapshot cannot be reused for a different schema or target;
 - exactly one trusted evaluation time supplied by the host;
 - zero or more fact entries keyed by schema `FactId`;
-- for a present entry: a typed scalar value, verified provenance source identity and observation timestamp;
-- for an optional fact whose authoritative source established absence: an explicit `Absent` state.
+- for a present observation: a typed scalar value, verified provenance source identity and observation timestamp;
+- for an authoritative absence observation: verified provenance source identity and observation timestamp, with no scalar value.
 
-The contract value is `TrustedFactSnapshot(target, evaluationTime, entries)`. It is a target-specific projection: the trusted host adapter supplies only facts relevant to that target. The evaluator requires the snapshot target to equal the explicit evaluation target and ignores entries not referenced by applicable rules. Snapshot construction rejects unknown fact IDs and facts whose descriptors do not support the snapshot boundary. Its production construction path belongs to trusted host adapters; a public constructor accepting arbitrary caller-supplied source labels without separately established provenance would violate this contract. The exact Kotlin boundary and test-only construction mechanism remain for PAC-2D/PAC-2F.
+The contract value is `TrustedFactSnapshot(schemaIdentity, target, evaluationTime, entries)`. The schema identity must exactly equal the identity bound to `ValidatedPolicy`; ID-only or revision-only matches fail with `SNAPSHOT_SCHEMA_MISMATCH`. The target includes exact policy scope and one boundary, and must equal the explicit evaluation target. The snapshot is a target-specific projection: the trusted host adapter supplies only facts relevant to that target. Evaluation ignores entries not referenced by applicable rules. Snapshot construction rejects unknown fact IDs and facts whose descriptors do not support the snapshot boundary. Its production construction path belongs to trusted host adapters; a public constructor accepting arbitrary caller-supplied source labels without separately established provenance would violate this contract. The exact Kotlin boundary and test-only construction mechanism remain for PAC-2D/PAC-2F.
 
-An omitted map entry means **no snapshot material was supplied**. It does not assert absence, including for an optional descriptor. `Absent` is permitted only for a schema-declared optional fact and only when its trusted source established absence. An `Absent` state carrying a value, provenance timestamp or value payload is invalid.
+Each fact entry is one of two closed observations:
+
+```text
+Present(value, verifiedSource, observedAt)
+Absent(verifiedSource, observedAt) // contains no scalar value field
+```
+
+An omitted map entry means **no snapshot material was supplied**. It does not assert absence, including for an optional descriptor. `Absent` is an explicit observation for either optional or required facts and is permitted only when that fact's authoritative trusted source established absence. It cannot carry a scalar value, nullable placeholder value, or a second timestamp. Both observation forms carry verified source identity and `observedAt` and undergo the same authority, timestamp and freshness checks before the absence/presence state is used. Authority is checked first; an unauthenticated or unaccepted source yields `UNAUTHORIZED_PROVENANCE` without trusting its claimed timestamp. For an authorized source, `observedAt > evaluationTime` yields `INVALID_FACT_TIMESTAMP`; otherwise age beyond the schema freshness maximum yields `STALE_FACT`. The age boundary is inclusive (`age <= maximumAge`). Only after these checks is an optional `Absent` a determinate false for `IsPresent`; reading its value is `INDETERMINATE(OPTIONAL_VALUE_ABSENT)`. An `Absent` observation for a required fact is `INDETERMINATE(MISSING_REQUIRED_FACT)` for any attempted value read.
 
 The host PIP/adapter creates the trusted snapshot after establishing the source and authenticating the fact through the source's trusted channel. A caller-provided `FactSourceId` string is only a claim and never proves trust. The policy evaluator may check a verified source identity against the host-owned descriptor's accepted sources; it cannot authenticate an application, a model assertion or a source label. Model output cannot be upgraded to authoritative provenance by copying an accepted ID.
 
@@ -49,17 +57,18 @@ This is a trust boundary with the host, not a claim that the JVM library can pro
 
 The snapshot and all nested values are immutable defensive copies. Evaluation does not read a clock, mutate facts or consult external systems. `evaluationTime` is the sole time reference. A fact is fresh at the exact freshness boundary (`age <= maximumAge`); an observation later than `evaluationTime` is an invalid fact timestamp. Freshness uses the descriptor's host-owned rule.
 
-Fact resolution distinguishes these outcomes; they are never collapsed into `false`, zero or empty values:
+Fact resolution distinguishes these outcomes; they are never collapsed into `false`, zero or empty values. For a supplied observation, checks occur in this order: trusted adapter provenance and descriptor source acceptance; timestamp validity (not later than evaluation time); freshness; then exact runtime type and scalar bounds for a present value. An absent observation has no value type to validate. This makes source, freshness and timestamp treatment identical for presence and absence while keeping absence distinct from malformed supplied values.
 
 | Input condition | Evaluation meaning |
 |---|---|
-| Explicit, trusted absence for an optional fact | `OPTIONAL_VALUE_ABSENT`; presence check is `FALSE`, value read is `INDETERMINATE` |
+| Fresh, authorized, non-future absence for an optional fact | Presence check is `FALSE`; value read is `INDETERMINATE(OPTIONAL_VALUE_ABSENT)` |
+| Fresh, authorized, non-future absence for a required fact | `INDETERMINATE(MISSING_REQUIRED_FACT)` |
 | No entry supplied for a required fact | `MISSING_REQUIRED_FACT` (`INDETERMINATE` when read) |
 | No entry supplied for an optional fact | `MISSING_FACT` (`INDETERMINATE`); omission is not proof of absence |
 | Supplied value does not exactly match schema type or scalar bounds | `INVALID_FACT_VALUE` (`INDETERMINATE` when read) |
-| Source was not authenticated by the trusted adapter or is not accepted by descriptor | `UNAUTHORIZED_PROVENANCE` (`INDETERMINATE` when read) |
-| Observation exceeds freshness maximum | `STALE_FACT` (`INDETERMINATE` when read) |
-| Observation is after explicit evaluation time | `INVALID_FACT_TIMESTAMP` (`INDETERMINATE` when read) |
+| Present or absent observation source was not authenticated by trusted adapter or is not accepted by descriptor | `UNAUTHORIZED_PROVENANCE` (`INDETERMINATE` when read) |
+| Present or absent observation exceeds freshness maximum | `STALE_FACT` (`INDETERMINATE` when read) |
+| Present or absent observation is after explicit evaluation time | `INVALID_FACT_TIMESTAMP` (`INDETERMINATE` when read) |
 | Unknown fact ID or invalid operator/type in policy | Validation diagnostic; no `ValidatedPolicy` is produced |
 
 These fact-quality outcomes apply only to facts referenced by rules applicable to the explicit target. A rule for another boundary cannot make this evaluation indeterminate.
@@ -133,7 +142,7 @@ An empty resolved constraint set is neutral. It is not `ALLOW`, permission, a co
 
 ## 6. Resource limits for PAC-2 foundation
 
-The following are proposed hard maxima for every authoring route, decoded artifact and evaluator input. An implementation may impose lower host-profile limits, never higher per-policy limits. Validate all limits before evaluation; evaluation charges worst-case declared work before short-circuit.
+The following numerical maxima are **provisional** until qualified against implementation behavior. They apply consistently to Kotlin DSL, programmatic and decoded authoring. An implementation may impose lower host-profile limits, never higher per-policy limits. Static validation/decoding bounds and evaluation cost are separate budgets.
 
 | Resource | Hard maximum | Bound rationale / counting rule |
 |---|---:|---|
@@ -141,18 +150,45 @@ The following are proposed hard maxima for every authoring route, decoded artifa
 | Fact snapshot | 4,096 entries and 1,048,576 canonical UTF-8 bytes total | Bounds snapshot copy/resolution work; count IDs, provenance, timestamps, state tags and encoded values |
 | Rules per policy | 256 | Caps rule dispatch and diagnostics while allowing many independently scoped boundaries |
 | Expression depth | 64 | Root is depth 1; caps recursive implementations and makes iterative implementations straightforward |
-| Distinct expression nodes | 10,000 | Count distinct node identities in the in-memory graph / nodes in a decoded tree |
 | Expanded expression occurrences | 50,000 | Count every incoming reference/path occurrence, including shared subtrees; abort counting once exceeded |
 | Evaluator cost | 100,000 deterministic cost units | Charge all applicable expression occurrences and worst-case membership comparisons before evaluation; no short-circuit discount |
 | Membership literals | 1,024 per `IN` node | Count exact typed literals before semantic duplicate validation; duplicates are validation errors |
 | Identifier | 128 UTF-8 bytes | Applies to every stable ID, boundary, scope component, enum ID and parameter ID |
 | String scalar | 4,096 UTF-8 bytes | Applies to policy literals and supplied fact values; validate before string equality/order |
 | Integer magnitude | 4,096 bits | `abs(value).bitLength <= 4096`, with zero bit length 0 |
-| Decimal | Precision 256 digits; absolute scale 1,024 | Check before compare or canonical normalization; zero normalization follows §2 |
+| Decimal raw input | Precision 256 digits; absolute `BigDecimal.scale` 1,024 | Check before normalization or numeric operations |
+| Decimal canonical value | Precision 256 digits; absolute normalized scale 1,024 | Check after trailing-zero normalization; an input whose normalization exceeds this bound is invalid |
 
-The cost schedule is deterministic and conservative. Every visited occurrence costs 1 unit. A scalar comparison adds `ceil(comparisonWork / 32)` units, where comparison work is: Boolean/enum/instant/duration `1`; integer `max(abs(left).bitLength, abs(right).bitLength)`; decimal `max(precision(left), precision(right)) + abs(scale(left) - scale(right))`; string `max(UTF8Bytes(left), UTF8Bytes(right))`. `IN` is budgeted as if every member were compared, including the sum of each literal comparison's scalar cost. Boolean short-circuit does not reduce the precharged budget. Overflow while computing the budget is an evaluation-limit failure. The 100,000-unit ceiling allows simple policies near the 50,000 expanded-occurrence ceiling while bounding repeated large-scalar comparisons; it is a deterministic work bound, not a latency guarantee.
+### Deterministic evaluator cost
 
-The same parser-independent limit checker must be applied to Kotlin DSL-built, programmatically built and decoded definitions. No alternate authoring path receives a larger budget. Values violating type/size bounds are invalid supplied facts at runtime; oversized policy literals are validation failures. Future advanced expression catalogs must define additional work charges before their nodes are supported.
+Every expanded occurrence in an applicable rule condition or any obligation-parameter expression attached to an applicable rule costs 1 unit. This includes all descendants and every shared-subtree path occurrence. Obligation argument expressions are charged even when their rule condition later evaluates false; they are resolved only if that rule is true. Every mandatory argument is included. Rules for other boundaries contribute no evaluation cost.
+
+Additionally charge each scalar operation using **schema-declared maxima**, never by reading fact values during preflight. A trusted schema declares per-type scalar bounds no larger than the global hard maxima above; a fact descriptor may tighten the bound for that fact. Literals use their validated schema type's declared bound. Define `workBound(T)` as: Boolean/enum/Instant/Duration `1`; String maximum UTF-8 bytes; Integer maximum magnitude bits; Decimal maximum precision plus the maximum allowed scale difference for two values of that type. For decimal bounds with absolute scale `S`, use `precision + 2*S` as a conservative scale-difference bound.
+
+Let `base` be the total number of expanded expression occurrences across all applicable conditions and attached obligation-parameter expressions. Each scalar operator receives an additional charge:
+
+```text
+base = expandedOccurrences(applicable conditions and obligation arguments)
+comparisonCost = ceil(max(workBound(left), workBound(right)) / 32)
+operatorCharge(EQ, NEQ, ordered comparison) = comparisonCost
+operatorCharge(IN subject, members) = sum(comparisonCost(subject, member) for every member)
+totalCost = base + sum(operatorCharge(each scalar operator))
+```
+
+For `IN`, precharge every member comparison even if the first member would match. An expression occurrence is counted once in `base`; comparison charges are additional. Invalid or missing facts do not affect preflight cost because fact values are not consulted. If an invalid/missing fact is actually read during evaluation, it produces its specified indeterminate result; if short-circuited it is not read. Structural/type validation and static limits still inspect every branch before evaluation. The full applicable-rule cost is computed before Boolean evaluation, so short-circuit cannot reduce the budget.
+
+Accumulate with checked nonnegative integer arithmetic. If any intermediate addition overflows, return `Failed(EVALUATION_LIMIT)` before evaluating a rule. Cost `<= 100,000` is within this provisional bound; `> 100,000` fails before fact resolution and produces no partial result. This bounds scalar work conservatively without requiring preflight fact reads; it is not a wall-clock guarantee.
+
+### Other bounded work
+
+- **Validation:** reject policies/schemas beyond artifact, rule, depth, expanded-occurrence, membership, identifier and raw/canonical scalar bounds. Validator algorithms must have bounded work under those limits; evaluation cost units are not a validation budget.
+- **Decoding:** reject raw input over 1 MiB before parsing. Use bounded-depth/token parsing, reject unknown/duplicate fields, and apply the same expanded-occurrence and scalar limits before constructing an accepted definition. Decoding cost is not charged to the evaluator.
+- **Canonicalization:** bound input scalars and expanded occurrences; encode with a 1 MiB output cap and incremental digest calculation. Decimal normalization must not expand beyond the canonical scalar bound. Canonicalization/digest work is not charged to the evaluator.
+- **Evaluation:** use only the deterministic cost formula above, plus the fact snapshot's entry/byte cap. Do not recalculate cost from runtime values.
+
+The expanded-occurrence limit is the authoritative representation-independent AST size limit. Do not apply a smaller distinct-object/node-identity cap. An implementation may use identity tracking to detect cycles, but it must count each incoming path occurrence and cannot accept a shared in-memory graph that would be rejected after tree expansion. JSON/tree artifacts contain expanded nodes; no graph-reference format is introduced. Every accepted definition must also fit the same canonical artifact byte limit, regardless of authoring route.
+
+The same parser-independent limits apply to Kotlin DSL-built, programmatically built and decoded definitions. Future advanced expression catalogs must define scalar work bounds and additional operation charges before their nodes are supported.
 
 ## 7. Codec boundary and digest rules
 
@@ -160,9 +196,11 @@ PAC-2E's codec boundary is `PolicyDefinition` encode/decode plus canonical-byte/
 
 The contract operations are `encode(definition) -> bytes`, `decode(bytes) -> PolicyDefinition`, and `canonicalBytes(valid definition or schema) -> bytes`. Invalid decoded structures are rejected; successful decode does not imply semantic validation. The exact Kotlin signature remains for PAC-2E.
 
+One internal owner, `dev.tramai.policy.internal.canonical`, owns all canonical scalar normalization, scalar canonical bytes/comparison, stable identifier and set ordering, schema/policy content encoding and digests, and canonical constraint order keys/comparison. Validation calls it for schema and policy content identity; evaluation calls it for stable result ordering; serialization delegates to it for bytes and digests. These consumers must not carry duplicate normalization, ordering, encoding or hashing implementations. The canonical owner accepts canonical model primitives and generic internal order keys; it must not depend on validation, evaluation, DSL, facts or serialization packages.
+
 Strict decode must reject malformed UTF-8, BOM, duplicate object keys, unknown fields, unknown node/type discriminators, executable JVM class names, trailing tokens, malformed exact numbers, invalid enum encodings and over-limit input. It must not coerce values or silently ignore fields. Decoded trees undergo the same structural/type/resource validation as DSL-built definitions.
 
-Canonical representation has stable node discriminators and field ordering, deterministic UTF-8 escaping, exact integer encoding, normalized decimal coefficient/scale per §2, exact temporal seconds/nanoseconds, explicit schema ID/revision/digest and stable rule/constraint ordering. Set-like fields encode in canonical sorted order. Canonicalization preserves semantics; it may not reorder non-commutative `AND`/`OR` operands if source order is part of evaluation order.
+Canonical representation has stable node discriminators and field ordering, deterministic UTF-8 escaping, exact integer encoding, normalized decimal coefficient/scale per §2, exact temporal seconds/nanoseconds, explicit schema ID/revision/digest and stable rule/constraint ordering. Set-like fields encode in canonical sorted order. Canonicalization preserves semantics; it may not reorder `AND`/`OR` operands because operand order controls deterministic short-circuit fact access and diagnostics.
 
 Integers use canonical base-10 signed integer form (zero is `0`, no leading zeros). A decimal encodes normalized signed integer coefficient and signed scale as separate exact fields; zero is coefficient `0`, scale `0`. No JSON binary floating-point representation is permitted. Instants encode signed epoch seconds and nanoseconds `0..999,999,999`; durations encode the exact normalized seconds/nanoseconds pair. String values use valid UTF-8 with no Unicode normalization.
 
@@ -174,7 +212,7 @@ SHA-256(UTF8("tramai-policy-schema-v1\0") || canonicalSchemaBodyWithoutContentDi
 
 The canonical body includes schema ID, schema revision, all trusted fact/type/provenance/freshness/operator/boundary descriptors, enum definitions and obligation/capability parameter descriptors. It omits only the `contentDigest` field itself, preventing self-referential hashing. The declared identity is accepted only when ID, revision and recomputed digest all match the resolved trusted schema.
 
-Policy artifact content digest uses a separate domain prefix (`tramai-policy-artifact-v1\0`) and canonical policy bytes; it is a content identifier. A digital signature, signer identity, authorization, activation state and trust decision are separate host-owned records and are never inferred from that digest.
+Policy artifact content digest uses a separate domain prefix (`tramai-policy-artifact-v1\0`) and canonical policy body with the artifact digest field omitted; it is a content identifier. A digital signature, signer identity, authorization, activation state and trust decision are separate host-owned records and are never inferred from that digest.
 
 Codec qualification has two separate claims:
 
@@ -183,22 +221,47 @@ Codec qualification has two separate claims:
 
 JSON remains experimental. Passing one qualification does not imply the other passed and neither proves runtime enforcement.
 
-## 8. Package ownership and parallel plan
+## 8. Shared canonicalization owner and package graph
 
-The existing module and dependency boundary remain unchanged. The new packages consume shared PAC-1 types; they do not introduce module edges:
+There is exactly one internal canonicalization component in the existing Gradle module: `dev.tramai.policy.internal.canonical`. It owns:
 
-| Track | Package/file ownership | Depends on | Contract guard |
-|---|---|---|---|
-| PAC-2A coordinator | `docs/design/POLICY-AS-CODE-PAC-2A-*`; existing `model`, `schema`, `expression` shared API decisions | PAC-1 | Owns semantic/API decisions; approves any shared type change |
-| PAC-2B DSL | `dev.tramai.policy.dsl/**` and DSL tests | `model`, `schema`, `expression`; produces definitions for caller-selected validation | Builder lambdas build trees only; no retained executable closures |
-| PAC-2C Validator | `dev.tramai.policy.validation/**`, including unforgeable `ValidatedPolicy` creation and diagnostics | `model`, `schema`, `expression`; host schema/capability input | Full traversal, exact schema binding, deterministic safe diagnostics |
-| PAC-2D Evaluator | `dev.tramai.policy.facts/**`, `dev.tramai.policy.evaluation/**` | validated policy from 2C, schema, expression, trusted target-specific snapshot | Fixed target, 3VL, order, cost preflight, no partial result |
-| PAC-2E Codec | `dev.tramai.policy.serialization/**` | model/schema/expression and digest contract; decoded result is unvalidated definition | Strict decode, canonical digest, no arbitrary class loading |
-| PAC-2F Independent verification | `tramai-policy/src/test/**` and conformance fixtures only | Frozen 2A contracts and independently implemented expectations | No production source ownership; discriminating behavior tests |
+- decimal normalization and exact scalar canonical representations;
+- stable ordering for IDs, sets and canonical constraint keys;
+- canonical schema and policy content encoding;
+- schema and policy digest calculation;
+- construction/comparison of canonical result-constraint ordering keys.
 
-The intended source dependencies are `facts -> model/schema`; `validation -> model/schema/expression`; `evaluation -> validation/facts/model/schema/expression`; `dsl -> model/expression/schema`; and `serialization -> model/schema/expression`. Testing may consume every production package. Do not introduce reverse dependencies from model/schema/expression into DSL, validation, evaluation or serialization. Shared PAC-1 package contracts remain coordinator-owned. The implementation must avoid adding a cycle among new PAC-2 packages.
+Its internal primitives are not public API. The canonical component depends only on the foundational identity, schema, expression and policy-definition contracts. Validation, evaluation and serialization consume those primitives; none owns a second implementation. The evaluator maps a resolved constraint into the canonical owner's generic order key, then uses the canonical comparator; it does not duplicate scalar encoding or comparison rules.
 
-After PAC-2A is accepted and PAC-2B–PAC-2E are separately authorized, those four tracks can start concurrently in isolated worktrees. PAC-2D implements against the contracted `ValidatedPolicy` and fact snapshot boundary; compile-time integration waits for PAC-2C's types, but does not wait to implement or test its evaluator behavior. PAC-2F can prepare independent fixture-driven tests concurrently and integrates them after PAC-2B–PAC-2E have reviewable outputs. No track edits shared identifiers, schema descriptors, expression types or result shapes without coordinator approval. No agents or implementation tracks start as part of this PAC-2A deliverable.
+To make the package graph genuinely acyclic, the coordinator-owned shared bootstrap must establish this ownership before the implementation tracks consume it:
+
+| Package | Owns | Depends on |
+|---|---|---|
+| `dev.tramai.policy.identity` | Existing stable IDs, schema identity, scope/boundary references and evaluation target | No PAC package |
+| `dev.tramai.policy.internal.collections` | Checked defensive-copy helpers | JDK only |
+| `dev.tramai.policy.schema` | Host schema descriptors, scalar type/value bounds and the existing legal-operator catalog | `identity`, `internal.collections` |
+| `dev.tramai.policy.expression` | Foundation expression nodes | `identity`, `schema`, `internal.collections` |
+| `dev.tramai.policy.model` | Policy/rule definitions, declarative constraints and obligations | `identity`, `schema`, `expression`, `internal.collections` |
+| `dev.tramai.policy.internal.canonical` | All canonicalization/digest/order primitives listed above | `identity`, `schema`, `expression`, `model` |
+| `dev.tramai.policy.facts` | Immutable trusted snapshots and observations | `identity`, `schema`, `internal.collections` |
+| `dev.tramai.policy.validation` | Diagnostics, validation result and validator-only creation of `ValidatedPolicy` | `identity`, `schema`, `expression`, `model`, `internal.canonical` |
+| `dev.tramai.policy.dsl` | Kotlin authoring builders; emits unvalidated definitions | `identity`, `schema`, `expression`, `model` |
+| `dev.tramai.policy.evaluation` | Targets' evaluation operation, resolved constraints/obligations and result variants | `identity`, `schema`, `expression`, `model`, `facts`, `validation`, `internal.canonical` |
+| `dev.tramai.policy.serialization` | Strict codec boundary; decode returns unvalidated model | `identity`, `schema`, `expression`, `model`, `internal.canonical` |
+| `tramai-policy/src/test/**` | Independent conformance, adversarial and integration verification | All production packages |
+
+The bootstrap removes the current source-level cycles by placing IDs below model definitions, moving the legal `PolicyOperator` catalog to schema ownership, and moving defensive collection helpers out of `model`. These are package-ownership moves of existing concepts, not new conceptual public types. PAC-2A-R1 does not perform those source changes. The resulting dependency graph is acyclic; no new Gradle module or production dependency is introduced. Serialization never depends on validation or evaluation; validation never depends on evaluation; evaluation depends on the validator contract; and the canonical owner depends on none of them.
+
+| Track | File ownership | Contract dependencies |
+|---|---|---|
+| PAC-2A coordinator | Shared contract/fixture docs and shared bootstrap files above | Owns shared semantics and canonicalization implementation; approves shared type changes |
+| PAC-2B DSL | `dsl/**` and DSL tests | Identity/schema/expression/model contracts; no retained closures |
+| PAC-2C Validator | `validation/**` and validator tests | Shared canonical primitives and complete definition/schema/capability contracts |
+| PAC-2D Evaluator | `facts/**`, `evaluation/**` and focused tests | `ValidatedPolicy`, snapshot, cost and canonical order-key contracts |
+| PAC-2E Codec | `serialization/**` and codec tests | Canonical owner API; strict decode produces unvalidated definitions |
+| PAC-2F Independent verification | `src/test/**` conformance and adversarial fixtures | Frozen shared contract and independent expected results |
+
+The shared bootstrap (acyclic foundation ownership and one canonicalizer) must be implemented and reviewed before independent tracks begin. After PAC-2A acceptance, PAC-2B–PAC-2E can then proceed concurrently in isolated worktrees against those frozen primitives; PAC-2F can develop independent fixture harnesses concurrently and integrate them after each output is reviewable. No track edits shared identifiers, schema descriptors, expression types, canonical primitives or result shapes without coordinator approval. No agents or implementation tracks start as part of this PAC-2A-R1 documentation task.
 
 ## 9. Verification and acceptance strategy
 
