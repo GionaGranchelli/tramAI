@@ -144,3 +144,10 @@ migrations:
     targetVersion: "0.7.0"
     rationale: "Consolidated 0.7.0 API changes for :tramai-scheduler."
     migration: "See 0.7.0 release notes."
+
+  - module: ":tramai-policy"
+    fromSha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    toSha256: "7cdbc7af0bd5bf293fbc4c16d121f5113b067720eeb1c796972fe6569118e87e"
+    targetVersion: "0.7.0"
+    rationale: "Register the initial preview model hash required by the API architecture gate. This is internal gate bookkeeping only: the module is internal, excluded from 0.7 artifacts and BOM, and targeted for explicit 0.8 promotion."
+    migration: "No consumer action for 0.7: tramai-policy is not published or included in the 0.7 release. Public model signatures remain preview and are not release-frozen."
