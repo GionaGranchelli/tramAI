@@ -2,7 +2,7 @@
 
 | Property | Value |
 |---|---|
-| Status | Proposed architecture |
+| Status | PAC-0 accepted; PAC-1 module/model authorized; later milestones separately gated |
 | Module | `tramai-policy` |
 | Repository | Existing TramAI monorepo |
 | Implementation language | Kotlin / JVM |
@@ -14,7 +14,7 @@
 
 ## PAC-0 contract documents
 
-These proposed contracts refine the architecture without approving implementation or changing the 0.8 release scope:
+These accepted contracts define the architecture and PAC-1 boundary. They do not claim deferred implementation qualifications passed:
 
 - [Canonical model and expression semantics](POLICY-AS-CODE-SEMANTICS.md)
 - [Runtime integration contract](POLICY-AS-CODE-INTEGRATION.md)
@@ -24,7 +24,7 @@ These proposed contracts refine the architecture without approving implementatio
 
 The 0.8 target is a candidate integration track. The authoritative 0.8 roadmap remains the release-scope authority.
 
-The proposed implementation boundary is staged: PAC-1 bootstraps the standalone module and canonical model; PAC-2/PAC-3 add DSL, validation, evaluator, preview codec and standalone qualification; PAC-4 is a separately authorized runtime integration. The [PAC-1 boundary proposal](POLICY-AS-CODE-PAC-1-BOUNDARY.md) fixes the first milestone and defers the rest. PAC-1 is not authorized until the architecture and 0.8 release owners accept its boundary.
+The accepted implementation boundary is staged: PAC-1 bootstraps the standalone module and canonical model; PAC-2/PAC-3 add DSL, validation, evaluator, preview codec and standalone qualification; PAC-4 is separately authorized runtime integration. The [PAC-1 boundary](POLICY-AS-CODE-PAC-1-BOUNDARY.md) fixes the first milestone and defers the rest.
 
 ## 1. Executive decision
 
@@ -577,7 +577,7 @@ The policy model states what must be true. The evaluator identifies applicable c
 
 ## 27. Architectural outcome
 
-The design proposes 0.8 integration, provisional JSON encoding subject to expressiveness qualification, provider-input release as the initial enforcement integration, constraint contribution to the existing decision authority, and deferral of generic obligation orchestration and custom functions until justified. These are proposed architecture decisions, not implemented behavior. A repository-wide SPI inventory, compilation of illustrative contracts and runtime implementation are separate work. The initial integration must verify current evidence contracts before making provenance claims.
+Beyond the accepted PAC-1 boundary, later design stages propose 0.8 runtime integration, provisional JSON encoding subject to expressiveness qualification, provider-input release as the initial enforcement integration, and deferral of generic obligation orchestration and custom functions until justified. These remain unimplemented and separately gated. A repository-wide SPI inventory, compilation of illustrative contracts and runtime implementation are separate work. Any integration must verify current evidence contracts before making provenance claims.
 
 ### Additional architecture acceptance criteria
 

@@ -1,6 +1,6 @@
 # TramAI Policy-as-Code — PAC-0 Qualification Corpus
 
-> **Status:** PAC-0 proposed corpus. These scenarios qualify semantics and boundaries; they do not commit every capability to the first implementation.
+> **Status:** PAC-0 corpus accepted as the future qualification plan. Scenario definitions do not claim implementation tests or runtime proofs have passed.
 > **Decision record:** [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md)
 > **Semantic contract:** [POLICY-AS-CODE-SEMANTICS.md](POLICY-AS-CODE-SEMANTICS.md)
 > **Runtime contract:** [POLICY-AS-CODE-INTEGRATION.md](POLICY-AS-CODE-INTEGRATION.md)
@@ -50,12 +50,14 @@ Each scenario needs an independently stated expected result. The category descri
 
 Every implementation test must identify whether it proves model/codec structure, evaluator semantics, capability compatibility or runtime enforcement. Only the last category supports a claim that the governed operation was actually prevented or enforced. Codec qualification has two separate proofs: round-trip of the PAC-2 foundation evaluator catalog, and structural serializability of representative advanced nodes without requiring their evaluators.
 
-## PAC-0 exit checks
+## PAC-0 acceptance record and deferred implementation evidence
 
-- [ ] Each scenario has an independently reviewed expected result and classification.
-- [ ] S01–S04 and S18–S30 are mapped to current TramAI contract owners without claiming unsupported DSL attribution.
-- [ ] S09–S17 capabilities remain deferred unless an existing authoritative producer and enforcement path are identified.
-- [ ] Scenario fixtures include positive, negative, missing/invalid and limit-exceeded cases where applicable.
-- [ ] Empty-beneficiary and future-screening-time cases in the hypothetical banking example are explicit.
-- [ ] Foundation evaluator round-trip and advanced structural codec feasibility are reviewed as separate qualifications.
-- [ ] Scenario set qualifies the PAC-1 structural model and PAC-2 evaluator catalog before any public API signature or codec commitment is frozen.
+- [x] The owner accepts each scenario's expected semantic result and classification as a future qualification plan.
+- [x] S01–S04 and S18–S30 are mapped to current TramAI contract owners without claiming unsupported DSL attribution.
+- [x] S09–S17 capabilities without established authoritative producers/enforcement paths remain deferred.
+- [x] Positive, negative, missing/invalid and limit-exceeded cases are identified as required future fixture coverage where applicable; no executable fixtures are claimed here.
+- [x] Empty-beneficiary and future-screening-time cases in the hypothetical banking example are explicit.
+- [x] Foundation evaluator round-trip and advanced structural codec feasibility are separate future qualifications; neither is claimed passed.
+- [x] The scenario set is accepted as coverage guidance for PAC-1's model and PAC-2's evaluator catalog before any public API signature or codec commitment is frozen.
+
+PAC-1 model tests, PAC-2/PAC-3 executable evaluator/codec qualification, and PAC-4 runtime enforcement proof remain separate evidence obligations.

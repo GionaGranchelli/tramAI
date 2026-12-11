@@ -1,12 +1,12 @@
 # TramAI Policy-as-Code — PAC-1 Implementation Boundary
 
-> **Status:** Proposed PAC-0 R1 contract; requires architecture and 0.8 scope approval before implementation.
+> **Status:** Accepted PAC-1 boundary; owner authorization recorded in [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md) on 2026-12-11.
 > **Decision record:** [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md)
 > **Semantics:** [Canonical model and expression semantics](POLICY-AS-CODE-SEMANTICS.md)
 > **Integration:** [Runtime integration contract](POLICY-AS-CODE-INTEGRATION.md)
 > **Milestones:** [POLICY-AS-CODE.md §23](POLICY-AS-CODE.md#23-parallel-development-plan)
 
-This document makes the implementation handoff precise. It does not authorize implementation. PAC-1 is the module bootstrap and canonical model milestone already named in §23 of the parent design. DSL, evaluation, validation, serialization and standalone qualification belong to PAC-2/PAC-3. Runtime integration belongs to PAC-4. A later milestone cannot be pulled into PAC-1 without another reviewed authorization.
+This document makes the implementation handoff precise. PAC-1 is authorized only for module bootstrap and canonical model. DSL, evaluation, validation, serialization and standalone qualification belong to separately reviewed PAC-2/PAC-3 work. Runtime integration belongs to separately authorized PAC-4. A later milestone cannot be pulled into PAC-1 without another reviewed authorization.
 
 ## 1. PAC-1 deliverable
 
@@ -19,14 +19,14 @@ PAC-1 is complete when module metadata and the enforced dependency graph prove p
 ## 2. Module and dependency contract
 
 - Gradle project and Kotlin package: `:tramai-policy` and `dev.tramai.policy`.
-- Proposed module catalogue layer: `governance-security`; proposed owner and maturity: `security` and `preview`.
+- Accepted catalogue classification: layer `governance-security`, owner `security`, maturity `preview`, API stability `preview`.
 - The module has no production dependency on any TramAI module. Other modules may consume it only in a later separately authorized integration phase.
 - PAC-1 must register the module and a dependency policy that rejects every TramAI project dependency. It must not include another module's API dump or types on its production compile classpath.
-- The precise release-inclusion value is a separate 0.8 release-owner decision; adding the module must not silently change the 0.7 release cut.
+- Since the current root version is `0.7.0-SNAPSHOT`, catalogue visibility/publishability are `internal` and release inclusion is `internal_only`; this keeps the module out of public artifacts and the BOM. Its accepted target is 0.8. The 0.8 release catalogue must explicitly promote it before publication.
 - Use existing Gradle conventions, publication mechanisms and gates. No new release pipeline, policy service or dashboard feature is introduced.
 - Public JVM model contracts remain preview. PAC-1 does not freeze public constructor signatures or a wire format.
 
-The layer placement is a proposal because `module-catalog.yml` is authoritative. The PAC-1 implementation PR must update that catalog and demonstrate the resolved dependency graph; this design document does not pre-authorize that catalog change.
+The PAC-1 implementation PR must update the authoritative `module-catalog.yml` and demonstrate the resolved dependency graph using the classification and current-line release placement above.
 
 ## 3. Canonical model contract
 
@@ -110,11 +110,13 @@ JSON remains the provisional codec and the initial artifact format remains exper
 
 No milestone adds policy activation, a second PDP, generic obligation orchestration or dashboard authoring without a separately approved contract.
 
-## 8. PAC-1 authorization checklist
+## 8. PAC-1 acceptance and scope record
 
-- [ ] Architecture owner accepts the exact model and dependency boundary in this proposal.
-- [ ] 0.8 release owner explicitly places PAC-1 in or outside the 0.8 release scope.
-- [ ] Module catalogue metadata and release-inclusion value are reviewed before the implementation PR changes them.
-- [ ] PAC-1 implementation is limited to module bootstrap and canonical model; PAC-2/PAC-3/PAC-4 work stays out.
-- [ ] Model immutability and dependency-isolation tests are in the PAC-1 implementation plan.
-- [ ] ADR-022 remains proposed until explicit owner acceptance.
+- [x] Architecture owner accepts the exact model and dependency boundary in this proposal.
+- [x] The repository/release owner places PAC-1 in the TramAI 0.8 target scope; the authoritative 0.8 roadmap is updated accordingly.
+- [x] Catalogue classification and current-branch release inclusion are reviewed: governance-security, security owner, preview maturity/API, internal-only on the 0.7.0-SNAPSHOT line, with 0.8 as the release target.
+- [x] PAC-1 is limited to module bootstrap and canonical model; PAC-2/PAC-3/PAC-4 work stays out.
+- [x] Deep immutability, constructor invariants, consumer compatibility and dependency-isolation tests are included in the PAC-1 implementation plan.
+- [x] ADR-022 is accepted by the owner on 2026-12-11.
+
+This is the acceptance record, not a test report. PAC-1 implementation tests must pass before PAC-1 is complete. PAC-2/PAC-3 codec/evaluator qualifications and PAC-4 runtime enforcement remain deferred and unproven.

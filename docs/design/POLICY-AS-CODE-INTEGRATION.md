@@ -1,6 +1,6 @@
 # TramAI Policy-as-Code — Runtime Integration Contract
 
-> **Status:** PAC-0 proposed contract; provider-input integration is a target, not implemented behavior.
+> **Status:** PAC-0 integration contract accepted as design; PAC-4 remains separately authorized and no provider-input integration is implemented here.
 > **Decision record:** [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md)
 
 This contract maps the independent policy evaluator to TramAI’s existing authority. It is deliberately limited to what the current 0.7 code proves. It does not authorize a new runtime SPI or make a release-scope decision.

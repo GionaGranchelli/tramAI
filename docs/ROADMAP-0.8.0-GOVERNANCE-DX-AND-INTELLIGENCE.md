@@ -46,6 +46,9 @@ Detailed design: [`design/WORKFLOW-DX-AND-DSL.md`](design/WORKFLOW-DX-AND-DSL.md
 - organization extension vocabulary without redefining core TramAI semantics;
 - restrictive constraint composition;
 - evidence suitable for simulation/testing/reconstruction.
+- PAC-1: one standalone `tramai-policy` module containing the immutable canonical policy model and schema/expression/constraint descriptors, with zero production dependencies on other TramAI modules. This is a declarative foundation, not a second policy engine or governance authority.
+- The module's release target is 0.8. The current 0.7.0-SNAPSHOT line keeps it internal-only and out of published artifacts and the BOM; release inclusion for 0.8 is reconciled in the module catalogue when the 0.8 release line is established.
+- PAC-2/PAC-3 DSL, validator, evaluator, codec and standalone qualification, and PAC-4 runtime integration, require separate implementation authorization and their own verification. This PAC-1 roadmap item does not authorize those milestones.
 
 Detailed design: [`design/GOVERNANCE-VOCABULARY-AND-FACTS.md`](design/GOVERNANCE-VOCABULARY-AND-FACTS.md).
 

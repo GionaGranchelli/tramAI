@@ -1,10 +1,10 @@
 # TramAI Policy-as-Code — Canonical Model and Expression Semantics
 
-> **Status:** PAC-0 proposed contract; not a frozen public API or implementation approval.
+> **Status:** Accepted PAC-1 model contract; names remain illustrative and public signatures are not frozen.
 > **Decision record:** [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md)
 > **Parent design:** [POLICY-AS-CODE.md](POLICY-AS-CODE.md)
 
-This document defines the proposed meaning that the Kotlin DSL, artifact codec, evaluator, tests, simulation and future editor must share. Names and Kotlin signatures are illustrative. Changes to semantics require an explicit contract revision; an encoding or user interface cannot change them.
+This document defines the accepted PAC-1 foundation meaning and the future shared semantics for the Kotlin DSL, artifact codec, evaluator, tests, simulation and editor. Names and Kotlin signatures are illustrative. Changes to semantics require an explicit contract revision; an encoding or user interface cannot change them.
 
 ## 1. Ownership and alignment
 
@@ -205,10 +205,12 @@ Validation diagnostics are structured and safe. Candidate fields are diagnostic 
 
 Capability validation checks the target environment’s declared enforcement descriptors. If offline validation has no target capability manifest, compatibility is `UNKNOWN`; the validator cannot claim deployability. Unknown required nodes, schema identities/revisions, fact types, obligations and capability versions reject activation.
 
-## 6. PAC-0 exit checks for this contract
+## 6. PAC-0 acceptance record and deferred qualification
 
-- [ ] ADR-022 and runtime ownership boundaries are reviewed.
-- [ ] Truth tables, missing/stale/untrusted fact semantics and empty-collection behavior are accepted.
-- [ ] Foundation versus advanced expression catalog is explicitly approved before public API signatures are chosen.
-- [ ] Canonical codec is selected only after the round-trip qualification requirement is retained.
-- [ ] The evaluator result is kept distinct from PDP decisions, enforcement outcomes and evidence.
+- [x] ADR-022 and runtime ownership boundaries are reviewed and accepted.
+- [x] Truth tables, missing/stale/untrusted fact semantics and empty-collection behavior are accepted as design semantics.
+- [x] The foundation expression catalog is bounded; advanced nodes remain explicitly deferred before public API signatures are chosen.
+- [x] Codec choice remains provisional; foundation round-trip and advanced structural feasibility are separate required future qualifications. No codec qualification is claimed passed.
+- [x] The future evaluator result remains distinct from PDP decisions, enforcement outcomes and evidence.
+
+This record accepts the contracts only. It does not claim that a validator, evaluator, codec or runtime enforcement path exists or has passed qualification.
