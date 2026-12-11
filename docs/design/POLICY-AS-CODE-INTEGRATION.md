@@ -40,21 +40,40 @@ The only initial runtime adapter candidate is an additive wrapper around the exi
 
 1. Map only authoritative inputs available at this boundary into the policy schema: the effective `DataClassification` and selected `ProviderDeployment` (including its ID and named trust-zone fields where the schema declares them).
 2. Evaluate a validated policy against that explicit fact snapshot. No caller-supplied request field or model assertion may supply authority.
-3. Compose policy constraints restrictively with the existing minimization requirement:
-   - Existing `MissingOrDenied` remains denial.
-   - An indeterminate or failed required policy evaluation denies release for this boundary.
-   - No additional policy constraint leaves the existing explicit requirement unchanged. It never synthesizes raw permission.
-   - Additional minimization requirements accumulate with existing requirements; none may be removed.
-   - `RawPermitted` is preserved only when the existing authoritative source explicitly returned it and no policy constraint adds a mandatory obligation.
-4. Return only the existing minimization requirement type to `ProviderInputRelease`. Existing release decision, projection and transport enforcement then proceed unchanged.
+3. Compose the result according to this exhaustive table. `E` is the existing minimization requirement and `P` is a nonempty set of supported additional obligations:
+
+| Existing requirement | PAC evaluation/constraints | Effective result | Meaning |
+|---|---|---|---|
+| Existing `ProviderInputRelease` refusal before the minimization hook | PAC is not evaluated | Preserve the existing `Deny` and its `ReleaseRefusal` | Deployment identity, required facts, trust-zone and classification checks remain authoritative and short-circuit the adapter. |
+| `MissingOrDenied` | Any result, including empty constraints | `MissingOrDenied` | Existing denial is preserved; PAC cannot weaken it. |
+| `RawPermitted` | `Resolved` with no constraints | `RawPermitted` | Existing explicit raw-release authority is preserved; an empty PAC result is neutral, never permission. |
+| `Required(E)` | `Resolved` with no constraints | `Required(E)` | Existing obligations are preserved. |
+| `RawPermitted` | `Resolved` with explicit `Deny` | `MissingOrDenied` | PAC denial blocks an otherwise explicitly permitted release. |
+| `Required(E)` | `Resolved` with explicit `Deny` | `MissingOrDenied` | PAC denial blocks release; existing minimization does not override denial. |
+| Any existing requirement | `Resolved` with `Deny` plus any other PAC constraints | `MissingOrDenied` | Denial dominates; other constraints do not weaken or defer it. |
+| `RawPermitted` | `Resolved` with `RequireMinimization(P)` | `Required(P)` | PAC adds mandatory minimization to explicit raw-release authority. |
+| `Required(E)` | `Resolved` with `RequireMinimization(P)` | `Required(E ∪ P)` | Requirements accumulate; no existing obligation may be removed. |
+| Any existing requirement | `Indeterminate` | `MissingOrDenied` | Missing/stale/untrusted required facts cannot permit release. |
+| Any existing requirement | `Failed` | `MissingOrDenied` | Evaluation failure cannot permit release. |
+| Any existing requirement | Unsupported constraint or capability | Reject activation; if unexpectedly encountered at runtime, `MissingOrDenied` with no partial constraints | Unsupported behavior cannot be ignored or partially applied, even when other PAC constraints are present. |
+
+4. If multiple PAC minimization constraints are present, accumulate their supported obligation IDs as a set; any PAC `Deny` dominates the full set. Existing obligation sets are unioned, never replaced. Empty PAC constraint sets preserve the explicit existing result.
+5. Return only the existing minimization requirement type to `ProviderInputRelease`. Existing release decision, projection and transport enforcement then proceed unchanged.
 
 This mapping contributes restrictions. It cannot return final provider authorization, change the selected deployment, bypass `ProviderInputRelease`, or call a provider. Unsupported obligation descriptors are rejected for the target environment before activation; a missing minimizer still fails closed at projection.
+
+### Refusal attribution limitation
+
+The current adapter return type cannot carry a PAC rule ID or PAC-specific refusal reason. `ProviderInputRelease` maps `MissingOrDenied` to `ReleaseRefusal.MISSING_RELEASE_POLICY`, so an explicit PAC denial, indeterminate evaluation and evaluation failure are indistinguishable from missing/incomplete minimization policy at this boundary. `ProviderInputReleaseEvidence` likewise has no policy ID, revision, digest or matched-rule fields. This is a known attribution limitation, not a semantic equivalence. A runtime integration must either explicitly accept this coarse reason and make no PAC-specific refusal/evidence attribution claim, or obtain a reviewed evolution of the existing refusal/evidence contract before making detailed audit claims. PAC-0 and PAC-1 do not make that API change.
+
+This provider-input adapter is a candidate for a later runtime-integration authorization; it is outside the proposed PAC-1 boundary. PAC-1 produces standalone constraints and does not change `ProviderMinimizationPolicy` or any runtime dependency edge.
 
 ## 3. Known boundary limitations
 
 - `ProviderMinimizationPolicy.resolve` receives classification and deployment only. It does not receive workload zone, arbitrary workload facts, approval state, actor relationships, operation arguments, full policy provenance or generic domain obligations.
 - Workload zone and classification-zone policy are checked by `ProviderInputRelease` before the minimization hook. An integration may rely on those existing checks; it must not claim that its DSL rule evaluated facts that the hook did not receive.
 - The current provider-release evidence record has no policy ID/revision, artifact digest, schema/evaluator version or matched rule IDs. PAC-0 does not promise those fields or rule-level attribution. Any evidence extension must be designed through the existing evidence contract and must continue to distinguish evaluation from actual enforcement.
+- The technical design requires an integrated decision to be attributable to the immutable policy revision and the actual enforcement outcome. Before authorizing runtime integration, define how that provenance is carried through the existing evidence authority; PAC-1 does not make an integrated decision and therefore does not add those fields.
 - Existing approval contracts can bind a requirement to an exact tool/argument digest and have durable lifecycle support, but this inventory does not establish support for every proposed reviewer predicate, external reservation or generic obligation handler.
 - A policy representation that can express a capability does not prove that the target runtime can enforce it. Missing or unsupported capabilities block activation.
 

@@ -16,7 +16,7 @@ The requested Policy-as-Code capability also needs a representation independent 
 
 Introduce one proposed, standalone `tramai-policy` Gradle module in the existing monorepo. The module defines, validates, evaluates, composes, serializes and tests declarative policy. It has no production dependency on another TramAI module and does not access runtime infrastructure during evaluation.
 
-The module uses one immutable canonical policy representation. A Kotlin DSL constructs structural expression nodes; it retains no executable policy lambdas. Serialization and future visual authoring encode or edit the same representation and do not define new semantics.
+The module uses one immutable canonical policy representation. A Kotlin DSL constructs structural expression nodes; it retains no executable policy lambdas. Serialization and future visual authoring encode or edit the same representation and do not define new semantics. PAC-1 is limited to module bootstrap and canonical model. DSL, evaluation, validation and codec work are later milestones; provider-input integration is separately authorized in PAC-4. The [PAC-1 implementation boundary proposal](../design/POLICY-AS-CODE-PAC-1-BOUNDARY.md) fixes these boundaries without authorizing them.
 
 Policy evaluation produces typed constraints, an explicit indeterminate result or an explicit failure. It does not produce a universal runtime `ALLOW`, invoke a provider or tool, collect trusted facts, enforce obligations, own approval state or write evidence. Existing TramAI governance remains authoritative for facts, decision composition, approval, enforcement, execution and evidence. This preserves ADR-019's typed-decision rule and ADR-020's staged vocabulary rule.
 
@@ -44,6 +44,7 @@ PAC-0 defines contracts and qualification scenarios only. It does not add a Grad
 ## Acceptance conditions before PAC-1
 
 1. Approve the canonical model and expression semantics in [POLICY-AS-CODE-SEMANTICS.md](../design/POLICY-AS-CODE-SEMANTICS.md).
-2. Approve the bounded provider-input integration and its evidence limitations in [POLICY-AS-CODE-INTEGRATION.md](../design/POLICY-AS-CODE-INTEGRATION.md).
+2. Approve the bounded PAC-1 implementation subset and explicit deferrals in [POLICY-AS-CODE-PAC-1-BOUNDARY.md](../design/POLICY-AS-CODE-PAC-1-BOUNDARY.md).
 3. Classify and accept the qualification corpus in [POLICY-AS-CODE-SCENARIOS.md](../design/POLICY-AS-CODE-SCENARIOS.md).
-4. Reconcile module placement, dependency policy, API maturity and implementation scope with the module catalogue and the 0.8 release owner before changing Gradle or production files.
+4. Decide whether and when provider-input integration is in 0.8 scope; if authorized, approve its boundary and evidence requirements in [POLICY-AS-CODE-INTEGRATION.md](../design/POLICY-AS-CODE-INTEGRATION.md).
+5. Reconcile module placement, dependency policy, API maturity and release-inclusion metadata with the authoritative module catalogue and 0.8 release owner before changing Gradle or production files.

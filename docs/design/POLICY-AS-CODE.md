@@ -19,9 +19,12 @@ These proposed contracts refine the architecture without approving implementatio
 - [Canonical model and expression semantics](POLICY-AS-CODE-SEMANTICS.md)
 - [Runtime integration contract](POLICY-AS-CODE-INTEGRATION.md)
 - [PAC-0 qualification corpus](POLICY-AS-CODE-SCENARIOS.md)
+- [PAC-1 implementation boundary proposal](POLICY-AS-CODE-PAC-1-BOUNDARY.md)
 - [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md)
 
 The 0.8 target is a candidate integration track. The authoritative 0.8 roadmap remains the release-scope authority.
+
+The proposed implementation boundary is staged: PAC-1 bootstraps the standalone module and canonical model; PAC-2/PAC-3 add DSL, validation, evaluator, preview codec and standalone qualification; PAC-4 is a separately authorized runtime integration. The [PAC-1 boundary proposal](POLICY-AS-CODE-PAC-1-BOUNDARY.md) fixes the first milestone and defers the rest. PAC-1 is not authorized until the architecture and 0.8 release owners accept its boundary.
 
 ## 1. Executive decision
 
@@ -76,6 +79,8 @@ tramai-policy/
 ```
 
 Keep implementation details internal where possible. Classify initial public contracts as preview or experimental according to TramAI API stability rules. Use existing Gradle conventions, quality gates and publication infrastructure. Do not create a separate release pipeline.
+
+The `composition/` package, if needed, is for local constraint normalization only; PAC-1 does not implement policy-set composition. The existing TramAI PDP owns cross-policy and cross-authority composition and final authorization.
 
 ### 3.1 Dependency direction
 
@@ -149,9 +154,15 @@ Illustrative contracts:
 ```kotlin
 data class PolicyDefinition(
     val id: PolicyId,
-    val schemaVersion: SchemaVersion,
+    val scope: PolicyScopeRef,
+    val schemaIdentity: PolicySchemaIdentity,
     val revision: PolicyRevision,
     val rules: List<PolicyRule>,
+)
+
+data class PolicyEvaluationTarget(
+    val scope: PolicyScopeRef,
+    val boundary: BoundaryId,
 )
 
 data class PolicyRule(
@@ -162,7 +173,7 @@ data class PolicyRule(
 )
 ```
 
-These signatures are illustrative, not frozen. Implementations must defensively copy collections or use genuinely immutable representations. A read-only Kotlin `List` alone does not provide immutability. Rule identifiers are unique within a policy. Validated policies cannot be mutated. Descriptive metadata never becomes executable logic.
+These signatures are illustrative, not frozen. `PolicyScopeRef` is an opaque exact scope supplied/defined by the trusted host schema; the policy module does not infer a scope hierarchy. `PolicySchemaIdentity` binds to schema ID, immutable revision and canonical content digest. Implementations must defensively copy collections or use genuinely immutable representations. A read-only Kotlin `List` alone does not provide immutability. Rule identifiers are unique within a policy. Validated policies cannot be mutated. Descriptive metadata never becomes executable logic.
 
 ### 5.2 Policy constraints instead of unrestricted permission
 
@@ -287,9 +298,17 @@ This hypothetical example demonstrates collection, temporal, approval and capabi
 val paymentPolicy = policy("bank-payments") {
     revision("1")
     toolExecution("executePayment") {
+        deny("empty-beneficiaries") {
+            payment.beneficiaries.isEmpty()
+        }
         deny("prohibited-jurisdiction") {
             any(payment.beneficiaries) { beneficiary ->
                 beneficiary.jurisdiction.inside(bank.prohibitedJurisdictions)
+            }
+        }
+        deny("future-screening-timestamp") {
+            any(payment.beneficiaries) { beneficiary ->
+                beneficiary.screenedAt gt evaluationTime
             }
         }
         deny("invalid-screening") {
@@ -320,7 +339,7 @@ val paymentPolicy = policy("bank-payments") {
 }
 ```
 
-Approval and reservation descriptors must correspond to capabilities supported by the enforcement integration. A policy cannot activate an unsupported obligation merely because it is expressible. This is a future conformance scenario, not a banking transaction engine requirement.
+The explicit empty-beneficiary and future-timestamp prohibitions close two edge cases: universal quantification over an empty set is otherwise true, and a future screening instant would satisfy a lower-bound-only recency comparison. A missing, invalid or untrusted screening instant remains indeterminate and cannot satisfy the screening requirement. Approval and reservation descriptors must correspond to capabilities supported by the enforcement integration. A policy cannot activate an unsupported obligation merely because it is expressible. This is a future conformance scenario, not a banking transaction engine requirement.
 
 ## 9. Complex business logic and extension functions
 
@@ -367,7 +386,7 @@ This is a structured tree, not flat configuration. Quantifiers, bound variables,
 
 ### 10.2 Serialization requirements
 
-The initial codec supports lossless semantic round-trip, stable type discriminators, explicit schema versions, strict parsing and unknown-node rejection, post-decode type validation, defined monetary and temporal representations, deterministic canonical encoding for digests, and safe handling of malformed or oversized input. Financial values use exact numeric forms, never floating point.
+The initial codec supports lossless semantic round-trip, stable type discriminators, explicit schema ID/revision/content digest, strict parsing and unknown-node rejection, post-decode type validation, defined monetary and temporal representations, deterministic canonical encoding for digests, and safe handling of malformed or oversized input. Financial values use exact numeric forms, never floating point. The codec is introduced in PAC-2/PAC-3; PAC-1 does not choose or freeze it.
 
 Do not serialize executable class names or use automatic polymorphic class loading. An artifact digest identifies canonical content. It does not prove who authorized it.
 
@@ -379,7 +398,7 @@ JSON is the provisional first choice because it is inspectable, portable and sui
 
 Validation has four responsibilities:
 
-- **Structural:** required fields, unique identifiers, supported schema version and valid expression-tree shape.
+- **Structural:** required fields, unique identifiers, exact trusted schema identity/revision/digest and valid expression-tree shape.
 - **Type:** fact and literal types, operator operands, function arguments and result types.
 - **Semantic:** boundary compatibility, supported constraints, scope restrictions and nonempty mandatory obligation parameters.
 - **Capability:** whether the target environment supports each declared enforcement requirement.
@@ -398,7 +417,9 @@ Composition preserves provenance so the authority can explain which policy revis
 
 ## 13. Restrictive policy composition
 
-Policies may be scoped at organization, environment and workload levels. Applicable restrictions compose under existing TramAI authority. A prohibition overrides permission. Lower scopes cannot widen higher-level authority. All mandatory obligations remain effective. Missing mandatory authority, conflicting requirements or unsupported composition fail closed. A nonmatching restrictive rule is neutral. It neither denies nor authorizes. An allow-only condition filters candidates that existing authorities already permit. It does not create positive authority. The host must establish that required scopes are present and that existing positive authority permits the operation.
+This section defines the intended integrated semantics, not PAC-1 scope. PAC-1 defines the scope and boundary model only. PAC-2 evaluates one policy against an exact host-supplied scope and boundary. It does not define organization/environment/workload inheritance, assign policies, prove mandatory-source completeness or compose policy sets. The host/PDP supplies the applicable policy set and remains responsible for complete authoritative composition. Local rule applicability and constraint accumulation are distinct from PDP policy assignment, cross-authority composition and final authorization.
+
+For later integration, policies may be scoped at organization, environment and workload levels. Applicable restrictions compose under existing TramAI authority. A prohibition overrides permission. Lower scopes cannot widen higher-level authority. All mandatory obligations remain effective. Missing mandatory authority, conflicting requirements or unsupported composition fail closed. A nonmatching restrictive rule is neutral. It neither denies nor authorizes. An allow-only condition filters candidates that existing authorities already permit. It does not create positive authority. The host must establish that required scopes are present and that existing positive authority permits the operation.
 
 Composition is constraint-specific. Allowed provider sets intersect, prohibitions override, compatible minimum reviewer counts use the strongest count while preserving every independent reviewer predicate, maximum approval lifetimes use the shortest compatible lifetime, minimization requirements accumulate, and domain obligations require registered composition or refusal. Runtime integration reuses TramAI's existing composition authority rather than adding a second one.
 
@@ -406,9 +427,11 @@ Composition is constraint-specific. Allowed provider sets intersect, prohibition
 
 ### 14.1 Obligation specification
 
-An obligation describes a required action or guarantee that must be established before an operation proceeds. Examples include `REDACT_PII`, `REDACT_SECRETS`, `REQUIRE_HUMAN_APPROVAL` and `RESERVE_TRANSACTION_BUDGET`. `tramai-policy` owns declarative descriptions and parameter validation. Existing enforcement components own execution and verification.
+An obligation has three separate representations. `ObligationSpec` is declarative policy content: a trusted, schema-registered capability reference and typed parameter expressions. A resolved obligation requirement contains concrete typed parameter values after a later evaluator/host resolves those expressions. An enforcement outcome is produced only by the existing runtime boundary and records whether the requirement was satisfied, pending, refused, failed or unknown. The policy module must not conflate these values. An unresolved mandatory parameter cannot produce a resolved constraint result; missing/stale/untrusted input is indeterminate, while invalid/unsupported schema or expression data is rejected or fails explicitly.
 
-A versioned capability descriptor identifies supported boundary, parameter schema, enforcement phase, required authority, compatibility version and composition semantics. Policies cannot provide executable implementation names, URLs or class paths. Trusted host code registers capability implementations.
+Examples include `REDACT_PII`, `REDACT_SECRETS`, `REQUIRE_HUMAN_APPROVAL` and `RESERVE_TRANSACTION_BUDGET`. `tramai-policy` owns declarative descriptions and parameter validation. Existing enforcement components own execution and verification.
+
+A trusted host schema owns versioned capability descriptors identifying supported boundary, parameter schema, enforcement phase, required authority, compatibility version and composition semantics. Policy artifacts can reference a registered descriptor and provide allowed typed parameter expressions; they cannot create or weaken descriptors, provide executable implementation names, URLs or class paths. Trusted host code registers capability implementations. PAC-1 defines structural obligation shapes only; generic obligation resolution, handlers and orchestration are deferred.
 
 ### 14.2 Runtime handling
 
@@ -442,7 +465,7 @@ Future integration boundaries may include provider eligibility/routing, tool exe
 
 ## 18. Policy identity and evidence
 
-Integrated decisions are attributable to immutable policy revisions. Policy provenance should include policy ID and revision, artifact digest, schema version, evaluator semantics version, matched rule IDs, boundary, decision correlation ID and safe reason codes. Runtime evidence additionally records workload, run, operation identity, enforcement outcome, obligation outcomes and attempt correlation. Ordinary evidence excludes raw policy facts, customer values, secrets, prompts and sensitive content. Extend the existing evidence infrastructure rather than creating another audit store.
+Integrated decisions are attributable to immutable policy revisions. Policy provenance should include policy ID and revision, artifact digest, schema ID/revision/content digest, evaluator semantics version, matched rule IDs, boundary, decision correlation ID and safe reason codes. Runtime evidence additionally records workload, run, operation identity, enforcement outcome, obligation outcomes and attempt correlation. Ordinary evidence excludes raw policy facts, customer values, secrets, prompts and sensitive content. Extend the existing evidence infrastructure rather than creating another audit store.
 
 Distinguish policy evaluation, produced constraints, satisfied obligations and actual execution. Evaluation does not prove execution. Historical reconstruction uses the recorded revision, never the latest policy by default. Review the current provider-release evidence contract before adding provenance fields. Do not claim rule-level attribution until an authoritative evidence path proves it.
 
@@ -483,7 +506,7 @@ Simulation and plan output are previews over supplied snapshots. They report pro
 
 ### 19.1 Expressiveness qualification corpus
 
-The canonical twenty-scenario corpus, classifications and expected semantic results are maintained in [POLICY-AS-CODE-SCENARIOS.md](POLICY-AS-CODE-SCENARIOS.md). Classify each scenario as native, fact-backed, capability-backed, composition or advanced/deferred before freezing the DSL. The corpus qualifies architecture and language coverage; it does not require every runtime capability in the initial release.
+The canonical thirty-scenario corpus, classifications and expected semantic results are maintained in [POLICY-AS-CODE-SCENARIOS.md](POLICY-AS-CODE-SCENARIOS.md). Classify each scenario as native, fact-backed, capability-backed, composition or advanced/deferred before freezing the DSL. The corpus qualifies architecture and language coverage; it does not require every runtime capability in the initial release. Evaluator qualification and runtime enforcement proof are distinct: only boundary tests prove that TramAI actually enforces a produced constraint.
 
 ## 20. Future no-code authoring
 
@@ -533,14 +556,14 @@ The first implementation slice should establish the module boundary, canonical i
 
 - **PAC-0 — Baseline and contract definition:** Inventory vocabulary, facts, policy SPIs, composition, approvals and enforcement capabilities. Define the scenario corpus, module boundary, preview API scope and ownership. Deliver an ADR, canonical model and expression semantics specifications, integration contract and scenario corpus.
 - **PAC-1 — Module bootstrap and canonical model:** Add one Gradle module using existing conventions. Implement immutable definitions, rule identities, expression nodes, constraint descriptors and schema types. Verify no production dependencies on other TramAI modules.
-- **PAC-2 — Independent tracks:** After shared contracts are agreed, DSL, evaluator/resource limits, validation/schema diagnostics, serialization/round-trip and verification/scenario tests can proceed concurrently. Shared model changes require coordinated review.
+- **PAC-2 — DSL, evaluator and codec:** After PAC-1 review, implement the closed foundation expression catalog, DSL construction, trusted-schema and structural/type validation, bounded deterministic evaluation, experimental codec and conformance/adversarial tests. Advanced structural codec feasibility is a separate qualification; advanced evaluator nodes remain deferred.
 - **PAC-3 — Standalone qualification:** Demonstrate author, validate, serialize, deserialize and evaluate against trusted fixture facts without execution-module dependencies. Prove semantic equivalence between in-memory and decoded definitions.
-- **PAC-4 — Native provider-input integration:** After establishing the 0.7 dependency baseline, prove DSL policy can deny or strengthen provider-input requirements. Qualify synchronous and streaming paths, retries and provider-changing fallback while preserving P0-A invariants.
+- **PAC-4 — Native provider-input integration:** Separately authorize the adapter to the existing provider-input boundary. Prove policy denial and minimization accumulation, qualify synchronous and streaming paths, retries and provider-changing fallback, and preserve P0-A invariants. PAC-4 is not implied by PAC-1 through PAC-3 approval.
 - **PAC-5 — Governance planning and advanced expressions:** Expand according to the scenario corpus and add boundaries only when enforcement contracts exist. Avoid speculative generalized runtime infrastructure.
 
 ## 24. Minimum viable implementation
 
-The first production-oriented slice contains one Gradle module, immutable canonical definitions, typed fact references, Boolean/comparison/membership expressions, Kotlin DSL, schema and validation, deterministic evaluation, constraint output and safe diagnostics, one portable codec, conformance tests and one existing provider-input integration. Advanced aggregation, custom functions, generic external obligation orchestration and managed activation are not prerequisites.
+The first production-oriented roadmap spans PAC-1 through PAC-4: one Gradle module, immutable canonical definitions, typed fact references, a closed Boolean/comparison/membership expression catalog, Kotlin DSL, schema and validation, deterministic evaluation, constraint output and safe diagnostics, one experimental codec, conformance tests and one existing provider-input integration. Each milestone requires its own authorization and verification. PAC-1 approval alone authorizes only module bootstrap and canonical model; PAC-2/PAC-3 and PAC-4 remain separately reviewed. Advanced aggregation, custom functions, generic external obligation orchestration and managed activation are not prerequisites.
 
 ## 25. Explicit non-goals
 
