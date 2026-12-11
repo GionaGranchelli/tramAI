@@ -116,7 +116,7 @@ class InSet<T : Any>(
     members: Collection<Literal<T>>,
 ) : PolicyExpression<Boolean> {
     override val type: PolicyType<Boolean> = BooleanPolicyType.BOOLEAN
-    val members: List<Literal<T>> = immutableList(members)
+    val members: List<Literal<T>> = immutableList(members, Literal::class.java, "InSet.members")
 
     init {
         require(this.members.isNotEmpty()) { "IN_SET requires at least one literal" }
@@ -134,7 +134,8 @@ class And(
     expressions: Collection<PolicyExpression<Boolean>>,
 ) : PolicyExpression<Boolean> {
     override val type: PolicyType<Boolean> = BooleanPolicyType.BOOLEAN
-    val expressions: List<PolicyExpression<Boolean>> = immutableList(expressions)
+    val expressions: List<PolicyExpression<Boolean>> =
+        immutableList(expressions, PolicyExpression::class.java, "And.expressions")
 
     init {
         require(this.expressions.isNotEmpty()) { "AND requires at least one expression" }
@@ -154,7 +155,8 @@ class Or(
     expressions: Collection<PolicyExpression<Boolean>>,
 ) : PolicyExpression<Boolean> {
     override val type: PolicyType<Boolean> = BooleanPolicyType.BOOLEAN
-    val expressions: List<PolicyExpression<Boolean>> = immutableList(expressions)
+    val expressions: List<PolicyExpression<Boolean>> =
+        immutableList(expressions, PolicyExpression::class.java, "Or.expressions")
 
     init {
         require(this.expressions.isNotEmpty()) { "OR requires at least one expression" }

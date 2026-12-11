@@ -45,7 +45,7 @@ enum class IntegerPolicyType : OrderedPolicyType<BigInteger> {
 
     override val ordered: Boolean = true
 
-    override fun accepts(value: Any): Boolean = value is BigInteger
+    override fun accepts(value: Any): Boolean = value.javaClass == BigInteger::class.java
 
     override fun toString(): String = "INTEGER"
 }
@@ -56,7 +56,7 @@ enum class DecimalPolicyType : OrderedPolicyType<BigDecimal> {
 
     override val ordered: Boolean = true
 
-    override fun accepts(value: Any): Boolean = value is BigDecimal
+    override fun accepts(value: Any): Boolean = value.javaClass == BigDecimal::class.java
 
     override fun toString(): String = "DECIMAL"
 }
@@ -115,7 +115,7 @@ class EnumDescriptor(
     valueIds: Collection<EnumValueId>,
 ) {
     val id: EnumTypeId = id
-    val valueIds: List<EnumValueId> = immutableList(valueIds)
+    val valueIds: List<EnumValueId> = immutableList(valueIds, EnumValueId::class.java, "EnumDescriptor.valueIds")
 
     init {
         require(this.valueIds.isNotEmpty()) { "EnumDescriptor requires at least one value" }
@@ -165,9 +165,12 @@ class PolicyFactDescriptor<T : Any>(
 ) {
     val optional: Boolean = valueRequirements.optional
     val freshness: FreshnessRequirement = valueRequirements.freshness
-    val acceptedSources: Set<FactSourceId> = immutableSet(acceptedSources)
-    val supportedBoundaries: Set<BoundaryId> = immutableSet(supportedBoundaries)
-    val legalOperators: Set<PolicyOperator> = immutableSet(legalOperators)
+    val acceptedSources: Set<FactSourceId> =
+        immutableSet(acceptedSources, FactSourceId::class.java, "PolicyFactDescriptor.acceptedSources")
+    val supportedBoundaries: Set<BoundaryId> =
+        immutableSet(supportedBoundaries, BoundaryId::class.java, "PolicyFactDescriptor.supportedBoundaries")
+    val legalOperators: Set<PolicyOperator> =
+        immutableSet(legalOperators, PolicyOperator::class.java, "PolicyFactDescriptor.legalOperators")
 
     init {
         require(this.acceptedSources.isNotEmpty()) { "PolicyFactDescriptor requires at least one accepted source" }
@@ -215,8 +218,10 @@ class ObligationDescriptor(
     supportedBoundaries: Collection<BoundaryId>,
     parameters: Collection<ObligationParameterDescriptor>,
 ) {
-    val supportedBoundaries: Set<BoundaryId> = immutableSet(supportedBoundaries)
-    val parameters: List<ObligationParameterDescriptor> = immutableList(parameters)
+    val supportedBoundaries: Set<BoundaryId> =
+        immutableSet(supportedBoundaries, BoundaryId::class.java, "ObligationDescriptor.supportedBoundaries")
+    val parameters: List<ObligationParameterDescriptor> =
+        immutableList(parameters, ObligationParameterDescriptor::class.java, "ObligationDescriptor.parameters")
 
     init {
         require(this.supportedBoundaries.isNotEmpty()) {
@@ -249,10 +254,13 @@ class PolicySchema(
     enums: Collection<EnumDescriptor>,
     obligations: Collection<ObligationDescriptor>,
 ) {
-    val supportedBoundaries: Set<BoundaryId> = immutableSet(supportedBoundaries)
-    val facts: List<PolicyFactDescriptor<*>> = immutableList(facts)
-    val enums: List<EnumDescriptor> = immutableList(enums)
-    val obligations: List<ObligationDescriptor> = immutableList(obligations)
+    val supportedBoundaries: Set<BoundaryId> =
+        immutableSet(supportedBoundaries, BoundaryId::class.java, "PolicySchema.supportedBoundaries")
+    val facts: List<PolicyFactDescriptor<*>> =
+        immutableList(facts, PolicyFactDescriptor::class.java, "PolicySchema.facts")
+    val enums: List<EnumDescriptor> = immutableList(enums, EnumDescriptor::class.java, "PolicySchema.enums")
+    val obligations: List<ObligationDescriptor> =
+        immutableList(obligations, ObligationDescriptor::class.java, "PolicySchema.obligations")
 
     init {
         require(

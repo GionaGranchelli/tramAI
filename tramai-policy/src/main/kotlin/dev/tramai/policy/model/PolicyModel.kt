@@ -28,7 +28,7 @@ class PolicyDefinition(
     val schemaIdentity: PolicySchemaIdentity,
     rules: Collection<PolicyRule>,
 ) {
-    val rules: List<PolicyRule> = immutableList(rules)
+    val rules: List<PolicyRule> = immutableList(rules, PolicyRule::class.java, "PolicyDefinition.rules")
 
     init {
         require(
@@ -58,7 +58,14 @@ class PolicyRule(
     val condition: PolicyExpression<Boolean>,
     constraints: Collection<PolicyConstraint>,
 ) {
-    val constraints: List<PolicyConstraint> = immutableList(constraints)
+    val constraints: List<PolicyConstraint> =
+        immutableList(constraints, PolicyConstraint::class.java, "PolicyRule.constraints")
+
+    init {
+        require(condition.type == dev.tramai.policy.schema.BooleanPolicyType.BOOLEAN) {
+            "PolicyRule condition must be Boolean"
+        }
+    }
 
     override fun equals(other: Any?): Boolean =
         other is PolicyRule && id == other.id && boundary == other.boundary &&
@@ -81,7 +88,8 @@ data object Deny : PolicyConstraint
 class RequireMinimization(
     obligations: Collection<ObligationSpec>,
 ) : PolicyConstraint {
-    val obligations: List<ObligationSpec> = immutableList(obligations)
+    val obligations: List<ObligationSpec> =
+        immutableList(obligations, ObligationSpec::class.java, "RequireMinimization.obligations")
 
     init {
         require(this.obligations.isNotEmpty()) { "RequireMinimization requires at least one obligation" }
@@ -100,7 +108,8 @@ class ObligationSpec(
     val capability: CapabilityRef,
     arguments: Map<ParameterId, PolicyExpression<*>>,
 ) {
-    val arguments: Map<ParameterId, PolicyExpression<*>> = immutableMap(arguments)
+    val arguments: Map<ParameterId, PolicyExpression<*>> =
+        immutableMap(arguments, ParameterId::class.java, PolicyExpression::class.java, "ObligationSpec.arguments")
 
     override fun equals(other: Any?): Boolean =
         other is ObligationSpec && id == other.id && capability == other.capability && arguments == other.arguments
@@ -110,8 +119,45 @@ class ObligationSpec(
     override fun toString(): String = "ObligationSpec(id=$id, capability=$capability, arguments=$arguments)"
 }
 
-internal fun <T> immutableList(values: Collection<T>): List<T> = Collections.unmodifiableList(ArrayList(values))
+internal fun <T> immutableList(
+    values: Collection<T>,
+    elementType: Class<*>,
+    name: String,
+): List<T> {
+    val copy = ArrayList<T>(values.size)
+    values.forEachIndexed { index, value ->
+        require(elementType.isInstance(value)) { "$name[$index] must be a ${elementType.simpleName}" }
+        copy.add(value)
+    }
+    return Collections.unmodifiableList(copy)
+}
 
-internal fun <T> immutableSet(values: Collection<T>): Set<T> = Collections.unmodifiableSet(LinkedHashSet(values))
+internal fun <T> immutableSet(
+    values: Collection<T>,
+    elementType: Class<*>,
+    name: String,
+): Set<T> {
+    val copy = LinkedHashSet<T>()
+    values.forEachIndexed { index, value ->
+        require(elementType.isInstance(value)) { "$name[$index] must be a ${elementType.simpleName}" }
+        copy.add(value)
+    }
+    return Collections.unmodifiableSet(copy)
+}
 
-internal fun <K, V> immutableMap(values: Map<K, V>): Map<K, V> = Collections.unmodifiableMap(values.toMap())
+internal fun <K, V> immutableMap(
+    values: Map<K, V>,
+    keyType: Class<*>,
+    valueType: Class<*>,
+    name: String,
+): Map<K, V> {
+    val validatedEntries =
+        values.entries.mapIndexed { index, entry ->
+            require(keyType.isInstance(entry.key)) { "$name key at entry $index must be a ${keyType.simpleName}" }
+            require(valueType.isInstance(entry.value)) {
+                "$name value at entry $index must be a ${valueType.simpleName}"
+            }
+            entry.key to entry.value
+        }
+    return Collections.unmodifiableMap(validatedEntries.toMap())
+}

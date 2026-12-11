@@ -14,7 +14,7 @@ This document assigns package ownership and the initial public type skeleton so 
 | `dev.tramai.policy.schema` | Closed scalar type descriptors, host-owned fact/enum/obligation descriptors and immutable policy schema |
 | `dev.tramai.policy.expression` | Closed immutable foundation expression tree |
 
-All public collections are defensively copied into Java-unmodifiable collections. Nested model objects are immutable scalar values or other immutable model objects. No public type stores a Kotlin function, lambda, provider/runtime object, filesystem handle or mutable caller collection.
+All public collections are defensively copied into Java-unmodifiable collections. Constructors also validate runtime element, key and value types so malformed Java raw-generic inputs, including nulls and unrelated mutable objects, cannot enter the model. Numeric literals accept only exact `BigInteger` and `BigDecimal` classes because those JVM classes are subclassable. Nested model objects are immutable scalar values or other immutable model objects. No public type stores a Kotlin function, lambda, provider/runtime object, filesystem handle or mutable caller collection.
 
 ## Identity and policy model
 
@@ -69,7 +69,7 @@ Constructors enforce locally checkable operand/result type compatibility and cop
 
 ## Constraints and obligations
 
-`PolicyConstraint` is sealed to `Deny` and `RequireMinimization`. `RequireMinimization` requires at least one `ObligationSpec`. An obligation spec names a schema-registered `ObligationId`, a stable `CapabilityRef` identifier, and a defensively copied map from `ParameterId` to typed expression. Any capability version requirement is part of the host-owned descriptor, not a policy-controlled version selector. The host schema remains authoritative for capability and parameter types.
+`PolicyConstraint` is sealed to `Deny` and `RequireMinimization`. `RequireMinimization` requires at least one `ObligationSpec`. An obligation spec names a schema-registered `ObligationId`, a stable `CapabilityRef` identifier, and a defensively copied map from `ParameterId` to typed expression. PAC-1 does not model independent capability versions. Capability compatibility is currently scoped to the host-owned schema identity and revision; the host descriptor remains authoritative. If runtime integration requires capability versioning independent of schema revision, that contract must be decided before PAC-4. Policies cannot select or redefine a capability version.
 
 The PAC-1 model does not define a resolved obligation requirement or enforcement outcome API. Resolution belongs to a later evaluator/host contract; enforcement outcomes belong to existing runtime boundaries. There are no generic handlers, resolvers, dispatchers or enforcement components in this module.
 
@@ -86,3 +86,14 @@ The PAC-1 model does not define a resolved obligation requirement or enforcement
 | JVM consumer surface | Kotlin and Java consumer sources compile against the preview model; API dump and publication metadata reflect the catalog classification |
 
 These tests qualify the model and its module boundary. They do not prove expression evaluation or runtime enforcement.
+
+## Java boundary and dependency isolation
+
+Public collection constructors check each runtime element, key and value before copying it into an unmodifiable snapshot. This is a local structural guarantee for Java interoperability, not schema-level semantic validation. The catalogue's current parser rejects an empty `allowedLayers` set, so `policy-foundation` keeps the required nonempty declaration. It is not the authoritative zero-dependency guarantee: `verifyTramaiPolicyDependencyIsolation` checks both production classpaths and is wired to the module's `check` and `test` tasks. `verifyPr` and CI run the module test task, so this stricter guard runs in the mandatory paths.
+
+## PAC-2 questions to resolve
+
+- Define whether decimal equality and membership use numeric comparison (`compareTo`) or scale-sensitive object equality (`equals`), and make canonical encoding follow that choice.
+- Bound scalar cost as well as expression structure: integer bit length, decimal precision/scale, string size, and finite membership cardinality need explicit limits in addition to depth, node and evaluation-step limits.
+
+These are PAC-2 evaluator/codec requirements and do not expand PAC-1.

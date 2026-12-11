@@ -74,9 +74,10 @@ class PolicyModelImmutabilityContractTest {
             )
 
         constructors.forEach { construct ->
-            listOf("", "  ", " leading", "trailing ", "bad\nvalue", "bad\u0000value").forEach { invalid ->
-                assertThatThrownBy { construct(invalid) }.isInstanceOf(IllegalArgumentException::class.java)
-            }
+            listOf("", "  ", " leading", "trailing ", "bad\nvalue", "bad\u0000value", "bad\u0085value")
+                .forEach { invalid ->
+                    assertThatThrownBy { construct(invalid) }.isInstanceOf(IllegalArgumentException::class.java)
+                }
         }
         assertThatThrownBy { ArtifactDigest("a".repeat(64)) }.isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy {

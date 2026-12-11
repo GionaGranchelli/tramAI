@@ -1,16 +1,12 @@
 package dev.tramai.policy.model
 
-import java.util.regex.Pattern
-
-private val identifierPattern = Pattern.compile("[^\\p{Cntrl}]+")
-
 private fun requireIdentifier(
     value: String,
     kind: String,
 ) {
     require(value.isNotBlank()) { "$kind must not be blank" }
     require(value == value.trim()) { "$kind must not have surrounding whitespace" }
-    require(identifierPattern.matcher(value).matches()) { "$kind must not contain control characters" }
+    require(value.none(Char::isISOControl)) { "$kind must not contain control characters" }
 }
 
 data class PolicyId(

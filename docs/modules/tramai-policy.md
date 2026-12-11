@@ -22,7 +22,7 @@ Owns the independent, declarative policy model and its structural vocabulary. PA
 
 - No production dependency on another TramAI project or external runtime library.
 - Kotlin/JVM and Java library conventions supply the platform and test configuration.
-- `verifyTramaiPolicyDependencyIsolation` guards the production compile and runtime classpaths.
+- The catalogue requires a nonempty `allowedLayers` set, so its policy is not the zero-dependency authority. `verifyTramaiPolicyDependencyIsolation` is the stricter guard: it checks production compile/runtime classpaths and is wired into both `check` and `test`, which are included in required verification paths.
 
 ### Lifecycle ownership
 
@@ -40,6 +40,8 @@ Owns the independent, declarative policy model and its structural vocabulary. PA
 
 - Focused PAC model contract and adversarial immutability tests.
 - `:tramai-policy:verifyTramaiPolicyDependencyIsolation` proves no project dependency enters production classpaths.
+
+Capability references are currently schema-scoped. PAC-1 does not model independent capability versions; the host-owned schema identity and revision define the compatibility snapshot. Independent capability versioning must be resolved before runtime integration if that milestone requires it.
 
 ### Do not
 

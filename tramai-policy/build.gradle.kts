@@ -35,3 +35,7 @@ tasks.register("verifyTramaiPolicyDependencyIsolation") {
 tasks.named("check") {
     dependsOn("verifyTramaiPolicyDependencyIsolation")
 }
+
+tasks.named("test") {
+    dependsOn("verifyTramaiPolicyDependencyIsolation")
+}
