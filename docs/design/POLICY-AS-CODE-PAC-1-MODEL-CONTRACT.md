@@ -18,7 +18,7 @@ All public collections are defensively copied into Java-unmodifiable collections
 
 ## Identity and policy model
 
-The model package contains distinct validated string identifiers: `PolicyId`, `PolicyRevision`, `RuleId`, `SchemaId`, `SchemaRevision`, `ArtifactDigest`, `BoundaryId`, `ScopeNamespace`, `ScopeId`, `FactId`, `FactSourceId`, `EnumTypeId`, `EnumValueId`, `ObligationId`, `CapabilityId`, `CapabilityRevision` and `ParameterId`. Identifiers reject blank values, surrounding whitespace and ISO control characters. `ArtifactDigest` requires the explicit `sha256:` prefix and 64 lowercase hexadecimal digits; it is only a content digest, not an authorization signature.
+The model package contains distinct validated immutable string identifiers: `PolicyId`, `PolicyRevision`, `RuleId`, `SchemaId`, `SchemaRevision`, `ArtifactDigest`, `BoundaryId`, `ScopeNamespace`, `ScopeId`, `FactId`, `FactSourceId`, `EnumTypeId`, `EnumValueId`, `ObligationId`, `CapabilityId`, `CapabilityRevision` and `ParameterId`. They are regular Kotlin data classes so Java consumers can construct them using ordinary constructors; identifiers reject blank values, surrounding whitespace and ISO control characters. `ArtifactDigest` requires the explicit `sha256:` prefix and 64 lowercase hexadecimal digits; it is only a content digest, not an authorization signature.
 
 ```kotlin
 data class PolicySchemaIdentity(
