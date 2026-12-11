@@ -25,6 +25,7 @@ This directory records the key architectural decisions currently implied by the 
 - [ADR-019: Reason Over the Authoritative Governance Decision Type](./adr-019.md)
 - [ADR-020: Stage Governance Vocabulary Before Its Producer](./adr-020.md)
 - [ADR-021: Supported Headless Workflow Cancellation Control Boundary & Transactional Evidence Coupling](./adr-021.md)
+- [ADR-022: Keep Policy-as-Code Declarative and Constraint-Producing](./adr-022-policy-as-code-constraint-library.md)
 
 ## ADR Conventions
 
