@@ -188,11 +188,17 @@ class PolicyFactDescriptor<T : Any>(
             acceptedSources == other.acceptedSources && optional == other.optional && freshness == other.freshness &&
             supportedBoundaries == other.supportedBoundaries && legalOperators == other.legalOperators
 
-    override fun hashCode(): Int =
-        listOf(id, type, acceptedSources, valueRequirements, supportedBoundaries, legalOperators).hashCode()
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + type.hashCode()
+        result = 31 * result + acceptedSources.hashCode()
+        result = 31 * result + valueRequirements.hashCode()
+        result = 31 * result + supportedBoundaries.hashCode()
+        result = 31 * result + legalOperators.hashCode()
+        return result
+    }
 
-    override fun toString(): String =
-        "PolicyFactDescriptor(id=$id, type=$type, optional=$optional, freshness=$freshness)"
+    override fun toString(): String = "PolicyFactDescriptor(id=$id, type=$type)"
 }
 
 /** The expected type and requiredness of one declarative obligation argument. */
