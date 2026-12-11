@@ -28,13 +28,13 @@ Below the architecture section, cards may carry long-form usage/design content (
 
 ## Coverage
 
-Coverage is computed against the 63-module authoritative manifest (`module-catalog.yml`). `sovereign-runtime-module-matrix.md` is a reference document, not a module card, and is not counted.
+Coverage is computed against the authoritative manifest (`module-catalog.yml`). `sovereign-runtime-module-matrix.md` is a reference document, not a module card, and is not counted.
 
 | Metric | Count |
 |--------|-------|
-| Manifest modules | 63 |
-| Module cards | 63 |
-| Conforming cards | 63 |
+| Manifest modules | 64 |
+| Module cards | 64 |
+| Conforming cards | 64 |
 | Existing non-conforming | 0 |
 | Missing cards | 0 |
 | Orphans | 0 |
@@ -43,7 +43,7 @@ Coverage is computed against the 63-module authoritative manifest (`module-catal
 
 `./gradlew verifyModuleDocContract` mechanically enforces the contract: one card per manifest module (no missing/orphan), required headings, resolvable local links/inline paths, no legacy hand-maintained classification metadata, no versionless `dev.tramai:*` dependency snippets without a BOM import or explicit version, and no external Maven-coordinate examples for internal/unpublished modules. It is wired into `verify060Architecture` and `verifyPr`.
 
-### Cards (62)
+### Cards (64)
 
 - approval-resume
 - governed-workflow
@@ -76,6 +76,7 @@ Coverage is computed against the 63-module authoritative manifest (`module-catal
 - tramai-persistence-file
 - tramai-persistence-jdbc
 - tramai-platform
+- tramai-policy
 - tramai-rag
 - tramai-scheduler
 - tramai-security

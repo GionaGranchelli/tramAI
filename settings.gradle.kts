@@ -23,6 +23,7 @@ include(
     "tramai-openai",
     "tramai-ollama",
     "tramai-platform",
+    "tramai-policy",
     "tramai-spring",
     "tramai-spring-core",
     "tramai-spring-provider-anthropic",
