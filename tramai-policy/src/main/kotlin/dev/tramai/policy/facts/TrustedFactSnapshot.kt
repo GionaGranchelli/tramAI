@@ -12,8 +12,8 @@ import dev.tramai.policy.internal.canonical.canonicalObject
 import dev.tramai.policy.internal.canonical.canonicalText
 import dev.tramai.policy.internal.canonical.compareUtf8
 import dev.tramai.policy.internal.canonical.encodeCanonicalJson
-import dev.tramai.policy.internal.canonical.strictUtf8Length
 import dev.tramai.policy.internal.collections.immutableMap
+import dev.tramai.policy.internal.collections.strictUtf8Length
 import dev.tramai.policy.schema.BooleanPolicyType
 import dev.tramai.policy.schema.DecimalPolicyType
 import dev.tramai.policy.schema.DurationPolicyType

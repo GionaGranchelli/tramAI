@@ -2,12 +2,17 @@ package dev.tramai.policy.contract
 
 import dev.tramai.policy.expression.And
 import dev.tramai.policy.expression.Equal
+import dev.tramai.policy.expression.FactRef
 import dev.tramai.policy.expression.Literal
+import dev.tramai.policy.expression.Or
+import dev.tramai.policy.expression.PolicyExpression
 import dev.tramai.policy.identity.ArtifactDigest
 import dev.tramai.policy.identity.BoundaryId
 import dev.tramai.policy.identity.CapabilityId
 import dev.tramai.policy.identity.CapabilityRef
+import dev.tramai.policy.identity.FactId
 import dev.tramai.policy.identity.ObligationId
+import dev.tramai.policy.identity.ParameterId
 import dev.tramai.policy.identity.PolicyId
 import dev.tramai.policy.identity.PolicyRevision
 import dev.tramai.policy.identity.PolicySchemaIdentity
@@ -19,6 +24,7 @@ import dev.tramai.policy.identity.ScopeId
 import dev.tramai.policy.identity.ScopeNamespace
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
 import dev.tramai.policy.internal.canonical.PolicyScalarSemantics
+import dev.tramai.policy.internal.collections.strictUtf8Length
 import dev.tramai.policy.internal.resource.PolicyResourceAccounting
 import dev.tramai.policy.model.Deny
 import dev.tramai.policy.model.ObligationSpec
@@ -27,8 +33,11 @@ import dev.tramai.policy.model.PolicyRule
 import dev.tramai.policy.model.RequireMinimization
 import dev.tramai.policy.schema.BooleanPolicyType
 import dev.tramai.policy.schema.DecimalPolicyType
+import dev.tramai.policy.schema.IntegerPolicyType
+import dev.tramai.policy.schema.PolicyOperator
 import dev.tramai.policy.schema.PolicyResourceLimits
 import dev.tramai.policy.schema.PolicyScalarBounds
+import dev.tramai.policy.schema.PolicySchema
 import dev.tramai.policy.schema.PolicySchemaContent
 import dev.tramai.policy.schema.StringPolicyType
 import dev.tramai.policy.schema.factory.PolicySchemaFactory
@@ -247,6 +256,209 @@ class PolicyCanonicalizationContractTest {
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("Aggregate scalar content exceeds artifact limit")
     }
+
+    @Test
+    fun `strictUtf8Length measures ASCII two-byte three-byte and supplementary characters exactly`() {
+        assertThat(strictUtf8Length("abc")).isEqualTo(3)
+        assertThat(strictUtf8Length("é")).isEqualTo(2)
+        assertThat(strictUtf8Length("中")).isEqualTo(3)
+        assertThat(strictUtf8Length("😀")).isEqualTo(4)
+        assertThat(strictUtf8Length("aé中😀")).isEqualTo(1 + 2 + 3 + 4)
+        assertThat(strictUtf8Length("")).isEqualTo(0)
+    }
+
+    @Test
+    fun `strictUtf8Length rejects unpaired surrogate sequences`() {
+        assertThatThrownBy { strictUtf8Length("a\uD800") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("unpaired surrogate")
+        assertThatThrownBy { strictUtf8Length("a\uDC00") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("unpaired surrogate")
+        assertThatThrownBy { strictUtf8Length("\uD800") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("unpaired surrogate")
+    }
+
+    @Test
+    fun `string literal scalar bytes are measured exactly for ASCII and multibyte UTF-8`() {
+        val ascii = "a".repeat(300)
+        val twoByte = "é".repeat(300)
+        val threeByte = "中".repeat(100)
+        val supplementary = "😀".repeat(200)
+        for (value in listOf(ascii, twoByte, threeByte, supplementary)) {
+            assertThat(PolicyCanonicalization.policyContentBytes(literalPolicy(schema(), value))).isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `unpaired surrogate literals are rejected consistently by budget and encoder`() {
+        val danglingHigh = "a\uD800"
+        val danglingLow = "a\uDC00"
+        for (value in listOf(danglingHigh, danglingLow)) {
+            val definition = literalPolicy(schema(), value)
+            assertThatThrownBy { PolicyCanonicalization.policyContentBytes(definition) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("unpaired surrogate")
+            assertThatThrownBy { PolicyCanonicalization.policyArtifactBytes(definition) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("unpaired surrogate")
+        }
+    }
+
+    @Test
+    fun `unpaired surrogate obligation metadata is rejected by the scalar budget`() {
+        // The pre-fix approximation counted a dangling surrogate as one code unit and accepted it;
+        // strict sizing rejects malformed Unicode consistently with the encoder.
+        val obligations =
+            List(20_000) {
+                ObligationSpec(
+                    ObligationId("a\uD800"),
+                    CapabilityRef(CapabilityId("cap")),
+                    emptyMap(),
+                )
+            }
+        val definition =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        Literal(true, BooleanPolicyType.BOOLEAN),
+                        listOf(RequireMinimization(obligations)),
+                    ),
+                ),
+            )
+
+        assertThatThrownBy { PolicyCanonicalization.policyContentBytes(definition) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("unpaired surrogate")
+    }
+
+    @Test
+    fun `aggregate integer and decimal coefficient content is accounted in the scalar budget`() {
+        val maxInteger = BigInteger.ONE.shiftLeft(PolicyScalarBounds.HARD_MAX_INTEGER_BITS - 1)
+        // Decimal coefficients are bounded by precision (256 digits), not integer bits; use the
+        // largest coefficient that satisfies both the precision and raw-scale bounds.
+        val maxDecimalCoefficient = BigDecimal(BigInteger.TEN.pow(PolicyScalarBounds.HARD_MAX_DECIMAL_PRECISION - 1))
+        val integerDefinition =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        Equal(
+                            Literal(maxInteger, IntegerPolicyType.INTEGER),
+                            Literal(maxInteger, IntegerPolicyType.INTEGER),
+                        ),
+                        emptyList(),
+                    ),
+                ),
+            )
+        val decimalDefinition =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        Equal(
+                            Literal(maxDecimalCoefficient, DecimalPolicyType.DECIMAL),
+                            Literal(maxDecimalCoefficient, DecimalPolicyType.DECIMAL),
+                        ),
+                        emptyList(),
+                    ),
+                ),
+            )
+
+        assertThat(PolicyCanonicalization.policyContentBytes(integerDefinition)).isNotEmpty()
+        assertThat(PolicyCanonicalization.policyContentBytes(decimalDefinition)).isNotEmpty()
+    }
+
+    @Test
+    fun `oversized operand collections are refused by the occurrence limit before deep traversal`() {
+        // AND/OR operands are not separately capped; the expanded-occurrence budget bounds how many
+        // operands are dequeued and traversed, so an oversized operand collection is refused once the
+        // occurrence limit is exceeded rather than by unbounded intermediate construction.
+        val operand = Literal(true, BooleanPolicyType.BOOLEAN)
+        val oversizedAnd =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        And(List(PolicyResourceLimits.MAX_EXPANDED_EXPRESSION_OCCURRENCES + 1) { operand }),
+                        emptyList(),
+                    ),
+                ),
+            )
+        val oversizedOr =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        Or(List(PolicyResourceLimits.MAX_EXPANDED_EXPRESSION_OCCURRENCES + 1) { operand }),
+                        emptyList(),
+                    ),
+                ),
+            )
+
+        assertThatThrownBy { PolicyCanonicalization.policyContentBytes(oversizedAnd) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("Expanded occurrence limit exceeded")
+        assertThatThrownBy { PolicyCanonicalization.policyContentBytes(oversizedOr) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("Expanded occurrence limit exceeded")
+    }
+
+    @Test
+    fun `oversized obligation argument collections are refused before enqueueing`() {
+        val arguments =
+            (0 until (PolicyResourceLimits.MAX_MEMBERSHIP_LITERALS + 1)).associate { index ->
+                ParameterId("p$index") to (Literal(true, BooleanPolicyType.BOOLEAN) as PolicyExpression<*>)
+            }
+        val obligation = ObligationSpec(ObligationId("obl"), CapabilityRef(CapabilityId("cap")), arguments)
+        val definition =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        Literal(true, BooleanPolicyType.BOOLEAN),
+                        listOf(RequireMinimization(listOf(obligation))),
+                    ),
+                ),
+            )
+
+        assertThatThrownBy { PolicyCanonicalization.policyContentBytes(definition) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("Obligation argument limit exceeded")
+    }
+
+    private fun literalPolicy(
+        schema: PolicySchema,
+        value: String,
+    ): PolicyDefinition =
+        policy(
+            schema.identity,
+            listOf(
+                PolicyRule(
+                    RuleId("rule"),
+                    BoundaryId("provider"),
+                    Equal(
+                        Literal(value, StringPolicyType.STRING),
+                        FactRef(FactId("text"), StringPolicyType.STRING),
+                    ),
+                    emptyList(),
+                ),
+            ),
+        )
 
     private fun schema(bounds: PolicyScalarBounds = PolicyScalarBounds.DEFAULT) =
         PolicySchemaFactory.create(

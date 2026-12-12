@@ -11,6 +11,7 @@ import dev.tramai.policy.expression.NotEqual
 import dev.tramai.policy.expression.Or
 import dev.tramai.policy.expression.OrderedComparison
 import dev.tramai.policy.expression.PolicyExpression
+import dev.tramai.policy.internal.collections.strictUtf8Length
 import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyRule
 import dev.tramai.policy.model.RequireMinimization
@@ -66,6 +67,9 @@ private fun chargeMinimizationObligations(
     constraint.obligations.forEach { obligation ->
         accounting.chargeOccurrence()
         accounting.chargeScalarBytes(obligationMetadataBytes(obligation))
+        require(obligation.arguments.size <= PolicyResourceLimits.MAX_MEMBERSHIP_LITERALS) {
+            "Obligation argument limit exceeded"
+        }
         obligation.arguments.values.forEach { pending.addLast(it to 1) }
     }
 }
@@ -92,13 +96,10 @@ private class ExpansionAccounting {
 
 /** Declared obligation identifiers are scalar content: bound them in aggregate, not only per identifier. */
 private fun obligationMetadataBytes(obligation: ObligationSpec): Int {
-    var bytes = utf8Size(obligation.id.value) + utf8Size(obligation.capability.id.value)
-    obligation.arguments.keys.forEach { bytes += utf8Size(it.value) }
+    var bytes = strictUtf8Length(obligation.id.value) + strictUtf8Length(obligation.capability.id.value)
+    obligation.arguments.keys.forEach { bytes += strictUtf8Length(it.value) }
     return bytes
 }
-
-/** Counts obligation identifier scalar bytes without the canonical package's cycle-forming dependency. */
-private fun utf8Size(value: String): Int = value.length + value.count { it.isHighSurrogate() }
 
 private fun childrenOf(node: PolicyExpression<*>): List<PolicyExpression<*>> =
     when (node) {
@@ -146,14 +147,13 @@ private fun scalarSize(value: Any): Int =
     when (value) {
         is String -> {
             require(value.length <= PolicyScalarBounds.HARD_MAX_STRING_UTF8_BYTES) { "String exceeds scalar limit" }
-            // Allocation-free UTF-8 length; the code-unit upper bound already passed, so only
-            // surrogate pairs can push the byte size above the code-unit count.
-            value.length + value.count { it.isHighSurrogate() }
+            strictUtf8Length(value)
         }
 
         is BigInteger -> {
             require(value.bitLength() <= PolicyScalarBounds.HARD_MAX_INTEGER_BITS) { "Integer exceeds scalar limit" }
-            0
+            // Canonical encoding writes the unscaled digits, bounded by the integer bit limit.
+            decimalDigitBound(value.bitLength().toLong())
         }
 
         is BigDecimal -> {
@@ -163,10 +163,25 @@ private fun scalarSize(value: Any): Int =
             require(kotlin.math.abs(value.scale().toLong()) <= PolicyScalarBounds.HARD_MAX_DECIMAL_ABS_SCALE) {
                 "Decimal scale exceeds scalar limit"
             }
-            0
+            // Canonical encoding writes the coefficient digits plus the scale integer.
+            decimalDigitBound(value.precision().toLong()) + decimalDigitBound(kotlin.math.abs(value.scale().toLong()))
         }
 
         else -> {
             0
         }
     }
+
+/**
+ * Upper bound on the decimal digits needed to represent a nonnegative magnitude of at most [value],
+ * derived from log10(2) without materializing the text. log10(2) < 1233/4096, so this over-approximates.
+ */
+private fun decimalDigitBound(value: Long): Int =
+    if (value <= 0L) {
+        1
+    } else {
+        ((value * DECIMAL_DIGITS_PER_TWO_NUMERATOR) / DECIMAL_DIGITS_PER_TWO_DENOMINATOR).toInt() + 1
+    }
+
+private const val DECIMAL_DIGITS_PER_TWO_NUMERATOR = 1233L
+private const val DECIMAL_DIGITS_PER_TWO_DENOMINATOR = 4096L

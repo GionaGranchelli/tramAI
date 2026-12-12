@@ -15,7 +15,7 @@ import dev.tramai.policy.facts.TrustedFactSnapshot
 import dev.tramai.policy.facts.canonicalFactSnapshotBytes
 import dev.tramai.policy.identity.FactId
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
-import dev.tramai.policy.internal.canonical.strictUtf8Length
+import dev.tramai.policy.internal.collections.strictUtf8Length
 import dev.tramai.policy.model.Deny
 import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyDefinition

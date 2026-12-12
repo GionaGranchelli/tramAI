@@ -15,6 +15,7 @@ import dev.tramai.policy.identity.ArtifactDigest
 import dev.tramai.policy.identity.PolicySchemaIdentity
 import dev.tramai.policy.internal.budget.checkExpressionBudget
 import dev.tramai.policy.internal.budget.checkSchemaBudget
+import dev.tramai.policy.internal.collections.strictUtf8Length
 import dev.tramai.policy.model.Deny
 import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyConstraint
