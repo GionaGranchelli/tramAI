@@ -176,6 +176,9 @@ internal class EvaluationContext(
     val boundary: BoundaryId,
     val factDescriptors: Map<FactId, PolicyFactDescriptor<*>>,
 ) {
+    val enumDescriptors: Map<dev.tramai.policy.identity.EnumTypeId, dev.tramai.policy.schema.EnumDescriptor> =
+        schema.enums.associateBy { it.id }
+
     var currentRule: PolicyRule? = null
 
     /** Attributes a diagnostic to the rule under evaluation, never to an unrelated rule. */

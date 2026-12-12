@@ -63,3 +63,11 @@ internal fun matchesOrdering(
         dev.tramai.policy.schema.PolicyOperator.GREATER_THAN_OR_EQUAL -> ordering >= 0
         else -> null
     }
+
+/** Maps a resolved scalar to its truth value; a non-Boolean value is indeterminate. */
+internal fun truthOf(value: Any): PolicyTruthValue =
+    when (value) {
+        true -> PolicyTruthValue.TRUE
+        false -> PolicyTruthValue.FALSE
+        else -> PolicyTruthValue.INDETERMINATE
+    }

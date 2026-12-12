@@ -110,7 +110,11 @@ internal class PolicyConstraintResolver(
     private fun inferType(expression: PolicyExpression<*>): PolicyType<*>? =
         when (expression) {
             is Literal<*> -> expression.type
+
             is FactRef<*> -> expression.type
-            else -> null
+
+            // Every compound Boolean expression (NOT/AND/OR/comparison/IsPresent) has Boolean type, so
+            // a compound obligation argument resolves to a complete typed Boolean parameter.
+            else -> dev.tramai.policy.schema.BooleanPolicyType.BOOLEAN
         }
 }

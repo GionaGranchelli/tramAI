@@ -111,13 +111,6 @@ internal class PolicyConditionEvaluator(
             PolicyTruthValue.INDETERMINATE -> PolicyTruthValue.INDETERMINATE
         }
 
-    private fun truthOf(value: Any): PolicyTruthValue =
-        when (value) {
-            true -> PolicyTruthValue.TRUE
-            false -> PolicyTruthValue.FALSE
-            else -> PolicyTruthValue.INDETERMINATE
-        }
-
     private fun compare(
         left: PolicyExpression<*>,
         right: PolicyExpression<*>,
@@ -125,8 +118,8 @@ internal class PolicyConditionEvaluator(
         path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
-        val leftValue = facts.resolve(left, context, "$path.left", diagnostics)
-        val rightValue = if (leftValue != null) facts.resolve(right, context, "$path.right", diagnostics) else null
+        val leftValue = resolveOperand(left, context, "$path.left", diagnostics)
+        val rightValue = if (leftValue != null) resolveOperand(right, context, "$path.right", diagnostics) else null
         return if (leftValue == null || rightValue == null) {
             PolicyTruthValue.INDETERMINATE
         } else if (scalarEquals(leftValue, rightValue)) {
@@ -135,6 +128,32 @@ internal class PolicyConditionEvaluator(
             PolicyTruthValue.FALSE
         }
     }
+
+    /**
+     * Resolves one comparison operand to a scalar value. A literal or fact reference resolves through
+     * the fact resolver; a compound Boolean operand (NOT/AND/OR/comparison) is evaluated under strong
+     * Kleene and its boolean outcome becomes the operand value, so a compound operand is never
+     * silently treated as undecidable.
+     */
+    private fun resolveOperand(
+        expression: PolicyExpression<*>,
+        context: EvaluationContext,
+        path: String,
+        diagnostics: ArrayList<EvaluationDiagnostic>,
+    ): Any? =
+        when (expression) {
+            is Literal<*>, is FactRef<*> -> {
+                facts.resolve(expression, context, path, diagnostics)
+            }
+
+            else -> {
+                when (evaluate(expression, context, path, diagnostics)) {
+                    PolicyTruthValue.TRUE -> true
+                    PolicyTruthValue.FALSE -> false
+                    PolicyTruthValue.INDETERMINATE -> null
+                }
+            }
+        }
 
     private fun compareOrdered(
         comparison: OrderedComparison<*>,

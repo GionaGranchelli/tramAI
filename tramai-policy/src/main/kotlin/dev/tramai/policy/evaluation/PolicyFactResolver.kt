@@ -4,9 +4,13 @@ import dev.tramai.policy.expression.FactRef
 import dev.tramai.policy.expression.Literal
 import dev.tramai.policy.expression.PolicyExpression
 import dev.tramai.policy.facts.FactObservation
+import dev.tramai.policy.facts.PolicyFactValue
 import dev.tramai.policy.identity.FactId
 import dev.tramai.policy.identity.RuleId
+import dev.tramai.policy.internal.canonical.PolicyCanonicalization
+import dev.tramai.policy.schema.EnumPolicyType
 import dev.tramai.policy.schema.FreshnessRequirement
+import dev.tramai.policy.schema.PolicyEnumValue
 import dev.tramai.policy.schema.PolicyFactDescriptor
 import java.time.Instant
 
@@ -105,7 +109,7 @@ internal class PolicyFactResolver {
             else -> {
                 val guardFailure = guardFailureCode(factId, descriptor, observation, context)
                 if (guardFailure == null) {
-                    interpretObservation(descriptor, observation)
+                    interpretObservation(descriptor, observation, context, path, diagnostics)
                 } else {
                     unresolved(diagnostics, context, path, guardFailure)
                 }
@@ -151,24 +155,37 @@ internal class PolicyFactResolver {
             }
         }
 
-    /** Interprets a guard-passing observation into its resolution outcome. */
+    /**
+     * Interprets a guard-passing observation into its resolution outcome. A present fact value that is
+     * wrong-typed, out of bounds or an undeclared enum member records a diagnostic and resolves to
+     * Unresolved, so it is never silently accepted as a successful value.
+     */
     private fun interpretObservation(
         descriptor: PolicyFactDescriptor<*>,
         observation: FactObservation,
+        context: EvaluationContext,
+        path: String,
+        diagnostics: ArrayList<EvaluationDiagnostic>,
     ): ObservationResolution =
         when (observation) {
             is FactObservation.Absent -> {
                 // A non-optional fact observed as absent is an invalid value.
-                if (descriptor.optional) ObservationResolution.Absent else ObservationResolution.Unresolved
+                if (descriptor.optional) {
+                    ObservationResolution.Absent
+                } else {
+                    unresolved(diagnostics, context, path, FactResolutionCode.INVALID_FACT_VALUE)
+                }
             }
 
             is FactObservation.Present -> {
-                if (observation.factValue.type != descriptor.type ||
-                    !observation.factValue.type.accepts(observation.factValue.value)
+                val value = observation.factValue
+                if (value.type != descriptor.type ||
+                    !value.type.accepts(value.value) ||
+                    !FactValueAcceptance.accepted(descriptor, value, context)
                 ) {
-                    ObservationResolution.Unresolved
+                    unresolved(diagnostics, context, path, FactResolutionCode.INVALID_FACT_VALUE)
                 } else {
-                    ObservationResolution.Present(observation.factValue.value)
+                    ObservationResolution.Present(value.value)
                 }
             }
         }
