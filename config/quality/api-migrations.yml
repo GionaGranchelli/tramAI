@@ -161,7 +161,7 @@ migrations:
 
   - module: ":tramai-policy"
     fromSha256: "b98031cf4efeb4d5bc3eeac61cae4094d88dd77e4ff31435e33f6af1ddd2221a"
-    toSha256: "b84bbb6bdcc3a9833d843fc55a85fc3e8242fb235807050b0b0e56f279d92a5c"
+    toSha256: "PENDING_FINAL_DUMP"
     targetVersion: "0.7.0"
-    rationale: "PAC-2B adds the Kotlin authoring DSL (dev.tramai.policy.dsl): a thin builder surface and expression factories over the frozen policy model, emitting unvalidated PolicyDefinition values with no retained closures. Purely additive public authoring API; the policy module remains excluded from the 0.7 release."
-    migration: "Additive. The DSL is a new optional authoring surface; existing programmatic and decoded construction is unchanged. No consumer action required unless adopting the DSL."
+    rationale: "PAC-2B/2C/2D/2E add the Kotlin authoring DSL, the trusted-schema validator, the deterministic evaluator and the experimental JSON codec. All are purely additive public surfaces over the frozen contracts; the policy module remains excluded from the 0.7 release."
+    migration: "Additive. The DSL, validator, evaluator and codec are new optional public surfaces; existing frozen contracts are unchanged. No consumer action required unless adopting them."
