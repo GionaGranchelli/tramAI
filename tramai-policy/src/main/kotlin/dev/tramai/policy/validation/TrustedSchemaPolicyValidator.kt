@@ -297,8 +297,7 @@ internal class PolicyExpressionValidation(
             return
         }
         if (literal.type is EnumPolicyType) {
-            val enumType = literal.type as EnumPolicyType
-            val descriptor = state.enumDescriptors[enumType.enumTypeId]
+            val descriptor = state.enumDescriptors[literal.type.enumTypeId]
             val value = literal.value as PolicyEnumValue
             if (descriptor == null || value.valueId !in descriptor.valueIds) {
                 state.diagnostics += state.diagnostic(UNKNOWN_ENUM_VALUE, path)
