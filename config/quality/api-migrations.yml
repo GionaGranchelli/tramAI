@@ -161,7 +161,7 @@ migrations:
 
   - module: ":tramai-policy"
     fromSha256: "b98031cf4efeb4d5bc3eeac61cae4094d88dd77e4ff31435e33f6af1ddd2221a"
-    toSha256: "PENDING_FINAL_DUMP"
+    toSha256: "6a5ca6dc4a3bbc7e8e2cc903af013b8cb701b9f1ba77e115df6a4c5f5431f18c"
     targetVersion: "0.7.0"
     rationale: "PAC-2B/2C/2D/2E add the Kotlin authoring DSL, the trusted-schema validator, the deterministic evaluator and the experimental JSON codec. All are purely additive public surfaces over the frozen contracts; the policy module remains excluded from the 0.7 release."
     migration: "Additive. The DSL, validator, evaluator and codec are new optional public surfaces; existing frozen contracts are unchanged. No consumer action required unless adopting them."
