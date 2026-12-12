@@ -37,6 +37,22 @@ private val MAX_SNAPSHOT_INTEGER_BITS =
     ceil(PolicyResourceLimits.MAX_SNAPSHOT_BYTES * BITS_PER_DECIMAL_DIGIT_UPPER_BOUND + NUMERIC_SIZE_MARGIN_BITS)
         .toLong()
 
+/**
+ * Bounds aggregate numeric text allocated while encoding one snapshot. Numeric text is a lower
+ * bound of the encoded snapshot size, so this cannot reject a snapshot the byte-capped encoder
+ * would accept; it only refuses earlier, before the full intermediate representation exists.
+ */
+private class SnapshotNumericAccounting {
+    private var chargedBytes = 0L
+
+    fun charge(textLength: Int) {
+        chargedBytes += textLength
+        require(chargedBytes <= PolicyResourceLimits.MAX_SNAPSHOT_BYTES) {
+            "Snapshot numeric content exceeds the snapshot byte limit"
+        }
+    }
+}
+
 /** A supported immutable scalar together with its claimed schema type. The validator checks exact compatibility. */
 class PolicyFactValue(
     val type: PolicyType<*>,
@@ -154,6 +170,7 @@ internal fun canonicalFactSnapshotBytes(
     require(snapshot.schemaIdentity == schema.identity) { "Fact snapshot schema identity is incompatible" }
     require(snapshot.target.boundary in schema.supportedBoundaries) { "Fact snapshot boundary is unknown" }
     val factDescriptors = schema.facts.associateBy { it.id }
+    val numericAccounting = SnapshotNumericAccounting()
     val facts =
         snapshot.entries.entries
             .sortedWith { left, right -> compareUtf8(left.key.value, right.key.value) }
@@ -171,7 +188,7 @@ internal fun canonicalFactSnapshotBytes(
                             "source" to canonicalText(observation.source.value),
                             "observedAt" to instantValue(observation.observedAt),
                             "valueType" to typeValue(observation.factValue.type),
-                            "value" to rawScalarValue(observation.factValue.value),
+                            "value" to rawScalarValue(observation.factValue.value, numericAccounting),
                         )
                     }
 
@@ -246,7 +263,10 @@ private fun typeValue(type: PolicyType<*>): CanonicalJsonValue =
         }
     }
 
-private fun rawScalarValue(value: Any): CanonicalJsonValue =
+private fun rawScalarValue(
+    value: Any,
+    numericAccounting: SnapshotNumericAccounting,
+): CanonicalJsonValue =
     when (value) {
         is Boolean -> {
             canonicalBoolean(value)
@@ -257,12 +277,16 @@ private fun rawScalarValue(value: Any): CanonicalJsonValue =
         }
 
         is BigInteger -> {
-            CanonicalJsonValue.Integer(boundedIntegerText(value))
+            val text = boundedIntegerText(value)
+            numericAccounting.charge(text.length)
+            CanonicalJsonValue.Integer(text)
         }
 
         is BigDecimal -> {
+            val coefficient = boundedIntegerText(value.unscaledValue())
+            numericAccounting.charge(coefficient.length)
             canonicalObject(
-                "coefficient" to CanonicalJsonValue.Integer(boundedIntegerText(value.unscaledValue())),
+                "coefficient" to CanonicalJsonValue.Integer(coefficient),
                 "scale" to canonicalInteger(value.scale().toLong()),
             )
         }

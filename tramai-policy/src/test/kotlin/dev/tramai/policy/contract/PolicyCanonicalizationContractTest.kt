@@ -5,6 +5,9 @@ import dev.tramai.policy.expression.Equal
 import dev.tramai.policy.expression.Literal
 import dev.tramai.policy.identity.ArtifactDigest
 import dev.tramai.policy.identity.BoundaryId
+import dev.tramai.policy.identity.CapabilityId
+import dev.tramai.policy.identity.CapabilityRef
+import dev.tramai.policy.identity.ObligationId
 import dev.tramai.policy.identity.PolicyId
 import dev.tramai.policy.identity.PolicyRevision
 import dev.tramai.policy.identity.PolicySchemaIdentity
@@ -17,8 +20,11 @@ import dev.tramai.policy.identity.ScopeNamespace
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
 import dev.tramai.policy.internal.canonical.PolicyScalarSemantics
 import dev.tramai.policy.internal.resource.PolicyResourceAccounting
+import dev.tramai.policy.model.Deny
+import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyDefinition
 import dev.tramai.policy.model.PolicyRule
+import dev.tramai.policy.model.RequireMinimization
 import dev.tramai.policy.schema.BooleanPolicyType
 import dev.tramai.policy.schema.DecimalPolicyType
 import dev.tramai.policy.schema.PolicyResourceLimits
@@ -195,6 +201,51 @@ class PolicyCanonicalizationContractTest {
         assertThat(artifactSize).isEqualTo(2_900_358)
         assertThat(artifactSize).isLessThanOrEqualTo(PolicyResourceLimits.MAX_ARTIFACT_BYTES)
         assertThat(artifactSize).isGreaterThan(1_048_576)
+    }
+
+    @Test
+    fun `oversized constraint collections are refused before artifact encoding`() {
+        val definition =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        Literal(true, BooleanPolicyType.BOOLEAN),
+                        List(PolicyResourceLimits.MAX_EXPANDED_EXPRESSION_OCCURRENCES) { Deny },
+                    ),
+                ),
+            )
+
+        assertThatThrownBy { PolicyCanonicalization.policyContentBytes(definition) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("Expanded occurrence limit exceeded")
+    }
+
+    @Test
+    fun `obligation metadata counts toward the aggregate artifact scalar budget`() {
+        val identifier = "x".repeat(PolicyResourceLimits.MAX_IDENTIFIER_UTF8_BYTES)
+        val obligations =
+            List(20_000) { index ->
+                ObligationSpec(ObligationId(identifier), CapabilityRef(CapabilityId(identifier)), emptyMap())
+            }
+        val definition =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        Literal(true, BooleanPolicyType.BOOLEAN),
+                        listOf(RequireMinimization(obligations)),
+                    ),
+                ),
+            )
+
+        assertThatThrownBy { PolicyCanonicalization.policyContentBytes(definition) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("Aggregate scalar content exceeds artifact limit")
     }
 
     private fun schema(bounds: PolicyScalarBounds = PolicyScalarBounds.DEFAULT) =

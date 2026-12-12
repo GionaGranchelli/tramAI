@@ -167,6 +167,55 @@ class TrustedFactSnapshotContractTest {
     }
 
     @Test
+    fun `aggregate snapshot numeric content is refused before the full intermediate encoding exists`() {
+        val boundary = BoundaryId("provider")
+        val observedAt = Instant.parse("2026-01-01T00:00:00Z")
+        val facts =
+            (0 until 3).map { index ->
+                PolicyFactDescriptor(
+                    FactId("number.$index"),
+                    IntegerPolicyType.INTEGER,
+                    FactTrustRequirements(
+                        listOf(FactSourceId("ledger")),
+                        false,
+                        FreshnessRequirement.None,
+                    ),
+                    listOf(boundary),
+                    listOf(PolicyOperator.EQUAL),
+                )
+            }
+        val schema =
+            PolicySchemaFactory.create(
+                SchemaId("schema"),
+                SchemaRevision("v1"),
+                PolicySchemaContent(listOf(boundary), facts, emptyList(), emptyList()),
+            )
+        // Each value passes the per-value numeric bound (~602k decimal digits); the aggregate
+        // exceeds the 1 MiB snapshot byte cap on the second entry.
+        val hugeInteger = BigInteger.ONE.shiftLeft(2_000_000)
+        val entries =
+            (0 until 3).associate { index ->
+                FactId("number.$index") to
+                    FactObservation.Present(
+                        PolicyFactValue(IntegerPolicyType.INTEGER, hugeInteger),
+                        FactSourceId("ledger"),
+                        observedAt,
+                    )
+            }
+        val snapshot =
+            TrustedFactSnapshot(
+                schema.identity,
+                EvaluationTarget(PolicyScopeRef(ScopeNamespace("tenant"), ScopeId("acme")), boundary),
+                observedAt,
+                entries,
+            )
+
+        assertThatThrownBy { canonicalFactSnapshotBytes(snapshot, schema) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("Snapshot numeric content exceeds the snapshot byte limit")
+    }
+
+    @Test
     fun `preflight handles many trusted fact descriptors with deterministic bounds`() {
         val boundary = BoundaryId("provider")
         val facts =
