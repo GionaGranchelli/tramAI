@@ -58,7 +58,6 @@ internal class PolicyFactResolver {
                         unresolved(
                             diagnostics,
                             context,
-                            expression.id,
                             path,
                             if (descriptor?.optional == true) {
                                 FactResolutionCode.OPTIONAL_VALUE_ABSENT
@@ -80,8 +79,11 @@ internal class PolicyFactResolver {
         }
 
     /**
-     * Resolves one fact reference to its observation outcome. [ruleId] attributes the diagnostic and
-     * [path] is the exact structural expression path of the fact reference.
+     * Resolves one fact reference to its observation outcome, recording a diagnostic when the fact is
+     * undecidable. [path] is the exact structural expression path of the fact reference. Validation
+     * already rejected unknown facts; a null descriptor is undecidable. An omitted optional fact is
+     * authoritative absence; an omitted required fact is a failure. Trust, timestamp and freshness
+     * guards run before the observation is interpreted.
      */
     fun resolveObservation(
         factId: FactId,
@@ -92,65 +94,84 @@ internal class PolicyFactResolver {
         val descriptor = context.factDescriptors[factId]
         val observation = context.snapshot.entries[factId]
         return when {
-            // Validation already rejected unknown facts; treat as undecidable defensively.
             descriptor == null -> {
-                unresolved(diagnostics, context, factId, path, FactResolutionCode.INVALID_FACT_VALUE)
+                unresolved(diagnostics, context, path, FactResolutionCode.INVALID_FACT_VALUE)
             }
 
             observation == null -> {
-                // An omitted optional fact is authoritative absence, not an evaluation failure: it
-                // resolves to Absent so IsPresent is false and value references stay indeterminate
-                // only when the value is actually required. A required omission is a diagnostic.
-                if (descriptor.optional) {
-                    ObservationResolution.Absent
-                } else {
-                    unresolved(
-                        diagnostics,
-                        context,
-                        factId,
-                        path,
-                        FactResolutionCode.MISSING_REQUIRED_FACT,
-                    )
-                }
-            }
-
-            !provenanceAuthorized(factId, descriptor, observation, context) -> {
-                unresolved(diagnostics, context, factId, path, FactResolutionCode.UNAUTHORIZED_PROVENANCE)
-            }
-
-            isFutureDated(observation, context) -> {
-                unresolved(diagnostics, context, factId, path, FactResolutionCode.INVALID_FACT_TIMESTAMP)
-            }
-
-            !freshnessSatisfied(descriptor, observation, context) -> {
-                unresolved(diagnostics, context, factId, path, FactResolutionCode.STALE_FACT)
-            }
-
-            observation is FactObservation.Absent && !descriptor.optional -> {
-                unresolved(diagnostics, context, factId, path, FactResolutionCode.INVALID_FACT_VALUE)
-            }
-
-            observation is FactObservation.Absent -> {
-                ObservationResolution.Absent
-            }
-
-            observation is FactObservation.Present &&
-                (
-                    observation.factValue.type != descriptor.type ||
-                        !observation.factValue.type.accepts(observation.factValue.value)
-                ) -> {
-                unresolved(diagnostics, context, factId, path, FactResolutionCode.INVALID_FACT_VALUE)
-            }
-
-            observation is FactObservation.Present -> {
-                ObservationResolution.Present(observation.factValue.value)
+                omittedFactResolution(descriptor, diagnostics, context, path)
             }
 
             else -> {
-                ObservationResolution.Unresolved
+                val guardFailure = guardFailureCode(factId, descriptor, observation, context)
+                if (guardFailure == null) {
+                    interpretObservation(descriptor, observation)
+                } else {
+                    unresolved(diagnostics, context, path, guardFailure)
+                }
             }
         }
     }
+
+    /** The resolution for an omitted fact: authoritative absence when optional, a failure when required. */
+    private fun omittedFactResolution(
+        descriptor: PolicyFactDescriptor<*>,
+        diagnostics: ArrayList<EvaluationDiagnostic>,
+        context: EvaluationContext,
+        path: String,
+    ): ObservationResolution =
+        if (descriptor.optional) {
+            ObservationResolution.Absent
+        } else {
+            unresolved(diagnostics, context, path, FactResolutionCode.MISSING_REQUIRED_FACT)
+        }
+
+    /** The trust, timestamp or freshness guard failure for one observation, or null when all pass. */
+    private fun guardFailureCode(
+        factId: FactId,
+        descriptor: PolicyFactDescriptor<*>,
+        observation: FactObservation,
+        context: EvaluationContext,
+    ): FactResolutionCode? =
+        when {
+            !provenanceAuthorized(factId, descriptor, observation, context) -> {
+                FactResolutionCode.UNAUTHORIZED_PROVENANCE
+            }
+
+            isFutureDated(observation, context) -> {
+                FactResolutionCode.INVALID_FACT_TIMESTAMP
+            }
+
+            !freshnessSatisfied(descriptor, observation, context) -> {
+                FactResolutionCode.STALE_FACT
+            }
+
+            else -> {
+                null
+            }
+        }
+
+    /** Interprets a guard-passing observation into its resolution outcome. */
+    private fun interpretObservation(
+        descriptor: PolicyFactDescriptor<*>,
+        observation: FactObservation,
+    ): ObservationResolution =
+        when (observation) {
+            is FactObservation.Absent -> {
+                // A non-optional fact observed as absent is an invalid value.
+                if (descriptor.optional) ObservationResolution.Absent else ObservationResolution.Unresolved
+            }
+
+            is FactObservation.Present -> {
+                if (observation.factValue.type != descriptor.type ||
+                    !observation.factValue.type.accepts(observation.factValue.value)
+                ) {
+                    ObservationResolution.Unresolved
+                } else {
+                    ObservationResolution.Present(observation.factValue.value)
+                }
+            }
+        }
 
     /** A future-dated observation is rejected safely, without instant arithmetic overflow. */
     private fun isFutureDated(
@@ -168,7 +189,6 @@ internal class PolicyFactResolver {
     private fun unresolved(
         diagnostics: ArrayList<EvaluationDiagnostic>,
         context: EvaluationContext,
-        factId: FactId,
         path: String,
         code: FactResolutionCode,
     ): ObservationResolution {
@@ -177,7 +197,7 @@ internal class PolicyFactResolver {
                 code,
                 // The evaluator always sets the active rule before evaluating a condition, so a
                 // diagnostic always attributes to a concrete rule; the invariant is asserted.
-                requireNotNull(context.ruleIdFor(factId)) { "diagnostic raised outside rule evaluation" },
+                requireNotNull(context.ruleIdFor()) { "diagnostic raised outside rule evaluation" },
                 path,
             )
         return ObservationResolution.Unresolved

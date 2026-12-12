@@ -12,13 +12,7 @@ import dev.tramai.policy.expression.Or
 import dev.tramai.policy.expression.OrderedComparison
 import dev.tramai.policy.expression.PolicyExpression
 import dev.tramai.policy.internal.canonical.PolicyScalarSemantics
-import dev.tramai.policy.schema.DecimalPolicyType
-import dev.tramai.policy.schema.IntegerPolicyType
 import dev.tramai.policy.schema.PolicyOperator
-import java.math.BigDecimal
-import java.math.BigInteger
-import java.time.Duration
-import java.time.Instant
 
 /**
  * Evaluates one policy condition tree to a three-valued truth value under strong Kleene logic.
@@ -47,8 +41,8 @@ internal class PolicyConditionEvaluator(
         when (expression) {
             is Literal<*> -> truthOf(expression.value)
             is FactRef<*> -> resolveBooleanFact(expression, context, path, diagnostics)
-            is Equal<*> -> compare(expression.left, expression.right, context, path, diagnostics, EQUALITY)
-            is NotEqual<*> -> negate(compare(expression.left, expression.right, context, path, diagnostics, EQUALITY))
+            is Equal<*> -> compare(expression.left, expression.right, context, path, diagnostics)
+            is NotEqual<*> -> negate(compare(expression.left, expression.right, context, path, diagnostics))
             is OrderedComparison<*> -> compareOrdered(expression, context, path, diagnostics)
             is InSet<*> -> evaluateInSet(expression, context, path, diagnostics)
             is And -> evaluateAnd(expression, context, path, diagnostics)
@@ -124,19 +118,18 @@ internal class PolicyConditionEvaluator(
             else -> PolicyTruthValue.INDETERMINATE
         }
 
-    private inline fun compare(
+    private fun compare(
         left: PolicyExpression<*>,
         right: PolicyExpression<*>,
         context: EvaluationContext,
         path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
-        equality: (Any, Any) -> Boolean,
     ): PolicyTruthValue {
         val leftValue = facts.resolve(left, context, "$path.left", diagnostics)
         val rightValue = if (leftValue != null) facts.resolve(right, context, "$path.right", diagnostics) else null
         return if (leftValue == null || rightValue == null) {
             PolicyTruthValue.INDETERMINATE
-        } else if (equality(leftValue, rightValue)) {
+        } else if (scalarEquals(leftValue, rightValue)) {
             PolicyTruthValue.TRUE
         } else {
             PolicyTruthValue.FALSE
@@ -150,23 +143,23 @@ internal class PolicyConditionEvaluator(
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
         val leftValue = facts.resolve(comparison.left, context, "$path.left", diagnostics)
-        val rightValue = if (leftValue != null) facts.resolve(comparison.right, context, "$path.right", diagnostics) else null
-        if (leftValue == null || rightValue == null) {
-            return PolicyTruthValue.INDETERMINATE
-        }
-        val ordering = PolicyScalarOrdering.compareTo(leftValue, rightValue)
-        val matches =
-            when (comparison.operator) {
-                PolicyOperator.LESS_THAN -> ordering?.let { it < 0 }
-                PolicyOperator.LESS_THAN_OR_EQUAL -> ordering?.let { it <= 0 }
-                PolicyOperator.GREATER_THAN -> ordering?.let { it > 0 }
-                PolicyOperator.GREATER_THAN_OR_EQUAL -> ordering?.let { it >= 0 }
-                else -> null
+        val rightValue =
+            if (leftValue != null) {
+                facts.resolve(comparison.right, context, "$path.right", diagnostics)
+            } else {
+                null
             }
-        return when {
-            matches == null -> PolicyTruthValue.INDETERMINATE
-            matches -> PolicyTruthValue.TRUE
-            else -> PolicyTruthValue.FALSE
+        val ordering =
+            if (leftValue == null || rightValue == null) {
+                null
+            } else {
+                PolicyScalarOrdering.compareTo(leftValue, rightValue)
+            }
+        val match = ordering?.let { matchesOrdering(comparison.operator, it) }
+        return when (match) {
+            true -> PolicyTruthValue.TRUE
+            false -> PolicyTruthValue.FALSE
+            null -> PolicyTruthValue.INDETERMINATE
         }
     }
 
@@ -207,53 +200,5 @@ internal class PolicyConditionEvaluator(
             is ObservationResolution.Present -> PolicyTruthValue.TRUE
             is ObservationResolution.Absent -> PolicyTruthValue.FALSE
             is ObservationResolution.Unresolved -> PolicyTruthValue.INDETERMINATE
-        }
-
-    private companion object {
-        /** Equality and inequality reuse the canonical policy-semantic equality (decimal value equality). */
-        val EQUALITY: (Any, Any) -> Boolean = { left, right -> scalarEquals(left, right) }
-    }
-}
-
-/** Policy-semantic equality for two resolved scalars of a shared type. */
-internal fun scalarEquals(
-    left: Any,
-    right: Any,
-): Boolean {
-    val type =
-        when {
-            left is BigInteger && right is BigInteger -> IntegerPolicyType.INTEGER
-            left is BigDecimal && right is BigDecimal -> DecimalPolicyType.DECIMAL
-            else -> return left == right
-        }
-    return PolicyScalarSemantics.semanticallyEqual(left, right, type)
-}
-
-/** Exact scalar ordering for the ordered policy types; null when the operands are not comparably typed. */
-internal object PolicyScalarOrdering {
-    fun compareTo(
-        left: Any,
-        right: Any,
-    ): Int? =
-        when {
-            left is BigInteger && right is BigInteger -> {
-                left.compareTo(right)
-            }
-
-            left is BigDecimal && right is BigDecimal -> {
-                PolicyScalarSemantics.compareOrdered(left, right, DecimalPolicyType.DECIMAL)
-            }
-
-            left is Instant && right is Instant -> {
-                left.compareTo(right)
-            }
-
-            left is Duration && right is Duration -> {
-                left.compareTo(right)
-            }
-
-            else -> {
-                null
-            }
         }
 }

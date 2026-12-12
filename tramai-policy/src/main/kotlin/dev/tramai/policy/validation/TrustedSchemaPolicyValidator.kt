@@ -89,32 +89,36 @@ public class TrustedSchemaPolicyValidator : PolicyValidator {
         schema: PolicySchema,
         capabilities: TrustedCapabilityView,
     ): PolicyValidationResult {
-        // Trusted schema structural protection first; an invalid schema yields no further checks.
-        try {
-            PolicyResourceAccounting.validateSchemaStructure(schema)
-        } catch (_: PolicyResourceLimitException) {
-            return PolicyValidationResult.Invalid(
-                listOf(PolicyValidationDiagnostic(RESOURCE_LIMIT_EXCEEDED, "schema", ERROR, definition.id)),
-            )
-        }
         val state = ValidationState(definition, schema, capabilities)
         state.checkSchemaIdentity()
-        // Policy resource protection second; a structural resource rejection stops all further
-        // processing so a rejected definition can never produce a ValidatedPolicy.
-        if (!state.checkResourceLimits()) {
-            return PolicyValidationResult.Invalid(state.diagnostics.sortedWith(DIAGNOSTIC_ORDER))
+        // Trusted schema structural protection first; a breach yields no further checks. Policy
+        // resource protection second; a structural resource rejection stops all further processing so
+        // a rejected definition can never produce a ValidatedPolicy.
+        val structuralFailure = schemaStructuralFailure(state) || !state.checkResourceLimits()
+        if (!structuralFailure) {
+            val seenRuleIds = HashSet<RuleId>()
+            for ((ruleIndex, rule) in definition.rules.withIndex()) {
+                state.checkRule(rule, ruleIndex, seenRuleIds)
+            }
         }
-        val seenRuleIds = HashSet<RuleId>()
-        for ((ruleIndex, rule) in definition.rules.withIndex()) {
-            state.checkRule(rule, ruleIndex, seenRuleIds)
+        return if (state.diagnostics.isNotEmpty()) {
+            PolicyValidationResult.Invalid(state.diagnostics.sortedWith(DIAGNOSTIC_ORDER))
+        } else {
+            PolicyValidationResult.Valid(
+                ValidatedPolicy.fromValidation(definition, schema, PolicyCanonicalization.policyDigest(definition)),
+            )
         }
-        if (state.diagnostics.isNotEmpty()) {
-            return PolicyValidationResult.Invalid(state.diagnostics.sortedWith(DIAGNOSTIC_ORDER))
-        }
-        return PolicyValidationResult.Valid(
-            ValidatedPolicy.fromValidation(definition, schema, PolicyCanonicalization.policyDigest(definition)),
-        )
     }
+
+    /** Records a schema structural resource breach; true when the schema failed structural protection. */
+    private fun schemaStructuralFailure(state: ValidationState): Boolean =
+        try {
+            PolicyResourceAccounting.validateSchemaStructure(state.schema)
+            false
+        } catch (_: PolicyResourceLimitException) {
+            state.diagnostics += state.diagnostic(RESOURCE_LIMIT_EXCEEDED, "schema")
+            true
+        }
 
     private companion object {
         /** Deterministic, content-safe diagnostic ordering. */

@@ -39,26 +39,24 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
         target: EvaluationTarget,
         snapshot: TrustedFactSnapshot,
     ): PolicyEvaluationResult {
-        val failure = preflightFailure(policy, target, snapshot)
+        // Canonical rule-ID order makes evaluation, matched-rule ordering and constraint ordering
+        // deterministic and independent of declaration order. Only rules at the target boundary apply.
+        val applicableRules =
+            policy.definition.rules
+                .sortedBy { it.id.value }
+                .filter { it.boundary == target.boundary }
+        // Agreement checks and the deterministic evaluation-cost / snapshot-size protections run
+        // before any rule is evaluated.
+        val failure =
+            preflightFailure(policy, target, snapshot)
+                ?: resourceFailure(applicableRules, policy.schema, snapshot)
         if (failure != null) {
             return PolicyEvaluationResult.Failed(failure)
         }
 
-        val definition = policy.definition
-        // Canonical rule-ID order makes evaluation, matched-rule ordering and constraint ordering
-        // deterministic and independent of declaration order.
-        val rules = definition.rules.sortedBy { it.id.value }
-        val applicableRules = rules.filter { it.boundary == target.boundary }
-
-        // Deterministic evaluation-cost and snapshot-size protection before any rule is evaluated.
-        val resourceFailure = resourceFailure(applicableRules, policy.schema, snapshot)
-        if (resourceFailure != null) {
-            return PolicyEvaluationResult.Failed(resourceFailure)
-        }
-
         val context =
             EvaluationContext(
-                definition,
+                policy.definition,
                 policy.schema,
                 snapshot,
                 target.boundary,
@@ -181,5 +179,5 @@ internal class EvaluationContext(
     var currentRule: PolicyRule? = null
 
     /** Attributes a diagnostic to the rule under evaluation, never to an unrelated rule. */
-    fun ruleIdFor(factId: FactId): RuleId? = currentRule?.id
+    fun ruleIdFor(): RuleId? = currentRule?.id
 }

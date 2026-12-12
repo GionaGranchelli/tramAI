@@ -67,7 +67,7 @@ internal class PolicyConstraintResolver(
         for ((parameterId, argument) in obligation.arguments.toSortedMap(compareBy { it.value })) {
             val type = inferType(argument)
             val argumentPath = "$path.${parameterId.value}"
-            val value = resolveArgument(argument, context, argumentPath, type, diagnostics)
+            val value = resolveArgument(argument, context, argumentPath, diagnostics)
             if (value != null && type != null) {
                 parameters += (parameterId to ResolvedPolicyValue(type, value))
             }
@@ -85,23 +85,27 @@ internal class PolicyConstraintResolver(
         argument: PolicyExpression<*>,
         context: EvaluationContext,
         path: String,
-        type: PolicyType<*>?,
         diagnostics: ArrayList<EvaluationDiagnostic>,
-    ): Any? {
-        if (argument is Literal<*>) {
-            return argument.value
+    ): Any? =
+        when (argument) {
+            is Literal<*> -> {
+                argument.value
+            }
+
+            is FactRef<*> -> {
+                facts.resolve(argument, context, path, diagnostics)
+            }
+
+            // Compound Boolean argument: evaluate it under strong Kleene so it is never silently
+            // dropped; an indeterminate outcome leaves the argument unresolved.
+            else -> {
+                when (conditions.evaluate(argument, context, path, diagnostics)) {
+                    PolicyTruthValue.TRUE -> true
+                    PolicyTruthValue.FALSE -> false
+                    PolicyTruthValue.INDETERMINATE -> null
+                }
+            }
         }
-        if (argument is FactRef<*>) {
-            return facts.resolve(argument, context, path, diagnostics)
-        }
-        // Compound Boolean argument: evaluate it under strong Kleene so it is never silently dropped.
-        val truth = conditions.evaluate(argument, context, path, diagnostics)
-        return when (truth) {
-            PolicyTruthValue.TRUE -> true
-            PolicyTruthValue.FALSE -> false
-            PolicyTruthValue.INDETERMINATE -> null
-        }
-    }
 
     private fun inferType(expression: PolicyExpression<*>): PolicyType<*>? =
         when (expression) {

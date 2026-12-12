@@ -93,14 +93,9 @@ public class PolicyJsonCodec {
      * decode is not semantic validation; callers must validate the result.
      */
     public fun decode(bytes: ByteArray): PolicyDefinition {
-        // Check the raw artifact byte limit before any UTF-8 decoding or parsing.
-        if (bytes.size > PolicyResourceLimits.MAX_ARTIFACT_BYTES) {
-            throw PolicyCodecException("policy artifact exceeds the maximum artifact byte limit")
-        }
+        rejectOversizedArtifact(bytes)
         val text = decodeStrictUtf8(bytes)
-        if (text.startsWith("\uFEFF")) {
-            throw PolicyCodecException("policy artifact must not contain a byte-order mark")
-        }
+        requireNoByteOrderMark(text)
         val document = StrictJsonReader(text, BoundedDecodeBudget()).readDocument()
         val definition = PolicyDecoder(document).definition()
         // Round-trip guard: re-encoding the decoded definition must reproduce the canonical bytes.
@@ -109,6 +104,20 @@ public class PolicyJsonCodec {
             throw PolicyCodecException("decoded policy does not re-encode to the canonical artifact bytes")
         }
         return definition
+    }
+
+    /** Checks the raw artifact byte limit before any UTF-8 decoding or parsing. */
+    private fun rejectOversizedArtifact(bytes: ByteArray) {
+        if (bytes.size > PolicyResourceLimits.MAX_ARTIFACT_BYTES) {
+            throw PolicyCodecException("policy artifact exceeds the maximum artifact byte limit")
+        }
+    }
+
+    /** Rejects a leading byte-order mark before any parsing. */
+    private fun requireNoByteOrderMark(text: String) {
+        if (text.startsWith("\uFEFF")) {
+            throw PolicyCodecException("policy artifact must not contain a byte-order mark")
+        }
     }
 
     /** Returns the canonical artifact bytes for an already-encoded policy. */
