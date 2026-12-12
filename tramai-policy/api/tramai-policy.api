@@ -168,6 +168,11 @@ public final class dev/tramai/policy/evaluation/ResolvedRequireMinimization : de
 	public final fun getObligations ()Ljava/util/List;
 }
 
+public final class dev/tramai/policy/evaluation/TrustedPolicyEvaluator : dev/tramai/policy/evaluation/PolicyEvaluator {
+	public fun <init> ()V
+	public fun evaluate (Ldev/tramai/policy/validation/ValidatedPolicy;Ldev/tramai/policy/identity/EvaluationTarget;Ldev/tramai/policy/facts/TrustedFactSnapshot;)Ldev/tramai/policy/evaluation/PolicyEvaluationResult;
+}
+
 public final class dev/tramai/policy/expression/And : dev/tramai/policy/expression/PolicyExpression {
 	public fun <init> (Ljava/util/Collection;)V
 	public fun equals (Ljava/lang/Object;)Z
