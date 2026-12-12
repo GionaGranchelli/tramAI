@@ -45,9 +45,32 @@ internal class PolicyFactResolver {
             }
 
             is FactRef<*> -> {
+                val descriptor = context.factDescriptors[expression.id]
                 when (val resolution = resolveObservation(expression.id, context, path, diagnostics)) {
-                    is ObservationResolution.Present -> resolution.value
-                    else -> null
+                    is ObservationResolution.Present -> {
+                        resolution.value
+                    }
+
+                    is ObservationResolution.Absent -> {
+                        // A value reference to an absent fact (omitted or explicitly absent) cannot
+                        // resolve to a value; record a diagnostic so the condition is indeterminate.
+                        // IsPresent uses resolveObservation directly and is unaffected.
+                        unresolved(
+                            diagnostics,
+                            context,
+                            expression.id,
+                            path,
+                            if (descriptor?.optional == true) {
+                                FactResolutionCode.OPTIONAL_VALUE_ABSENT
+                            } else {
+                                FactResolutionCode.MISSING_REQUIRED_FACT
+                            },
+                        )
+                    }
+
+                    is ObservationResolution.Unresolved -> {
+                        null
+                    }
                 }
             }
 
@@ -75,17 +98,20 @@ internal class PolicyFactResolver {
             }
 
             observation == null -> {
-                unresolved(
-                    diagnostics,
-                    context,
-                    factId,
-                    path,
-                    if (descriptor.optional) {
-                        FactResolutionCode.OPTIONAL_VALUE_ABSENT
-                    } else {
-                        FactResolutionCode.MISSING_REQUIRED_FACT
-                    },
-                )
+                // An omitted optional fact is authoritative absence, not an evaluation failure: it
+                // resolves to Absent so IsPresent is false and value references stay indeterminate
+                // only when the value is actually required. A required omission is a diagnostic.
+                if (descriptor.optional) {
+                    ObservationResolution.Absent
+                } else {
+                    unresolved(
+                        diagnostics,
+                        context,
+                        factId,
+                        path,
+                        FactResolutionCode.MISSING_REQUIRED_FACT,
+                    )
+                }
             }
 
             !provenanceAuthorized(factId, descriptor, observation, context) -> {
