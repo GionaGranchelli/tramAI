@@ -1,3 +1,67 @@
+public final class dev/tramai/policy/dsl/MinimizationBuilder {
+	public final fun obligation (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun obligation$default (Ldev/tramai/policy/dsl/MinimizationBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class dev/tramai/policy/dsl/ObligationBuilder {
+	public final fun argument (Ljava/lang/String;Ldev/tramai/policy/expression/PolicyExpression;)V
+}
+
+public final class dev/tramai/policy/dsl/PolicyBooleanCombinatorsKt {
+	public static final fun allOf (Ljava/util/Collection;)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun allOf ([Ldev/tramai/policy/expression/PolicyExpression;)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun anyOf (Ljava/util/Collection;)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun anyOf ([Ldev/tramai/policy/expression/PolicyExpression;)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun not (Ldev/tramai/policy/expression/PolicyExpression;)Ldev/tramai/policy/expression/PolicyExpression;
+}
+
+public final class dev/tramai/policy/dsl/PolicyDefinitionBuilder {
+	public final fun rule (Ljava/lang/String;Ljava/lang/String;Ldev/tramai/policy/expression/PolicyExpression;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun rule$default (Ldev/tramai/policy/dsl/PolicyDefinitionBuilder;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/policy/expression/PolicyExpression;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public abstract interface annotation class dev/tramai/policy/dsl/PolicyDsl : java/lang/annotation/Annotation {
+}
+
+public final class dev/tramai/policy/dsl/PolicyDslKt {
+	public static final fun policy (Ldev/tramai/policy/dsl/PolicyIdentityRef;Lkotlin/jvm/functions/Function1;)Ldev/tramai/policy/model/PolicyDefinition;
+}
+
+public final class dev/tramai/policy/dsl/PolicyExpressionsKt {
+	public static final fun boolean (Z)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun compare (Ldev/tramai/policy/schema/PolicyOperator;Ldev/tramai/policy/expression/PolicyExpression;Ldev/tramai/policy/expression/PolicyExpression;)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun eq (Ldev/tramai/policy/expression/PolicyExpression;Ldev/tramai/policy/expression/PolicyExpression;)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun factRef (Ljava/lang/String;Ldev/tramai/policy/schema/PolicyType;)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun inSet (Ldev/tramai/policy/expression/PolicyExpression;Ljava/util/Collection;)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun isPresent (Ldev/tramai/policy/expression/FactRef;)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun literal (Ljava/lang/Object;Ldev/tramai/policy/schema/PolicyType;)Ldev/tramai/policy/expression/PolicyExpression;
+	public static final fun neq (Ldev/tramai/policy/expression/PolicyExpression;Ldev/tramai/policy/expression/PolicyExpression;)Ldev/tramai/policy/expression/PolicyExpression;
+}
+
+public final class dev/tramai/policy/dsl/PolicyIdentityRef {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/policy/identity/PolicySchemaIdentity;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ldev/tramai/policy/identity/PolicySchemaIdentity;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/policy/identity/PolicySchemaIdentity;)Ldev/tramai/policy/dsl/PolicyIdentityRef;
+	public static synthetic fun copy$default (Ldev/tramai/policy/dsl/PolicyIdentityRef;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/policy/identity/PolicySchemaIdentity;ILjava/lang/Object;)Ldev/tramai/policy/dsl/PolicyIdentityRef;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getRevision ()Ljava/lang/String;
+	public final fun getSchemaIdentity ()Ldev/tramai/policy/identity/PolicySchemaIdentity;
+	public final fun getScopeId ()Ljava/lang/String;
+	public final fun getScopeNamespace ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/dsl/PolicyRuleBuilder {
+	public final fun deny ()V
+	public final fun requireMinimization (Lkotlin/jvm/functions/Function1;)V
+}
+
 public final class dev/tramai/policy/evaluation/EvaluationDiagnostic {
 	public fun <init> (Ldev/tramai/policy/evaluation/FactResolutionCode;Ldev/tramai/policy/identity/RuleId;Ljava/lang/String;)V
 	public final fun component1 ()Ldev/tramai/policy/evaluation/FactResolutionCode;
