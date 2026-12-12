@@ -12,6 +12,8 @@ const props = defineProps<{
   payloadError?: string | null
 }>()
 
+defineEmits<{ 'load-payload': [] }>()
+
 type InspectorTab = 'interaction' | 'tools' | 'governance' | 'telemetry' | 'raw'
 const activeTab = ref<InspectorTab>('interaction')
 const copied = ref(false)
@@ -124,6 +126,7 @@ async function copyJson() {
       <div class="tab-body">
         <section v-if="activeTab === 'interaction'" class="tab-section">
           <template v-if="node.attempt">
+            <button v-if="!payloadStatus || payloadStatus === 'IDLE'" type="button" @click="$emit('load-payload')">Load interaction payload</button>
             <p v-if="payloadStatus === 'LOADING'" role="status" class="muted">Loading LLM interaction payload…</p>
 
             <template v-else-if="payload">
@@ -170,7 +173,9 @@ async function copyJson() {
                       ? 'Trace payload capture is disabled (tramai.sovereign.ops.trace-payloads.enabled=false).'
                       : payloadStatus === 'ERROR'
                         ? payloadError || 'Failed to load prompt/completion payload.'
-                        : 'No prompt/completion payload recorded for this attempt.'
+                        : payloadStatus === 'NOT_RECORDED'
+                          ? 'No prompt/completion payload recorded for this attempt.'
+                          : 'Payload has not been requested.'
                   }}
                 </p>
               </div>

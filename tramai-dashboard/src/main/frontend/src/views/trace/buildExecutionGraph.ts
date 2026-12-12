@@ -264,266 +264,47 @@ export function buildExecutionGraph(
     return layoutGraph(rawNodes, rawEdges)
   }
 
-  const rawNodes: Array<{ id: string; data: StudioNodeData }> = []
-  const rawEdges: StudioGraphEdge[] = []
-
-  const runStartId = 'run-start'
-  rawNodes.push({
-    id: runStartId,
-    data: {
-      id: runStartId,
-      kind: 'run',
-      title: 'Workflow Run',
-      subtitle: timeline.workflowRunId,
-      status: timeline.history,
-      tone: 'accent',
-      badge: timeline.correlation,
-    },
-  })
-
-  if (timeline.governance.type === 'Snapshot') {
-    const govId = 'gov-gate'
-    const kinds = timeline.governance.decisionKinds
-    const govInfo = governanceTone(timeline.governance)
-    rawNodes.push({
-      id: govId,
-      data: {
-        id: govId,
-        kind: 'governance',
-        title: 'Governance Policy Gate',
-        subtitle: kinds.length > 0 ? kinds.join(', ') : 'Evaluated',
-        status: govInfo.statusLabel,
-        tone: govInfo.tone,
-        badge: `${timeline.governance.view.decisions.length} decision(s)`,
-        governance: timeline.governance,
-      },
-    })
-    rawEdges.push({
-      id: `edge-${runStartId}-${govId}`,
-      source: runStartId,
-      target: govId,
-    })
-  }
-
-  for (const inv of timeline.invocations) {
-    let invPrevId = runStartId
-    for (const attempt of inv.attempts) {
-      const attemptId = `attempt-${inv.invocationId}-${attempt.attempt}`
-      const isRetry = attempt.attempt > 1
-      rawNodes.push({
-        id: attemptId,
-        data: {
-          id: attemptId,
-          kind: 'llm',
-          title: `${attempt.providerId} · ${attempt.requestedModel}`,
-          subtitle: `Invocation ${inv.invocationId} · Attempt #${attempt.attempt}`,
-          status: attempt.outcome,
-          tone: attemptTone(attempt.outcome),
-          durationMillis: attempt.durationMillis,
-          tokensLabel: formatCompactTokens(attempt),
-          badge: isRetry ? 'RETRY' : attempt.provenance,
-          invocation: inv,
-          attempt,
-        },
-      })
-      rawEdges.push({
-        id: `edge-${invPrevId}-${attemptId}`,
-        source: invPrevId,
-        target: attemptId,
-        label: isRetry ? `retry #${attempt.attempt - 1}` : undefined,
-        animated: isRetry,
-        style: isRetry ? { stroke: 'var(--status-warn)', strokeDasharray: '5 4' } : undefined,
-      })
-      invPrevId = attemptId
-    }
-  }
-
-  return layoutGraph(rawNodes, rawEdges)
+  return { nodes: [], edges: [] }
 }
 
 export function buildWaterfallSpans(
   timeline: SemanticTimeline,
   spanResponse?: TraceSpanResponse | null,
 ): WaterfallSpan[] {
-  const workflowSpan = spanResponse?.spans.find(s => s.kind === 'WORKFLOW_RUN')
-  const workflowDuration = workflowSpan?.durationMillis ?? undefined
-  const attempts = timeline.invocations.flatMap(inv => inv.attempts)
-  const stepSpans = spanResponse?.spans.filter(s => s.kind === 'WORKFLOW_STEP' || s.kind === 'BRANCH') ?? []
+  if (!spanResponse) return []
+  const nodes = new Map(buildExecutionGraph(timeline, spanResponse).nodes.map(node => [node.id, node.data]))
+  const byId = new Map(spanResponse.spans.map(span => [span.spanId, span]))
+  const starts = spanResponse.spans.map(span => parseIsoMillis(span.startedAt)).filter((value): value is number => value !== null)
+  const ends = spanResponse.spans.map(span => parseIsoMillis(span.completedAt)).filter((value): value is number => value !== null)
+  const minStart = starts.length ? Math.min(...starts) : 0
+  const maxEnd = ends.length ? Math.max(...ends) : minStart
+  const scale = Math.max(1, maxEnd - minStart)
 
-  const startTimes = [
-    ...attempts.map(a => parseIsoMillis(a.startedAt)),
-    ...stepSpans.map(s => parseIsoMillis(s.startedAt)),
-    parseIsoMillis(workflowSpan?.startedAt),
-    parseIsoMillis(timeline.firstAttemptAt),
-  ].filter((v): v is number => v !== null)
-  const endTimes = [
-    ...attempts.map(a => parseIsoMillis(a.completedAt)),
-    ...stepSpans.map(s => parseIsoMillis(s.completedAt)),
-    parseIsoMillis(workflowSpan?.completedAt),
-  ].filter((v): v is number => v !== null)
-
-  const minStart = startTimes.length > 0 ? Math.min(...startTimes) : 0
-  const maxEnd = endTimes.length > 0 ? Math.max(...endTimes) : minStart
-  const scaleDuration = Math.max(
-    1,
-    workflowDuration ??
-      (maxEnd > minStart ? maxEnd - minStart : attempts.reduce((acc, a) => acc + Math.max(1, a.durationMillis), 0)),
-  )
-
-  const spans: WaterfallSpan[] = []
-
-  spans.push({
-    id: 'run-start',
-    depth: 0,
-    kind: 'run',
-    title: `WorkflowRun ${timeline.workflowRunId}`,
-    subtitle: timeline.correlation,
-    status: workflowSpan?.status ?? timeline.history,
-    tone: 'accent',
-    offsetPct: 0,
-    widthPct: 100,
-    durationMillis: workflowDuration,
-    nodeData: {
-      id: 'run-start',
-      kind: 'run',
-      title: 'Workflow Run',
-      subtitle: timeline.workflowRunId,
-      status: workflowSpan?.status ?? timeline.history,
-      tone: 'accent',
-      durationMillis: workflowDuration,
-      badge: timeline.correlation,
-    },
-  })
-
-  if (timeline.governance.type === 'Snapshot') {
-    const kinds = timeline.governance.decisionKinds
-    const govInfo = governanceTone(timeline.governance)
-    spans.push({
-      id: 'gov-gate',
-      depth: 1,
-      kind: 'governance',
-      title: 'Governance Policy Gate',
-      subtitle: kinds.length > 0 ? kinds.join(', ') : 'Evaluated',
-      status: govInfo.statusLabel,
-      tone: govInfo.tone,
-      offsetPct: 0,
-      widthPct: 8,
-      durationMillis: undefined,
-      nodeData: {
-        id: 'gov-gate',
-        kind: 'governance',
-        title: 'Governance Policy Gate',
-        subtitle: kinds.length > 0 ? kinds.join(', ') : 'Evaluated',
-        status: govInfo.statusLabel,
-        tone: govInfo.tone,
-        badge: `${timeline.governance.view.decisions.length} decision(s)`,
-        governance: timeline.governance,
-      },
-    })
-  }
-
-  for (const stepSpan of stepSpans) {
-    const sStart = parseIsoMillis(stepSpan.startedAt)
-    const offsetMs = sStart !== null && maxEnd > minStart ? Math.max(0, sStart - minStart) : 0
-    const offsetPct = Math.min(98, (offsetMs / scaleDuration) * 100)
-    const dur = stepSpan.durationMillis ?? undefined
-    const widthPct =
-      dur !== undefined ? Math.max(3, Math.min(100 - offsetPct, (Math.max(1, dur) / scaleDuration) * 100)) : 6
-    const kind = spanKindToStudioKind(stepSpan.kind)
-    const tone = outcomeTone(stepSpan.status)
-    spans.push({
-      id: stepSpan.spanId,
-      depth: stepSpan.kind === 'BRANCH' ? 2 : 1,
-      kind,
-      title: stepSpan.name,
-      subtitle: stepSpan.kind,
-      status: stepSpan.status,
-      tone,
-      offsetPct,
-      widthPct,
-      durationMillis: dur,
-      nodeData: {
-        id: stepSpan.spanId,
-        kind,
-        title: stepSpan.name,
-        subtitle: stepSpan.kind,
-        status: stepSpan.status,
-        tone,
-        durationMillis: dur,
-      },
-    })
-  }
-
-  let runningOffsetMs = 0
-  for (const inv of timeline.invocations) {
-    const invDuration = inv.attempts.reduce((sum, a) => sum + Math.max(0, a.durationMillis), 0)
-    const invStart = parseIsoMillis(inv.attempts[0]?.startedAt)
-    const invOffsetMs = invStart !== null && maxEnd > minStart ? Math.max(0, invStart - minStart) : runningOffsetMs
-    const invOffsetPct = Math.min(98, (invOffsetMs / scaleDuration) * 100)
-    const invWidthPct = Math.max(4, Math.min(100 - invOffsetPct, (Math.max(1, invDuration) / scaleDuration) * 100))
-
-    spans.push({
-      id: `inv-${inv.invocationId}`,
-      depth: 1,
-      kind: 'llm',
-      title: `Invocation ${inv.invocationId}`,
-      subtitle: `${inv.attempts.length} attempt(s)`,
-      status: inv.finalOutcome,
-      tone: outcomeTone(inv.finalOutcome),
-      offsetPct: invOffsetPct,
-      widthPct: invWidthPct,
-      durationMillis: invDuration,
-      nodeData: {
-        id: `attempt-${inv.invocationId}-${inv.attempts[0]?.attempt ?? 1}`,
-        kind: 'llm',
-        title: `Invocation ${inv.invocationId}`,
-        subtitle: `${inv.attempts.length} attempt(s)`,
-        status: inv.finalOutcome,
-        tone: outcomeTone(inv.finalOutcome),
-        durationMillis: invDuration,
-        invocation: inv,
-        attempt: inv.attempts[0],
-      },
-    })
-
-    for (const attempt of inv.attempts) {
-      const aStart = parseIsoMillis(attempt.startedAt)
-      const aOffsetMs = aStart !== null && maxEnd > minStart ? Math.max(0, aStart - minStart) : runningOffsetMs
-      const aOffsetPct = Math.min(98, (aOffsetMs / scaleDuration) * 100)
-      const aWidthPct = Math.max(
-        3,
-        Math.min(100 - aOffsetPct, (Math.max(1, attempt.durationMillis) / scaleDuration) * 100),
-      )
-      runningOffsetMs += Math.max(1, attempt.durationMillis)
-
-      spans.push({
-        id: `attempt-${inv.invocationId}-${attempt.attempt}`,
-        depth: 2,
-        kind: 'llm',
-        title: `Attempt #${attempt.attempt} · ${attempt.providerId} / ${attempt.requestedModel}`,
-        subtitle: attempt.attempt > 1 ? 'RETRY' : attempt.provenance,
-        status: attempt.outcome,
-        tone: attemptTone(attempt.outcome),
-        offsetPct: aOffsetPct,
-        widthPct: aWidthPct,
-        durationMillis: attempt.durationMillis,
-        tokensLabel: formatCompactTokens(attempt),
-        nodeData: {
-          id: `attempt-${inv.invocationId}-${attempt.attempt}`,
-          kind: 'llm',
-          title: `${attempt.providerId} · ${attempt.requestedModel}`,
-          subtitle: `Invocation ${inv.invocationId} · Attempt #${attempt.attempt}`,
-          status: attempt.outcome,
-          tone: attemptTone(attempt.outcome),
-          durationMillis: attempt.durationMillis,
-          tokensLabel: formatCompactTokens(attempt),
-          badge: attempt.attempt > 1 ? 'RETRY' : attempt.provenance,
-          invocation: inv,
-          attempt,
-        },
-      })
+  function depthOf(span: TraceSpan): number {
+    let depth = 0
+    let parent = span.parentSpanId
+    const seen = new Set([span.spanId])
+    while (parent && !seen.has(parent)) {
+      const ancestor = byId.get(parent)
+      if (!ancestor) break
+      seen.add(parent)
+      depth++
+      parent = ancestor.parentSpanId
     }
+    return depth
   }
 
-  return spans
+  return spanResponse.spans.map(span => {
+    const data = nodes.get(span.spanId)!
+    const start = parseIsoMillis(span.startedAt)
+    const offsetPct = start === null ? 0 : Math.min(98, Math.max(0, ((start - minStart) / scale) * 100))
+    const widthPct = span.durationMillis === null
+      ? 6
+      : Math.max(3, Math.min(100 - offsetPct, (Math.max(1, span.durationMillis) / scale) * 100))
+    return {
+      id: span.spanId, depth: depthOf(span), kind: data.kind, title: data.title,
+      subtitle: data.subtitle, status: data.status, tone: data.tone, offsetPct, widthPct,
+      durationMillis: data.durationMillis, tokensLabel: data.tokensLabel, nodeData: data,
+    }
+  })
 }

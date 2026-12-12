@@ -20,5 +20,6 @@ internal data class RunExplorerSummaryDto(
 internal data class RunExplorerResponse(
     val status: String,
     val runs: List<RunExplorerSummaryDto>,
-    val total: Int,
+    val total: Long,
+    val offset: Int = 0,
 )

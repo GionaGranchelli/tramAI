@@ -29,6 +29,7 @@ import java.time.Duration
  * [SemanticTimeline] under the same authorization and scope-binding boundary as [GovernanceInspectionRestController].
  */
 @OptIn(ExperimentalTramaiInternalApi::class)
+@Suppress("UNUSED_PARAMETER")
 @RestController
 @RequestMapping("/tramai/sovereign/governance/runs/{workflowRunId}/spans")
 @ConditionalOnProperty(prefix = "tramai.sovereign.ops", name = ["rest-control-plane-enabled"], havingValue = "true")
@@ -39,8 +40,6 @@ internal class TraceSpanProjectionController(
     stepEventStores: ObjectProvider<WorkflowTraceEventStore>? = null,
     attemptStores: ObjectProvider<AttemptObservationStore>? = null,
 ) {
-    private val timelineQueries = timelineQueries.ifAvailable
-    private val workloadQueries = workloadQueries.ifAvailable
     private val stepEventStore = stepEventStores?.ifAvailable
 
     @OptIn(ExperimentalTramaiInternalApi::class)
@@ -57,28 +56,20 @@ internal class TraceSpanProjectionController(
         @RequestParam configurationVersion: String,
         authority: OperatorAuthority,
     ): ResponseEntity<Any> {
-        val scope =
-            inspectionController.validateScope(
+        val response =
+            inspectionController.timeline(
                 workflowRunId,
-                ValidatedGovernedScope(workloadId, environmentId, deploymentId, configurationId, configurationVersion),
+                workloadId,
+                environmentId,
+                deploymentId,
+                configurationId,
+                configurationVersion,
+                authority,
             )
-                ?: return inspectionController.invalidScope(workflowRunId)
-        if (!authority.holds(OperatorCapability.INSPECT_GOVERNANCE)) {
-            return inspectionController.denied(workflowRunId)
-        }
-        val scopeBinding = scope.authoritativeWorkloadBinding(workloadQueries)
-        if (scopeBinding.match == ScopeMatch.UNAVAILABLE) return inspectionController.unavailable(workflowRunId)
-        if (scopeBinding.match == ScopeMatch.MISMATCH) return inspectionController.scopeMismatch(workflowRunId)
-
-        val service = timelineQueries ?: return inspectionController.unavailable(workflowRunId)
-        val timeline = service.timeline(TimelineRequest(workflowRunId, scope.toQuery(workflowRunId)))
-        if (timeline.workflowRunId != workflowRunId) return inspectionController.scopeMismatch(workflowRunId)
-        val snapshot =
-            timeline.governance as? GovernanceSection.Snapshot
-                ?: return inspectionController.scopeMismatch(workflowRunId)
-        if (!scope.matchesProjection(snapshot.view, workflowRunId, scopeBinding.registrationVersion)) {
-            return inspectionController.scopeMismatch(workflowRunId)
-        }
+        if (!response.statusCode.is2xxSuccessful) return response
+        val timeline =
+            (response.body as? SemanticTimelineResponse)?.timeline
+                ?: return inspectionController.unavailable(workflowRunId)
         return ResponseEntity.ok(projectSpans(timeline))
     }
 

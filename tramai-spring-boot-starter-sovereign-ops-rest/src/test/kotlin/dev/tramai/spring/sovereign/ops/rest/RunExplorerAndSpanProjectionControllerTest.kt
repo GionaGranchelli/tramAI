@@ -23,8 +23,12 @@ import dev.tramai.core.observation.workflow.WorkflowTraceEventKind
 import dev.tramai.core.observation.workflow.WorkflowTraceEventStore
 import dev.tramai.core.operator.OperatorCapability
 import dev.tramai.core.operator.OperatorPrincipal
+import dev.tramai.orchestration.BoundedWorkflowCheckpointCatalog
 import dev.tramai.orchestration.WorkflowCheckpoint
 import dev.tramai.orchestration.WorkflowCheckpointCatalog
+import dev.tramai.orchestration.WorkflowCheckpointPage
+import dev.tramai.orchestration.WorkflowCheckpointPageCapacityException
+import dev.tramai.orchestration.WorkflowCheckpointPageQuery
 import dev.tramai.orchestration.WorkflowRecoveryState
 import dev.tramai.security.governance.query.FactAuthority
 import dev.tramai.security.governance.query.FactFreshness
@@ -114,39 +118,9 @@ class RunExplorerAndSpanProjectionControllerTest {
     @Test
     fun `listRuns uses only checkpoint identity and supports filters`() {
         val bf = StaticListableBeanFactory()
-        val catalog =
-            WorkflowCheckpointCatalog {
-                listOf(
-                    WorkflowCheckpoint(
-                        workflowName = "claim-triage",
-                        workflowId = "run-1",
-                        nextStepIndex = 1,
-                        stepExecutions = 1,
-                        lastCompletedStepName = "classify",
-                        statePayload = "{}",
-                        savedAtEpochMillis = 100L,
-                        recoveryState = WorkflowRecoveryState.Normal,
-                    ),
-                    WorkflowCheckpoint(
-                        workflowName = "invoice-review",
-                        workflowId = "run-2",
-                        nextStepIndex = 2,
-                        stepExecutions = 2,
-                        lastCompletedStepName = "approve",
-                        statePayload = "{}",
-                        savedAtEpochMillis = 200L,
-                        recoveryState = WorkflowRecoveryState.Normal,
-                        metadata =
-                            mapOf(
-                                "checkpoint.identity.workload" to "claims",
-                                "checkpoint.identity.environment" to "prod",
-                                "checkpoint.identity.deployment" to "primary",
-                                "checkpoint.identity.configuration" to "cfg",
-                                "checkpoint.identity.configuration_version" to "1",
-                            ),
-                    ),
-                )
-            }
+        val records = checkpointFixtures()
+        val catalog = dev.tramai.orchestration.InMemoryWorkflowCheckpointStore()
+        kotlinx.coroutines.runBlocking { records.forEach { catalog.save(it, null) } }
         bf.addBean("catalog", catalog)
         bf.addBean("workloads", workloadQueries())
 
@@ -159,15 +133,93 @@ class RunExplorerAndSpanProjectionControllerTest {
         val all = controller.listRuns(status = null, query = null, limit = 50, authority = inspectAuthority)
         assertEquals(HttpStatus.OK, all.statusCode)
         val body = all.body as RunExplorerResponse
-        assertEquals(2, body.total)
+        assertEquals(2L, body.total)
         assertEquals("run-2", body.runs[0].workflowRunId)
         assertEquals("claims", body.runs[0].workloadId)
         assertEquals(null, body.runs[1].workloadId)
 
         val filtered = controller.listRuns(status = null, query = "claim", limit = 50, authority = inspectAuthority)
         val filteredBody = filtered.body as RunExplorerResponse
-        assertEquals(1, filteredBody.total)
+        assertEquals(1L, filteredBody.total)
         assertEquals("run-1", filteredBody.runs[0].workflowRunId)
+        val second =
+            controller.listRuns(
+                status = null,
+                query = null,
+                limit = 1,
+                authority = inspectAuthority,
+                offset = 1,
+            )
+        val secondPage = second.body as RunExplorerResponse
+        assertEquals(2L, secondPage.total)
+        assertEquals(listOf("run-1"), secondPage.runs.map { it.workflowRunId })
+    }
+
+    private fun checkpointFixtures(): List<WorkflowCheckpoint> =
+        listOf(
+            WorkflowCheckpoint(
+                workflowName = "claim-triage",
+                workflowId = "run-1",
+                nextStepIndex = 1,
+                stepExecutions = 1,
+                lastCompletedStepName = "classify",
+                statePayload = "{}",
+                savedAtEpochMillis = 100L,
+                recoveryState = WorkflowRecoveryState.Normal,
+                metadata = mapOf("checkpoint.identity.workload" to "claims"),
+            ),
+            WorkflowCheckpoint(
+                workflowName = "invoice-review",
+                workflowId = "run-2",
+                nextStepIndex = 2,
+                stepExecutions = 2,
+                lastCompletedStepName = "approve",
+                statePayload = "{}",
+                savedAtEpochMillis = 200L,
+                recoveryState = WorkflowRecoveryState.Normal,
+                metadata =
+                    mapOf(
+                        "checkpoint.identity.workload" to "claims",
+                        "checkpoint.identity.environment" to "prod",
+                        "checkpoint.identity.deployment" to "primary",
+                        "checkpoint.identity.configuration" to "cfg",
+                        "checkpoint.identity.configuration_version" to "1",
+                    ),
+            ),
+        )
+
+    @Test
+    fun `unbounded catalog is never read by run explorer`() {
+        val bf = StaticListableBeanFactory()
+        bf.addBean("catalog", WorkflowCheckpointCatalog { error("unbounded catalog was read") })
+        val controller =
+            RunExplorerRestController(
+                bf.getBeanProvider(WorkflowCheckpointCatalog::class.java),
+                bf.getBeanProvider(WorkloadControlPlaneQueries::class.java),
+            )
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, controller.listRuns(null, null, 50, inspectAuthority).statusCode)
+    }
+
+    @Test
+    fun `catalog safety limit is reported without an unbounded fallback`() {
+        val bf = StaticListableBeanFactory()
+        bf.addBean(
+            "catalog",
+            object : WorkflowCheckpointCatalog, BoundedWorkflowCheckpointCatalog {
+                override suspend fun listCheckpoints(): List<WorkflowCheckpoint> = error("unbounded catalog was read")
+
+                override suspend fun findCheckpointPage(query: WorkflowCheckpointPageQuery): WorkflowCheckpointPage =
+                    throw WorkflowCheckpointPageCapacityException()
+            },
+        )
+        val controller =
+            RunExplorerRestController(
+                bf.getBeanProvider(WorkflowCheckpointCatalog::class.java),
+                bf.getBeanProvider(WorkloadControlPlaneQueries::class.java),
+            )
+        val response = controller.listRuns(null, null, 50, inspectAuthority)
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.statusCode)
+        assertEquals("checkpoint-catalog-capacity-exceeded", (response.body as GovernanceInspectionError).message)
     }
 
     @Test
@@ -204,6 +256,108 @@ class RunExplorerAndSpanProjectionControllerTest {
             thinkingTokens = null,
             provenance = AttemptProvenance.OBSERVED_IN_PROCESS,
         )
+
+    @Test
+    fun `span projection preserves timeline refusal for invalid governance states`() {
+        val results =
+            listOf(
+                GovernanceQueryResult.NotMaterialized,
+                GovernanceQueryResult.UnsupportedFormat("unsupported"),
+                GovernanceQueryResult.InvalidStoredProjection("invalid"),
+            )
+        for (result in results) {
+            val bf = StaticListableBeanFactory()
+            val store = InMemoryStepAttributedAttemptObservationStore().apply { append(sampleAttempt1()) }
+            bf.addBean("timeline", SemanticTimelineQuery.of(store, GovernanceQueryService { result }))
+            bf.addBean("workloads", workloadQueries())
+            val inspection =
+                GovernanceInspectionRestController(
+                    bf.getBeanProvider(GovernanceQueryService::class.java),
+                    bf.getBeanProvider(SemanticTimelineQuery::class.java),
+                    bf.getBeanProvider(dev.tramai.security.reconstruction.EvidenceBackedReconstructor::class.java),
+                    bf.getBeanProvider(WorkloadControlPlaneQueries::class.java),
+                )
+            val spans =
+                TraceSpanProjectionController(
+                    inspection,
+                    bf.getBeanProvider(SemanticTimelineQuery::class.java),
+                    bf.getBeanProvider(WorkloadControlPlaneQueries::class.java),
+                )
+            val expected = inspection.timeline("run-42", "claims", "prod", "east", "cfg", "1", inspectAuthority)
+            val actual = spans.spans("run-42", "claims", "prod", "east", "cfg", "1", inspectAuthority)
+            assertEquals(expected.statusCode, actual.statusCode)
+            assertEquals(expected.body, actual.body)
+            assertTrue(!actual.statusCode.is2xxSuccessful)
+        }
+    }
+
+    @Test
+    fun `span projection refuses a timeline with no configured governance query`() {
+        val bf = StaticListableBeanFactory()
+        val store = InMemoryStepAttributedAttemptObservationStore().apply { append(sampleAttempt1()) }
+        bf.addBean("timeline", SemanticTimelineQuery.of(store, null))
+        bf.addBean("workloads", workloadQueries())
+        val inspection =
+            GovernanceInspectionRestController(
+                bf.getBeanProvider(GovernanceQueryService::class.java),
+                bf.getBeanProvider(SemanticTimelineQuery::class.java),
+                bf.getBeanProvider(dev.tramai.security.reconstruction.EvidenceBackedReconstructor::class.java),
+                bf.getBeanProvider(WorkloadControlPlaneQueries::class.java),
+            )
+        val spans =
+            TraceSpanProjectionController(
+                inspection,
+                bf.getBeanProvider(SemanticTimelineQuery::class.java),
+                bf.getBeanProvider(WorkloadControlPlaneQueries::class.java),
+            )
+        val expected = inspection.timeline("run-42", "claims", "prod", "east", "cfg", "1", inspectAuthority)
+        val actual = spans.spans("run-42", "claims", "prod", "east", "cfg", "1", inspectAuthority)
+        assertEquals(HttpStatus.NOT_FOUND, actual.statusCode)
+        assertEquals(expected.body, actual.body)
+    }
+
+    @Test
+    fun `concurrent invocations do not acquire a causal edge between them`() {
+        val first = sampleAttempt1()
+        val second = first.copy(invocationId = "inv-2")
+        val store =
+            InMemoryStepAttributedAttemptObservationStore().apply {
+                append(first)
+                append(second)
+            }
+        val bf = StaticListableBeanFactory()
+        bf.addBean(
+            "timeline",
+            SemanticTimelineQuery.of(
+                store,
+                GovernanceQueryService { GovernanceQueryResult.Found(governanceProjection()) },
+            ),
+        )
+        bf.addBean("workloads", workloadQueries())
+        val inspection =
+            GovernanceInspectionRestController(
+                bf.getBeanProvider(GovernanceQueryService::class.java),
+                bf.getBeanProvider(SemanticTimelineQuery::class.java),
+                bf.getBeanProvider(dev.tramai.security.reconstruction.EvidenceBackedReconstructor::class.java),
+                bf.getBeanProvider(WorkloadControlPlaneQueries::class.java),
+            )
+        val controller =
+            TraceSpanProjectionController(
+                inspection,
+                bf.getBeanProvider(SemanticTimelineQuery::class.java),
+                bf.getBeanProvider(WorkloadControlPlaneQueries::class.java),
+            )
+        val response = controller.spans("run-42", "claims", "prod", "east", "cfg", "1", inspectAuthority)
+        assertEquals(HttpStatus.OK, response.statusCode)
+        val body = response.body as TraceSpanResponse
+        assertEquals(2, body.spans.count { it.kind == "LLM_INVOCATION" })
+        assertTrue(
+            body.edges.none { edge ->
+                (edge.fromSpanId.contains("inv-1") && edge.toSpanId.contains("inv-2")) ||
+                    (edge.fromSpanId.contains("inv-2") && edge.toSpanId.contains("inv-1"))
+            },
+        )
+    }
 
     @Test
     fun `spans projects hierarchical spans and retry edges for governed run`() {

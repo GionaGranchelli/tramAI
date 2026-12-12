@@ -1,11 +1,15 @@
 package dev.tramai.spring.sovereign.ops.rest
 
 import dev.tramai.controlplane.WorkloadControlPlaneQueries
-import dev.tramai.core.observation.workflow.WorkflowTraceEventKind
 import dev.tramai.core.observation.workflow.WorkflowTraceEventStore
 import dev.tramai.core.operator.OperatorCapability
+import dev.tramai.orchestration.BoundedWorkflowCheckpointCatalog
 import dev.tramai.orchestration.WorkflowCheckpoint
 import dev.tramai.orchestration.WorkflowCheckpointCatalog
+import dev.tramai.orchestration.WorkflowCheckpointPageCapacityException
+import dev.tramai.orchestration.WorkflowCheckpointPageQuery
+import dev.tramai.orchestration.WorkflowCheckpointRecoveryFilter
+import dev.tramai.orchestration.boundedCheckpointCatalog
 import dev.tramai.spring.sovereign.ops.OperatorAuthority
 import kotlinx.coroutines.runBlocking
 import org.springframework.beans.factory.ObjectProvider
@@ -22,16 +26,13 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/tramai/sovereign/runs")
 @ConditionalOnClass(WorkflowCheckpointCatalog::class)
 @ConditionalOnProperty(prefix = "tramai.sovereign.ops", name = ["rest-control-plane-enabled"], havingValue = "true")
+@Suppress("UNUSED_PARAMETER")
 internal class RunExplorerRestController(
     checkpointCatalogs: ObjectProvider<WorkflowCheckpointCatalog>,
     @Suppress("UNUSED_PARAMETER") workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
     stepEventStores: ObjectProvider<WorkflowTraceEventStore>? = null,
 ) {
     private val checkpointCatalog = checkpointCatalogs.ifAvailable
-    private val stepEventStore = stepEventStores?.ifAvailable
-
-    @Suppress("MagicNumber")
-    private val maxRunLimit: Int = 100
 
     @GetMapping
     fun listRuns(
@@ -39,8 +40,9 @@ internal class RunExplorerRestController(
         @RequestParam(required = false) query: String?,
         @RequestParam(defaultValue = "50") limit: Int,
         authority: OperatorAuthority,
+        @RequestParam(defaultValue = "0") offset: Int = 0,
     ): ResponseEntity<Any> {
-        val catalog = checkpointCatalog
+        val catalog = boundedCheckpointCatalog(checkpointCatalog)
         return when {
             !authority.holds(OperatorCapability.INSPECT_GOVERNANCE) -> {
                 ResponseEntity.status(HttpStatus.FORBIDDEN).body(
@@ -55,58 +57,88 @@ internal class RunExplorerRestController(
             }
 
             else -> {
-                val boundedLimit = limit.coerceIn(1, maxRunLimit)
-                val statusFilter = status?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
-                val textFilter = query?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
+                queryPage(catalog, status, query, limit, offset)
+            }
+        }
+    }
 
-                val checkpoints = runBlocking { catalog.listCheckpoints() }
+    private fun queryPage(
+        catalog: BoundedWorkflowCheckpointCatalog,
+        status: String?,
+        query: String?,
+        limit: Int,
+        offset: Int,
+    ): ResponseEntity<Any> {
+        val normalized = status?.trim()?.uppercase().orEmpty()
+        val recovery =
+            when (normalized) {
+                "NORMAL" -> WorkflowCheckpointRecoveryFilter.NORMAL
+                "REQUIRED" -> WorkflowCheckpointRecoveryFilter.REQUIRED
+                else -> null
+            }
+        val search = query?.trim()?.takeIf { it.isNotEmpty() }
+        return when {
+            normalized.isNotEmpty() && recovery == null -> {
+                ResponseEntity.badRequest().body(
+                    GovernanceInspectionError("BAD_REQUEST", "*", "invalid-recovery-filter"),
+                )
+            }
 
-                val summaries =
-                    checkpoints
-                        .map { cp -> cp.toSummary() }
-                        .filter { s ->
-                            (statusFilter == null || s.recoveryState.uppercase() == statusFilter) &&
-                                (
-                                    textFilter == null ||
-                                        s.workflowRunId.lowercase().contains(textFilter) ||
-                                        s.workflowName.lowercase().contains(textFilter)
-                                )
-                        }.sortedByDescending { it.savedAtEpochMillis }
+            offset !in 0..MAX_PAGE_OFFSET || (search?.length ?: 0) > MAX_QUERY_LENGTH -> {
+                ResponseEntity.badRequest().body(GovernanceInspectionError("BAD_REQUEST", "*", "invalid-page-query"))
+            }
 
-                ResponseEntity.ok(
-                    RunExplorerResponse(
-                        status = "OK",
-                        runs = summaries.take(boundedLimit),
-                        total = summaries.size,
-                    ),
+            else -> {
+                executePage(
+                    catalog,
+                    WorkflowCheckpointPageQuery(search, recovery, offset, limit.coerceIn(1, MAX_PAGE_SIZE)),
                 )
             }
         }
     }
 
-    private fun WorkflowCheckpoint.toSummary(): RunExplorerSummaryDto =
-        RunExplorerSummaryDto(
+    private fun executePage(
+        catalog: BoundedWorkflowCheckpointCatalog,
+        request: WorkflowCheckpointPageQuery,
+    ): ResponseEntity<Any> =
+        try {
+            val page = runBlocking { catalog.findCheckpointPage(request) }
+            ResponseEntity.ok(
+                RunExplorerResponse("OK", page.checkpoints.map { it.toSummary() }, page.total, request.offset),
+            )
+        } catch (_: WorkflowCheckpointPageCapacityException) {
+            ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(
+                GovernanceInspectionError("UNAVAILABLE", "*", "checkpoint-catalog-capacity-exceeded"),
+            )
+        }
+
+    private fun WorkflowCheckpoint.toSummary(): RunExplorerSummaryDto {
+        val keys =
+            listOf(
+                "checkpoint.identity.workload",
+                "checkpoint.identity.environment",
+                "checkpoint.identity.deployment",
+                "checkpoint.identity.configuration",
+                "checkpoint.identity.configuration_version",
+            )
+        val scope = metadata.takeIf { values -> keys.all { !values[it].isNullOrBlank() } }.orEmpty()
+        return RunExplorerSummaryDto(
             workflowRunId = workflowId,
             workflowName = workflowName,
-            recoveryState = resolveRecoveryStatus(),
+            recoveryState = recoveryState::class.simpleName ?: recoveryState.toString(),
             nextStepIndex = nextStepIndex,
             stepExecutions = stepExecutions,
             lastCompletedStepName = lastCompletedStepName,
             savedAtEpochMillis = savedAtEpochMillis,
-            workloadId = metadata["checkpoint.identity.workload"],
-            environmentId = metadata["checkpoint.identity.environment"],
-            deploymentId = metadata["checkpoint.identity.deployment"],
-            configurationId = metadata["checkpoint.identity.configuration"],
-            configurationVersion = metadata["checkpoint.identity.configuration_version"],
+            workloadId = scope["checkpoint.identity.workload"],
+            environmentId = scope["checkpoint.identity.environment"],
+            deploymentId = scope["checkpoint.identity.deployment"],
+            configurationId = scope["checkpoint.identity.configuration"],
+            configurationVersion = scope["checkpoint.identity.configuration_version"],
         )
-
-    private fun WorkflowCheckpoint.resolveRecoveryStatus(): String {
-        val terminalEvent =
-            stepEventStore?.findByWorkflowRun(workflowId)?.lastOrNull {
-                it.kind == WorkflowTraceEventKind.WORKFLOW_COMPLETED ||
-                    it.kind == WorkflowTraceEventKind.WORKFLOW_FAILED ||
-                    it.kind == WorkflowTraceEventKind.WORKFLOW_CANCELLED
-            }
-        return terminalEvent?.outcome ?: recoveryState::class.simpleName ?: recoveryState.toString()
     }
 }
+
+private const val MAX_PAGE_OFFSET = 10_000
+private const val MAX_PAGE_SIZE = 100
+private const val MAX_QUERY_LENGTH = 200

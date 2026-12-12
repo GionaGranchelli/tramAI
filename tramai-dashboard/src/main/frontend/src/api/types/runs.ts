@@ -23,6 +23,7 @@ export interface RunExplorerFilter {
   readonly status?: string
   readonly query?: string
   readonly limit?: number
+  readonly offset?: number
 }
 
 export interface TraceSpan {

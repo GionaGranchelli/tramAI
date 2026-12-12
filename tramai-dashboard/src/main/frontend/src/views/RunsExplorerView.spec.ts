@@ -67,6 +67,45 @@ describe('RunsExplorerView', () => {
     }
   })
 
+  it('requests bounded pages and does not invent a scope for an unbound run', async () => {
+    const fetcher = vi.fn<typeof fetch>(async input => {
+      const next = String(input).includes('offset=50')
+      return Response.json({
+        status: 'OK', total: 51,
+        runs: [{
+          workflowRunId: next ? 'run-next' : 'run-first', workflowName: 'reimbursement',
+          recoveryState: 'Normal', nextStepIndex: 1, stepExecutions: 1,
+          lastCompletedStepName: 'policy', savedAtEpochMillis: 100,
+          workloadId: null, environmentId: null, deploymentId: null,
+          configurationId: null, configurationVersion: null,
+        }],
+      })
+    })
+    vi.stubGlobal('fetch', fetcher)
+    const router = createRouter({ history: createMemoryHistory(), routes: timelineRoutes })
+    await router.push('/runs')
+    const container = document.createElement('div')
+    document.body.append(container)
+    const app = createApp({ render: () => h(RouterView) }).use(router)
+    app.mount(container)
+    try {
+      await vi.waitFor(() => expect(container.textContent).toContain('run-first'))
+      expect(container.textContent).toContain('Unbound')
+      const inspect = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('Inspect'))!
+      expect(inspect.disabled).toBe(true)
+      const next = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Next')!
+      next.click()
+      await vi.waitFor(() => expect(container.textContent).toContain('run-next'))
+      expect(fetcher.mock.calls.some(([url]) => String(url).includes('offset=50'))).toBe(true)
+      const previous = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Previous')!
+      previous.click()
+      await vi.waitFor(() => expect(container.textContent).toContain('run-first'))
+    } finally {
+      app.unmount()
+      container.remove()
+    }
+  })
+
   it('renders [role="alert"] on HTTP 403', async () => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => new Response('Forbidden', { status: 403 })))
     const router = createRouter({ history: createMemoryHistory(), routes: timelineRoutes })
