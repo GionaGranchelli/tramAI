@@ -32,6 +32,10 @@ public abstract class dev/tramai/orchestration/AbstractWorkflowBuilder {
 	public static synthetic fun shellStep$default (Ldev/tramai/orchestration/AbstractWorkflowBuilder;Ljava/lang/String;Ldev/tramai/orchestration/ShellStepConfig;Ldev/tramai/orchestration/ShellCommandDefinition;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function4;ILjava/lang/Object;)Ldev/tramai/orchestration/AbstractWorkflowBuilder;
 }
 
+public abstract interface class dev/tramai/orchestration/BoundedWorkflowCheckpointCatalog {
+	public abstract fun findCheckpointPage (Ldev/tramai/orchestration/WorkflowCheckpointPageQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class dev/tramai/orchestration/BranchBuilder {
 	public fun <init> ()V
 	public final fun branch (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
@@ -170,7 +174,7 @@ public final class dev/tramai/orchestration/FileStepAttemptRecordStore : dev/tra
 	public fun updateStepAttempt (Ldev/tramai/orchestration/StepAttemptRecord;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class dev/tramai/orchestration/FileWorkflowCheckpointStore : dev/tramai/orchestration/WorkflowCheckpointCatalog, dev/tramai/orchestration/WorkflowCheckpointStore {
+public final class dev/tramai/orchestration/FileWorkflowCheckpointStore : dev/tramai/orchestration/BoundedWorkflowCheckpointCatalog, dev/tramai/orchestration/WorkflowCheckpointCatalog, dev/tramai/orchestration/WorkflowCheckpointStore {
 	public fun <init> (Ljava/nio/file/Path;Ldev/tramai/orchestration/WorkflowCheckpointPathStrategy;)V
 	public synthetic fun <init> (Ljava/nio/file/Path;Ldev/tramai/orchestration/WorkflowCheckpointPathStrategy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/nio/file/Path;Ldev/tramai/orchestration/WorkflowCheckpointPathStrategy;Ldev/tramai/orchestration/AtomicFileWriter;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -179,6 +183,7 @@ public final class dev/tramai/orchestration/FileWorkflowCheckpointStore : dev/tr
 	public fun cancel (Ldev/tramai/orchestration/WorkflowCancellationRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun clearRecovery (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun delete (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun findCheckpointPage (Ldev/tramai/orchestration/WorkflowCheckpointPageQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getPersistenceFailureDiagnosticObserver ()Ldev/tramai/orchestration/PersistenceFailureDiagnosticObserver;
 	public fun lifecycle (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listCheckpoints (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -314,7 +319,7 @@ public final class dev/tramai/orchestration/HttpStepConfig {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/tramai/orchestration/InMemoryWorkflowCheckpointStore : dev/tramai/orchestration/StepAttemptRecordStore, dev/tramai/orchestration/WorkflowCheckpointCatalog, dev/tramai/orchestration/WorkflowCheckpointStore {
+public final class dev/tramai/orchestration/InMemoryWorkflowCheckpointStore : dev/tramai/orchestration/BoundedWorkflowCheckpointCatalog, dev/tramai/orchestration/StepAttemptRecordStore, dev/tramai/orchestration/WorkflowCheckpointCatalog, dev/tramai/orchestration/WorkflowCheckpointStore {
 	public fun <init> ()V
 	public fun <init> (Ldev/tramai/orchestration/PersistenceFailureDiagnosticObserver;)V
 	public synthetic fun <init> (Ldev/tramai/orchestration/PersistenceFailureDiagnosticObserver;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -323,6 +328,7 @@ public final class dev/tramai/orchestration/InMemoryWorkflowCheckpointStore : de
 	public fun clearRecovery (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun compareAndSetStepAttempt (Ldev/tramai/orchestration/StepAttemptRecord;Ldev/tramai/orchestration/StepAttemptRecord;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun delete (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun findCheckpointPage (Ldev/tramai/orchestration/WorkflowCheckpointPageQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getPersistenceFailureDiagnosticObserver ()Ldev/tramai/orchestration/PersistenceFailureDiagnosticObserver;
 	public fun latestStepAttempt (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun lifecycle (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -727,6 +733,7 @@ public final class dev/tramai/orchestration/NoOpTramaiWorkerObserver : dev/trama
 
 public final class dev/tramai/orchestration/NoOpWorkflowObserver : dev/tramai/orchestration/WorkflowObserver {
 	public static final field INSTANCE Ldev/tramai/orchestration/NoOpWorkflowObserver;
+	public fun onBranchEvaluated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onMissedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onScheduledTick (Ljava/lang/String;Ljava/time/Instant;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onSkippedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
@@ -1321,8 +1328,56 @@ public final class dev/tramai/orchestration/WorkflowCheckpointCorruptionExceptio
 	public final fun getSafeFactoryTrusted ()Z
 }
 
+public final class dev/tramai/orchestration/WorkflowCheckpointPage {
+	public fun <init> (Ljava/util/List;J)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()J
+	public final fun copy (Ljava/util/List;J)Ldev/tramai/orchestration/WorkflowCheckpointPage;
+	public static synthetic fun copy$default (Ldev/tramai/orchestration/WorkflowCheckpointPage;Ljava/util/List;JILjava/lang/Object;)Ldev/tramai/orchestration/WorkflowCheckpointPage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCheckpoints ()Ljava/util/List;
+	public final fun getTotal ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/orchestration/WorkflowCheckpointPageCapacityException : java/lang/IllegalStateException {
+	public fun <init> ()V
+}
+
+public final class dev/tramai/orchestration/WorkflowCheckpointPageQuery {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ldev/tramai/orchestration/WorkflowCheckpointRecoveryFilter;II)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/tramai/orchestration/WorkflowCheckpointRecoveryFilter;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ldev/tramai/orchestration/WorkflowCheckpointRecoveryFilter;
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (Ljava/lang/String;Ldev/tramai/orchestration/WorkflowCheckpointRecoveryFilter;II)Ldev/tramai/orchestration/WorkflowCheckpointPageQuery;
+	public static synthetic fun copy$default (Ldev/tramai/orchestration/WorkflowCheckpointPageQuery;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowCheckpointRecoveryFilter;IIILjava/lang/Object;)Ldev/tramai/orchestration/WorkflowCheckpointPageQuery;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimit ()I
+	public final fun getOffset ()I
+	public final fun getQuery ()Ljava/lang/String;
+	public final fun getRecoveryState ()Ldev/tramai/orchestration/WorkflowCheckpointRecoveryFilter;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/orchestration/WorkflowCheckpointPagingKt {
+	public static final fun boundedCheckpointCatalog (Ldev/tramai/orchestration/WorkflowCheckpointCatalog;)Ldev/tramai/orchestration/BoundedWorkflowCheckpointCatalog;
+}
+
 public abstract interface class dev/tramai/orchestration/WorkflowCheckpointPathStrategy {
 	public abstract fun resolve (Ljava/nio/file/Path;Ljava/lang/String;Ljava/lang/String;)Ljava/nio/file/Path;
+}
+
+public final class dev/tramai/orchestration/WorkflowCheckpointRecoveryFilter : java/lang/Enum {
+	public static final field NORMAL Ldev/tramai/orchestration/WorkflowCheckpointRecoveryFilter;
+	public static final field REQUIRED Ldev/tramai/orchestration/WorkflowCheckpointRecoveryFilter;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/orchestration/WorkflowCheckpointRecoveryFilter;
+	public static fun values ()[Ldev/tramai/orchestration/WorkflowCheckpointRecoveryFilter;
 }
 
 public abstract interface class dev/tramai/orchestration/WorkflowCheckpointStore {
@@ -1511,6 +1566,7 @@ public final class dev/tramai/orchestration/WorkflowMcpException : java/lang/Run
 }
 
 public abstract interface class dev/tramai/orchestration/WorkflowObserver {
+	public fun onBranchEvaluated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onMissedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onScheduledTick (Ljava/lang/String;Ljava/time/Instant;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onSkippedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
@@ -1526,6 +1582,7 @@ public abstract interface class dev/tramai/orchestration/WorkflowObserver {
 }
 
 public final class dev/tramai/orchestration/WorkflowObserver$DefaultImpls {
+	public static fun onBranchEvaluated (Ldev/tramai/orchestration/WorkflowObserver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public static fun onMissedTick (Ldev/tramai/orchestration/WorkflowObserver;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public static fun onScheduledTick (Ldev/tramai/orchestration/WorkflowObserver;Ljava/lang/String;Ljava/time/Instant;Ldev/tramai/orchestration/WorkflowContext;)V
 	public static fun onSkippedTick (Ldev/tramai/orchestration/WorkflowObserver;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
@@ -1727,5 +1784,24 @@ public final class dev/tramai/orchestration/WorkflowStepKind : java/lang/Enum {
 
 public final class dev/tramai/orchestration/WorkflowSuspendedException : java/lang/RuntimeException {
 	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/tramai/orchestration/WorkflowTraceRecordingObserver : dev/tramai/orchestration/WorkflowObserver {
+	public fun <init> (Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;)V
+	public fun <init> (Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;Ljava/time/Clock;)V
+	public fun <init> (Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;Ljava/time/Clock;Ldev/tramai/orchestration/WorkflowObserver;)V
+	public synthetic fun <init> (Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;Ljava/time/Clock;Ldev/tramai/orchestration/WorkflowObserver;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun onBranchEvaluated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onMissedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onScheduledTick (Ljava/lang/String;Ljava/time/Instant;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onSkippedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onStepCompleted (Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onStepFailed (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onStepStarted (Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onWorkflowCompleted (Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onWorkflowEvent (Ljava/lang/String;Ldev/tramai/core/observation/event/RuntimeEvent;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onWorkflowEvent (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onWorkflowFailed (Ljava/lang/String;Ljava/lang/Throwable;Ldev/tramai/orchestration/WorkflowContext;)V
+	public fun onWorkflowStarted (Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 }
 

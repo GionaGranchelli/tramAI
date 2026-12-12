@@ -1,6 +1,10 @@
 package dev.tramai.orchestration
 
 import dev.tramai.core.coroutines.rethrowIfCancellation
+import dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi
+import dev.tramai.core.observation.workflow.WorkflowStepAttributionSuppressionScope
+import dev.tramai.core.observation.workflow.WorkflowStepExecutionIdentity
+import dev.tramai.core.observation.workflow.WorkflowStepExecutionScope
 import kotlinx.coroutines.withContext
 
 /**
@@ -36,6 +40,7 @@ internal class WorkflowStepExecutor<S>(
     private val workflowName: String,
     private val failureDiagnosticObserver: WorkflowStepFailureDiagnosticObserver,
 ) {
+    @OptIn(ExperimentalTramaiInternalApi::class)
     suspend fun executeStep(
         step: InternalWorkflowStep<S>,
         request: WorkflowStepExecutionRequest<S>,
@@ -50,6 +55,36 @@ internal class WorkflowStepExecutor<S>(
                 workflowId = request.context.workflowId,
                 stepName = step.name,
             )
+        val evidence =
+            request.evidence?.copy(
+                persistedStepAttemptId = attempt?.attemptId,
+                retryOfStepAttemptId = attempt?.retryOfAttemptId,
+            )
+        return when {
+            evidence != null -> {
+                withContext(
+                    WorkflowEvidenceScope(evidence) + WorkflowStepAttributionSuppressionScope(false) +
+                        WorkflowStepExecutionScope(WorkflowStepExecutionIdentity(evidence.runId, evidence.executionId)),
+                ) { executeObserved(step, request, attempt) }
+            }
+
+            request.suppressEvidence -> {
+                withContext(
+                    WorkflowEvidenceScope(null) + WorkflowStepAttributionSuppressionScope(true),
+                ) { executeObserved(step, request, attempt) }
+            }
+
+            else -> {
+                executeObserved(step, request, attempt)
+            }
+        }
+    }
+
+    private suspend inline fun executeObserved(
+        step: InternalWorkflowStep<S>,
+        request: WorkflowStepExecutionRequest<S>,
+        attempt: PersistedStepAttempt?,
+    ): WorkflowStepExecutionResult<S> {
         request.observer.onStepStarted(workflowName, step.name, request.context)
         val result =
             try {
@@ -71,6 +106,13 @@ internal class WorkflowStepExecutor<S>(
             }
         if (result is WorkflowStepExecutionResult.Completed) {
             request.observer.onStepCompleted(workflowName, step.name, request.context)
+        } else {
+            request.observer.onWorkflowEvent(
+                workflowName,
+                WORKFLOW_STEP_SUSPENDED_EVENT,
+                mapOf(WORKFLOW_STEP_NAME_ATTRIBUTE to step.name),
+                request.context,
+            )
         }
         return result
     }

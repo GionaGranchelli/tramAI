@@ -5,6 +5,8 @@
  * before the Vue app mounts.
  */
 
+import { getBearerToken } from '../api/authContext'
+
 function baseUrl(): string {
   return window.__TRAMAI__?.apiBaseUrl ?? ''
 }
@@ -25,7 +27,12 @@ export interface ApiResponse<T> {
 
 export async function apiGet<T>(path: string, params?: Record<string, string>): Promise<ApiResponse<T>> {
   try {
-    const res = await fetch(buildUrl(path, params))
+    const headers: Record<string, string> = {}
+    const token = getBearerToken()
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    }
+    const res = await fetch(buildUrl(path, params), { headers })
     if (!res.ok) {
       return { data: null, error: `HTTP ${res.status}: ${res.statusText}`, status: res.status }
     }

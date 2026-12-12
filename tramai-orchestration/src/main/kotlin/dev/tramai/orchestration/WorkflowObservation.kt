@@ -59,6 +59,13 @@ interface WorkflowObserver {
         context: WorkflowContext,
     ) = Unit
 
+    fun onBranchEvaluated(
+        workflowName: String,
+        stepName: String,
+        branchKey: String,
+        context: WorkflowContext,
+    ) = Unit
+
     fun onWorkflowCompleted(
         workflowName: String,
         context: WorkflowContext,
@@ -90,5 +97,8 @@ interface WorkflowObserver {
         context: WorkflowContext,
     ) = Unit
 }
+
+internal const val WORKFLOW_STEP_SUSPENDED_EVENT = "workflow.step.suspended"
+internal const val WORKFLOW_STEP_NAME_ATTRIBUTE = "stepName"
 
 object NoOpWorkflowObserver : WorkflowObserver

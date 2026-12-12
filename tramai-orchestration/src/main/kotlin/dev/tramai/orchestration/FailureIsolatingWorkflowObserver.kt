@@ -28,7 +28,7 @@ class FailureIsolatingWorkflowObserver(
     private inline fun <T> isolate(
         callback: String,
         block: () -> T,
-    ) {
+    ): T? =
         try {
             block()
         } catch (error: Exception) {
@@ -40,8 +40,10 @@ class FailureIsolatingWorkflowObserver(
                 failurePolicy = "FAIL_OPEN",
                 authority = SecondaryEffectAuthority.NON_AUTHORITATIVE.name,
             )
+            null
         }
-    }
+
+    internal fun <T> isolateEvidence(block: () -> T): T? = isolate("executionEvidence", block)
 
     override fun onWorkflowStarted(
         workflowName: String,
@@ -97,6 +99,15 @@ class FailureIsolatingWorkflowObserver(
         isolate("onStepFailed") { delegate.onStepFailed(workflowName, stepName, error, context) }
     }
 
+    override fun onBranchEvaluated(
+        workflowName: String,
+        stepName: String,
+        branchKey: String,
+        context: WorkflowContext,
+    ) {
+        isolate("onBranchEvaluated") { delegate.onBranchEvaluated(workflowName, stepName, branchKey, context) }
+    }
+
     override fun onWorkflowCompleted(
         workflowName: String,
         context: WorkflowContext,
@@ -137,4 +148,73 @@ class FailureIsolatingWorkflowObserver(
     ) {
         isolate("onMissedTick") { delegate.onMissedTick(workflowName, scheduledFireAt, reason, context) }
     }
+}
+
+/** Forwards a recorder's optional delegate through the same failure-policy boundary. */
+@OptIn(ExperimentalTramaiInternalApi::class)
+internal class WorkflowObserverForwarder(
+    delegate: WorkflowObserver?,
+) {
+    private val observer = delegate?.let(::FailureIsolatingWorkflowObserver)
+
+    fun workflowStarted(
+        name: String,
+        context: WorkflowContext,
+    ) = observer?.onWorkflowStarted(name, context)
+
+    fun workflowEvent(
+        name: String,
+        eventName: String,
+        attributes: Map<String, Any?>,
+        context: WorkflowContext,
+    ) = observer?.onWorkflowEvent(name, eventName, attributes, context)
+
+    fun workflowEvent(
+        name: String,
+        event: RuntimeEvent,
+        context: WorkflowContext,
+    ) = observer?.onWorkflowEvent(name, event, context)
+
+    fun stepStarted(
+        name: String,
+        step: String,
+        context: WorkflowContext,
+    ) = observer?.onStepStarted(name, step, context)
+
+    fun stepCompleted(
+        name: String,
+        step: String,
+        context: WorkflowContext,
+    ) = observer?.onStepCompleted(name, step, context)
+
+    fun stepFailed(
+        name: String,
+        step: String,
+        error: Throwable,
+        context: WorkflowContext,
+    ) = observer?.onStepFailed(name, step, error, context)
+
+    fun branchEvaluated(
+        name: String,
+        step: String,
+        key: String,
+        context: WorkflowContext,
+    ) = observer?.onBranchEvaluated(name, step, key, context)
+
+    fun workflowCompleted(
+        name: String,
+        context: WorkflowContext,
+    ) = observer?.onWorkflowCompleted(name, context)
+
+    fun workflowFailed(
+        name: String,
+        error: Throwable,
+        context: WorkflowContext,
+    ) = observer?.onWorkflowFailed(name, error, context)
+
+    fun scheduledTick(
+        name: String,
+        at: Instant,
+        context: WorkflowContext,
+    ) = observer?.onScheduledTick(name, at, context)
 }

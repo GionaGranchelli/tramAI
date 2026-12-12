@@ -1,5 +1,6 @@
 package dev.tramai.spring.sovereign.ops.rest
 
+import dev.tramai.controlplane.QueryConsistency
 import dev.tramai.controlplane.WorkloadControlPlaneQueries
 import dev.tramai.core.identity.ConfigurationId
 import dev.tramai.core.identity.ConfigurationVersion
@@ -250,7 +251,7 @@ class GovernanceInspectionRestController(
             ForensicReconstructionResponse(status, runId, reasonCode = status),
         )
 
-    private fun validateScope(
+    internal fun validateScope(
         workflowRunId: String,
         scope: ValidatedGovernedScope,
     ): ValidatedGovernedScope? =
@@ -266,28 +267,28 @@ class GovernanceInspectionRestController(
             scope
         }.getOrNull()
 
-    private fun invalidScope(runId: String): ResponseEntity<Any> =
+    internal fun invalidScope(runId: String): ResponseEntity<Any> =
         ResponseEntity.badRequest().body<Any>(
             GovernanceInspectionError("BAD_REQUEST", runId, "invalid-governance-query-scope"),
         )
 
-    private fun denied(runId: String): ResponseEntity<Any> =
+    internal fun denied(runId: String): ResponseEntity<Any> =
         ResponseEntity.status(HttpStatus.FORBIDDEN).body<Any>(
             GovernanceInspectionError("UNAUTHORIZED", runId, "missing-capability"),
         )
 
-    private fun unavailable(runId: String): ResponseEntity<Any> =
+    internal fun unavailable(runId: String): ResponseEntity<Any> =
         ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body<Any>(
             GovernanceInspectionError("UNAVAILABLE", runId, "governance-query-service-unavailable"),
         )
 
-    private fun scopeMismatch(runId: String): ResponseEntity<Any> =
+    internal fun scopeMismatch(runId: String): ResponseEntity<Any> =
         ResponseEntity.status(HttpStatus.CONFLICT).body<Any>(
             GovernanceInspectionError("SCOPE_MISMATCH", runId, "governance-query-scope-mismatch"),
         )
 }
 
-private data class ValidatedGovernedScope(
+internal data class ValidatedGovernedScope(
     val workloadId: String,
     val environmentId: String,
     val deploymentId: String,
@@ -306,8 +307,8 @@ private data class ValidatedGovernedScope(
             val identity = read?.exposure?.identity
             if (identity == null) {
                 WorkloadScopeBinding(ScopeMatch.MISMATCH)
-            } else if (identity.configuration.id == ConfigurationId(configurationId) &&
-                identity.configuration.version == ConfigurationVersion(configurationVersion)
+            } else if (read.consistency == QueryConsistency.AUTHORITATIVE &&
+                sameDeployment(identity) && sameConfiguration(identity)
             ) {
                 WorkloadScopeBinding(ScopeMatch.MATCH, read.observedVersion.value)
             } else {
@@ -315,6 +316,15 @@ private data class ValidatedGovernedScope(
             }
         }
     }
+
+    private fun sameDeployment(identity: dev.tramai.core.identity.WorkloadDeploymentIdentity): Boolean =
+        identity.workloadId == WorkloadId(workloadId) &&
+            identity.environmentId == EnvironmentId(environmentId) &&
+            identity.deploymentId == DeploymentId(deploymentId)
+
+    private fun sameConfiguration(identity: dev.tramai.core.identity.WorkloadDeploymentIdentity): Boolean =
+        identity.configuration.id == ConfigurationId(configurationId) &&
+            identity.configuration.version == ConfigurationVersion(configurationVersion)
 
     fun toQuery(runId: String) = GovernanceQueryRequest(workloadId, environmentId, deploymentId, runId)
 
@@ -331,12 +341,12 @@ private data class ValidatedGovernedScope(
             view.provenance.registrationVersion == registrationVersion
 }
 
-private data class WorkloadScopeBinding(
+internal data class WorkloadScopeBinding(
     val match: ScopeMatch,
     val registrationVersion: Long? = null,
 )
 
-private enum class ScopeMatch {
+internal enum class ScopeMatch {
     MATCH,
     MISMATCH,
     UNAVAILABLE,

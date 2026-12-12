@@ -57,12 +57,14 @@ class Workflow<S, R> internal constructor(
             steps = steps,
             resultSelector = resultSelector,
             stopPolicy = stopPolicy,
-            clock = clock,
-            externalStepExecutorResolver = externalStepExecutorResolver,
-            httpClient = httpClient,
-            httpTransport = httpTransport,
-            outboundNetworkPolicy = outboundNetworkPolicy,
-            failureDiagnosticObserver = failureDiagnosticObserver,
+            runtimeServices =
+                WorkflowStepExecutionServices(
+                    clock = clock,
+                    httpTransport = httpTransport ?: JdkHttpTransport(httpClient),
+                    outboundNetworkPolicy = outboundNetworkPolicy,
+                    externalStepExecutorResolver = externalStepExecutorResolver,
+                    failureDiagnosticObserver = failureDiagnosticObserver,
+                ),
             definitionCompatibility = definitionCompatibility,
         )
 

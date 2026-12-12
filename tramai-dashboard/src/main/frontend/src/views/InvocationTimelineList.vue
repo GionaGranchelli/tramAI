@@ -9,9 +9,9 @@ defineProps<{
 </script>
 
 <template>
-  <section class="panel" aria-labelledby="invocations-title">
+  <section class="studio-panel panel" aria-labelledby="invocations-title">
     <h2 id="invocations-title">Model Invocations &amp; Attempts</h2>
-    <p v-if="invocations.length === 0" role="status">
+    <p v-if="invocations.length === 0" role="status" class="empty-msg">
       {{
         history === 'UNINSTRUMENTED'
           ? 'Execution attempts are uninstrumented for this run.'
@@ -21,9 +21,9 @@ defineProps<{
     <ul v-else class="invocation-list">
       <li v-for="invocation in invocations" :key="invocation.invocationId" class="invocation-card">
         <div class="invocation-header">
-          <strong>Invocation {{ invocation.invocationId }}</strong>
-          <span class="badge">{{ invocation.finalOutcome }}</span>
-          <span class="meta">Correlation: {{ invocation.correlationId ?? 'None' }}</span>
+          <strong class="mono">Invocation {{ invocation.invocationId }}</strong>
+          <span class="studio-badge studio-badge-llm">{{ invocation.finalOutcome }}</span>
+          <span class="meta mono">Correlation: {{ invocation.correlationId ?? 'None' }}</span>
         </div>
         <ol class="attempt-list">
           <li
@@ -32,30 +32,41 @@ defineProps<{
             class="attempt-row"
           >
             <div class="attempt-head">
-              <strong>Attempt #{{ attempt.attempt }}</strong>
-              <span v-if="attempt.attempt > 1" class="badge">RETRY</span>
-              <span class="badge">{{ attempt.outcome }}</span>
-              <span class="badge provenance">{{ attempt.provenance }}</span>
+              <strong class="mono">Attempt #{{ attempt.attempt }}</strong>
+              <span v-if="attempt.attempt > 1" class="studio-badge studio-badge-warn">RETRY</span>
+              <span
+                class="studio-badge"
+                :class="
+                  attempt.outcome.includes('FAIL') || attempt.outcome.includes('DENY')
+                    ? 'studio-badge-deny'
+                    : attempt.outcome.includes('SUSPEND') || attempt.outcome.includes('RETRY')
+                      ? 'studio-badge-warn'
+                      : 'studio-badge-allow'
+                "
+              >
+                {{ attempt.outcome }}
+              </span>
+              <span class="studio-badge mono">{{ attempt.provenance }}</span>
             </div>
             <dl>
               <dt>Provider</dt>
-              <dd>{{ attempt.providerId }}</dd>
+              <dd class="mono">{{ attempt.providerId }}</dd>
               <dt>Requested model</dt>
-              <dd>{{ attempt.requestedModel }}</dd>
+              <dd class="mono">{{ attempt.requestedModel }}</dd>
               <dt>Reported model</dt>
-              <dd>{{ attempt.reportedModel ?? 'Unavailable' }}</dd>
+              <dd class="mono">{{ attempt.reportedModel ?? 'Unavailable' }}</dd>
               <dt>Route index</dt>
-              <dd>{{ attempt.routeIndex ?? 'Unavailable' }}</dd>
+              <dd class="mono">{{ attempt.routeIndex ?? 'Unavailable' }}</dd>
               <dt>Duration</dt>
-              <dd>{{ attempt.durationMillis }} ms ({{ attempt.startedAt }} → {{ attempt.completedAt }})</dd>
+              <dd class="mono">{{ attempt.durationMillis }} ms ({{ attempt.startedAt }} → {{ attempt.completedAt }})</dd>
               <dt>Finish reason</dt>
-              <dd>
+              <dd class="mono">
                 {{ attempt.finishReason ?? (attempt.finishReasonReported ? 'Reported (empty)' : 'Not reported') }}
               </dd>
               <dt v-if="attempt.failureCategory">Failure category</dt>
-              <dd v-if="attempt.failureCategory">{{ attempt.failureCategory }}</dd>
+              <dd v-if="attempt.failureCategory" class="mono">{{ attempt.failureCategory }}</dd>
               <dt>Tokens</dt>
-              <dd>
+              <dd class="mono">
                 Input: {{ formatTokenCount(attempt.inputTokens) }} ·
                 Output: {{ formatTokenCount(attempt.outputTokens) }} ·
                 Thinking: {{ formatTokenCount(attempt.thinkingTokens) }}
@@ -69,16 +80,81 @@ defineProps<{
 </template>
 
 <style scoped>
-.panel { background: white; padding: 1rem; border-radius: 0.35rem; margin-block: 0.75rem; }
-.invocation-list { list-style: none; padding-left: 0; margin: 0; }
-.invocation-card { border-top: 1px solid #e5e7eb; padding-top: 0.75rem; margin-top: 0.75rem; }
-.invocation-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
-.meta { color: #555; font-size: 0.875rem; }
-.attempt-list { padding-left: 1.25rem; margin-top: 0.5rem; }
-.attempt-row { margin-top: 0.5rem; }
-.attempt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
-.badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 0.25rem; background: #eef2ff; font-size: 0.8rem; }
-.provenance { background: #f3f4f6; color: #374151; }
-dl { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 0.35rem 1rem; margin-block: 0.5rem; }
-dt { font-weight: 600; }
+.panel {
+  padding: 16px;
+  margin-block: 12px;
+}
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.empty-msg {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.invocation-list {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+}
+
+.invocation-card {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+
+.invocation-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.meta {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+.attempt-list {
+  padding-left: 18px;
+  margin-top: 8px;
+}
+
+.attempt-row {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.attempt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
+  gap: 5px 12px;
+  margin: 8px 0 0;
+}
+
+dt {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+dd {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-primary);
+}
 </style>

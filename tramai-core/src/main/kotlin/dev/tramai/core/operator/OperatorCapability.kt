@@ -29,6 +29,9 @@ enum class OperatorCapability(
     /** Read governance state, timeline and reconstruction surfaces. */
     INSPECT_GOVERNANCE("inspect-governance"),
 
+    /** Request disclosure of explicitly authorized model interaction payloads. */
+    INSPECT_PAYLOAD("inspect-payload"),
+
     /** Register, update or transition governed workloads. */
     ADMINISTER_WORKLOAD("administer-workload"),
 

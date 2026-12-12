@@ -190,6 +190,7 @@ public final class dev/tramai/spring/sovereign/persistence/jdbc/SovereignJdbcPer
 	public final fun sovereignOpsWorkflowCancellationStore (Ljavax/sql/DataSource;Ldev/tramai/spring/sovereign/persistence/jdbc/JdbcOpsAuditOutboxPayloadCodec;Ldev/tramai/orchestration/WorkflowCheckpointStore;)Ldev/tramai/spring/sovereign/ops/outbox/SovereignOpsWorkflowCancellationStore;
 	public final fun suspendedInvocationStore (Ljavax/sql/DataSource;Ldev/tramai/persistence/jdbc/JdbcReplayEnvelopeCodec;)Ldev/tramai/engine/SuspendedInvocationStore;
 	public final fun workflowCheckpointStore (Ljavax/sql/DataSource;)Ldev/tramai/orchestration/JdbcWorkflowCheckpointStore;
+	public final fun workflowTraceEventStore (Ljavax/sql/DataSource;)Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;
 }
 
 public final class dev/tramai/spring/sovereign/persistence/jdbc/SovereignJdbcPersistenceProperties {

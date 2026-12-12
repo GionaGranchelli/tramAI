@@ -53,7 +53,11 @@ data class SovereignProfileConfiguration(
 
         // Reject wildcards
         val wildcardPattern = Regex("^\\*+$")
-        fun rejectWildcard(label: String, value: String) {
+
+        fun rejectWildcard(
+            label: String,
+            value: String,
+        ) {
             require(!wildcardPattern.matches(value)) {
                 "Wildcard entries are not allowed in $label"
             }
@@ -65,25 +69,45 @@ data class SovereignProfileConfiguration(
         allowedPermissions.forEach { rejectWildcard("allowedPermissions", it) }
     }
 
+    /** Explicit governed routing and minimization authority; absent authority fails closed. */
+    var governedRouting: ProviderRoutingConfiguration? = null
+
     /** Converts this sovereign configuration into a [PolicyConfiguration] for the runtime. */
-    fun toPolicyConfiguration(): PolicyConfiguration = PolicyConfiguration.secure().copy(
-        allowedTools = allowedTools,
-        allowedModels = allowedModels,
-        allowedProviders = allowedProviders,
-        allowedFallbackProviders = allowedFallbackProviders,
-        allowedPermissions = allowedPermissions,
-        allowLegacyToolsWithoutSecurityMetadata = false,
-        allowWorkflowResume = true,
-        requireApprovalForRiskLevel = setOf(RiskLevel.HIGH, RiskLevel.CRITICAL),
-        providerRouting = ProviderRoutingConfiguration(
-            providerZones = providerZones,
-            rules = ProviderRoutingConfiguration.sovereignDefaults(),
-            enabled = true,
-        ),
-    )
+    fun toPolicyConfiguration(): PolicyConfiguration {
+        val authority = governedRouting
+        authority?.providerDeployments?.forEach { (id, deployment) ->
+            require(providerZones[id] == deployment.trustZone.category) {
+                "Governed deployment '$id' must use the configured provider trust zone"
+            }
+        }
+        val routing =
+            ProviderRoutingConfiguration(
+                providerZones = providerZones,
+                rules = ProviderRoutingConfiguration.sovereignDefaults(),
+                enabled = true,
+                workloadZones = authority?.workloadZones ?: emptyMap(),
+                providerDeployments = authority?.providerDeployments ?: emptyMap(),
+                allowedZonePairs = authority?.allowedZonePairs ?: emptySet(),
+            )
+        if (authority != null) routing.minimizationPolicy = authority.minimizationPolicy
+        return PolicyConfiguration.secure().copy(
+            allowedTools = allowedTools,
+            allowedModels = allowedModels,
+            allowedProviders = allowedProviders,
+            allowedFallbackProviders = allowedFallbackProviders,
+            allowedPermissions = allowedPermissions,
+            allowLegacyToolsWithoutSecurityMetadata = false,
+            allowWorkflowResume = true,
+            requireApprovalForRiskLevel = setOf(RiskLevel.HIGH, RiskLevel.CRITICAL),
+            providerRouting = routing,
+        )
+    }
 
     companion object {
-        private fun validateNonBlank(label: String, value: String) {
+        private fun validateNonBlank(
+            label: String,
+            value: String,
+        ) {
             require(value.isNotBlank()) { "$label must not be blank" }
             require(value == value.trim()) { "$label must not have surrounding whitespace" }
         }

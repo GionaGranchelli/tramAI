@@ -400,6 +400,7 @@ class InMemoryWorkflowCheckpointStore(
     observer: PersistenceFailureDiagnosticObserver = NoOpPersistenceFailureDiagnosticObserver,
 ) : WorkflowCheckpointStore,
     WorkflowCheckpointCatalog,
+    BoundedWorkflowCheckpointCatalog,
     StepAttemptRecordStore by InMemoryStepAttemptIndex() {
     var persistenceFailureDiagnosticObserver: PersistenceFailureDiagnosticObserver = observer
         internal set
@@ -639,6 +640,19 @@ class InMemoryWorkflowCheckpointStore(
             PersistenceOperation.LIST,
             persistenceFailureDiagnosticObserver,
         ) { synchronized(monitor) { checkpoints.values.toList() } }
+
+    override suspend fun findCheckpointPage(query: WorkflowCheckpointPageQuery): WorkflowCheckpointPage =
+        persistenceBoundary(
+            PersistenceResourceKind.CHECKPOINT,
+            PersistenceOperation.LIST,
+            persistenceFailureDiagnosticObserver,
+        ) {
+            synchronized(monitor) {
+                val collector = CheckpointPageCollector(query)
+                checkpoints.values.forEach(collector::accept)
+                collector.page()
+            }
+        }
 
     // Step-attempt persistence is delegated to InMemoryStepAttemptIndex (see below): it is a separate
     // responsibility, and keeping it here pushed the class past the function-count ceiling.

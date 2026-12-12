@@ -33,3 +33,6 @@ This directory records the key architectural decisions currently implied by the 
 - ADRs should describe one decision each
 - Follow-up ADRs should supersede older ones instead of rewriting history
 - Decisions that are still open in `DESIGN.md` can be captured later as separate proposed ADRs if they become active design work
+
+- [ADR-023: Optional workflow execution relationship evidence](./adr-023.md)
+- [ADR-024: Scoped payload disclosure](./adr-024.md)

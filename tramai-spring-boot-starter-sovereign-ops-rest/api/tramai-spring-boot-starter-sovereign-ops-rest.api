@@ -39,6 +39,20 @@ public final class dev/tramai/spring/sovereign/ops/rest/ApprovalControlPlaneRest
 	public final fun workflowCancellationControlPlaneController (Ldev/tramai/spring/sovereign/ops/WorkflowCancellationControlPlane;Ldev/tramai/spring/sovereign/ops/rest/security/OperatorSecurityProperties;)Ldev/tramai/spring/sovereign/ops/rest/WorkflowCancellationControlPlaneController;
 }
 
+public final class dev/tramai/spring/sovereign/ops/rest/ApprovalControlPlaneRestAutoConfiguration$OrchestrationObservabilityAutoConfiguration {
+	public fun <init> ()V
+	public final fun inMemoryWorkflowCheckpointStore ()Ldev/tramai/orchestration/InMemoryWorkflowCheckpointStore;
+	public final fun workflowCheckpointCatalog (Ldev/tramai/orchestration/WorkflowCheckpointStore;)Ldev/tramai/orchestration/WorkflowCheckpointCatalog;
+	public final fun workflowTraceRecordingObserver (Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;Lorg/springframework/beans/factory/ObjectProvider;)Ldev/tramai/orchestration/WorkflowObserver;
+}
+
+public final class dev/tramai/spring/sovereign/ops/rest/ApprovalControlPlaneRestAutoConfiguration$TraceObservabilityAutoConfiguration {
+	public fun <init> ()V
+	public final fun governanceQueryService (Lorg/springframework/beans/factory/ObjectProvider;Ldev/tramai/security/audit/AuditStore;Lorg/springframework/beans/factory/ObjectProvider;)Ldev/tramai/security/governance/query/GovernanceQueryService;
+	public final fun inMemoryTracePayloadStore ()Ldev/tramai/core/observation/attempt/TracePayloadStore;
+	public final fun semanticTimelineQuery (Ldev/tramai/core/observation/attempt/AttemptObservationStore;Lorg/springframework/beans/factory/ObjectProvider;)Ldev/tramai/security/timeline/SemanticTimelineQuery;
+}
+
 public final class dev/tramai/spring/sovereign/ops/rest/ApprovalInboxController {
 	public fun <init> (Ldev/tramai/spring/sovereign/ops/inbox/ApprovalInboxQueryService;)V
 	public final fun getWorkItem (Ljava/lang/String;Ldev/tramai/spring/sovereign/ops/OperatorAuthority;)Lorg/springframework/http/ResponseEntity;
@@ -294,6 +308,10 @@ public final class dev/tramai/spring/sovereign/ops/rest/SemanticTimelineResponse
 	public final fun getWorkflowRunId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/tramai/spring/sovereign/ops/rest/TracePayloadDisclosurePolicy {
+	public abstract fun disclose (Ldev/tramai/core/operator/OperatorPrincipal;Ldev/tramai/core/observation/attempt/ScopedAttemptPayloadRecord;)Ldev/tramai/core/observation/attempt/AttemptPayloadRecord;
 }
 
 public final class dev/tramai/spring/sovereign/ops/rest/WorkflowCancellationControlPlaneController {
