@@ -15,6 +15,7 @@ package dev.tramai.policy.serialization
  */
 internal class StrictJsonReader(
     val input: String,
+    private val budget: BoundedDecodeBudget = BoundedDecodeBudget(),
 ) {
     var position = 0
 
@@ -60,6 +61,15 @@ internal class StrictJsonReader(
         if (position >= input.length) {
             fail("unexpected end of JSON input")
         }
+        budget.enter()
+        try {
+            return readValueUncounted()
+        } finally {
+            budget.exit()
+        }
+    }
+
+    private fun readValueUncounted(): Value {
         return when (val character = input[position]) {
             '{' -> {
                 readObject()
@@ -97,21 +107,22 @@ internal class StrictJsonReader(
 
     private fun readObject(): Value.JsonObject {
         expect('{')
-        val fields = ArrayList<Pair<String, Value>>()
+        val fields = LinkedHashMap<String, Value>()
         skipWhitespace()
         if (peek() == '}') {
             position++
-            return Value.JsonObject(fields.toMap())
+            return Value.JsonObject(fields)
         }
         while (true) {
             skipWhitespace()
             val key = strings.readString()
-            if (fields.any { it.first == key }) {
+            // Bounded O(1) duplicate-key lookup; the map preserves canonical insertion order.
+            if (fields.containsKey(key)) {
                 fail("duplicate object key '$key'")
             }
             skipWhitespace()
             expect(':')
-            fields += (key to readValue())
+            fields[key] = readValue()
             skipWhitespace()
             when (peek()) {
                 ',' -> {
@@ -120,7 +131,7 @@ internal class StrictJsonReader(
 
                 '}' -> {
                     position++
-                    return Value.JsonObject(fields.toMap())
+                    return Value.JsonObject(fields)
                 }
 
                 else -> {
@@ -317,7 +328,14 @@ internal class JsonNumberScanner(
         readIntegerPart(start)
         readFractionPart(start)
         readExponentPart(start)
-        return StrictJsonReader.Value.JsonNumber(input.substring(start, position))
+        val text = input.substring(start, position)
+        // Early scalar magnitude check: reject an oversized exact number before the model decoder
+        // constructs a BigInteger/BigDecimal from it.
+        val digitCount = text.count { it.isDigit() }
+        if (digitCount > BoundedDecodeBudget.MAX_SCALAR_DIGITS) {
+            fail("policy artifact scalar content exceeds the decode budget")
+        }
+        return StrictJsonReader.Value.JsonNumber(text)
     }
 
     private fun readIntegerPart(start: Int) {

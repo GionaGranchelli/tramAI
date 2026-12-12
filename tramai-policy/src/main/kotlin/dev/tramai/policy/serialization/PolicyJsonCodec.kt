@@ -31,8 +31,7 @@ import dev.tramai.policy.identity.SchemaRevision
 import dev.tramai.policy.identity.ScopeId
 import dev.tramai.policy.identity.ScopeNamespace
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
-import dev.tramai.policy.internal.canonical.encodeCanonicalJson
-import dev.tramai.policy.internal.canonical.policyValue
+import dev.tramai.policy.schema.PolicyResourceLimits
 import dev.tramai.policy.model.Deny
 import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyConstraint
@@ -83,21 +82,26 @@ import java.time.Instant
  * enforcement or advanced-node support.
  */
 public class PolicyJsonCodec {
-    /** Encodes one policy definition to its canonical artifact bytes. */
-    public fun encode(definition: PolicyDefinition): ByteArray = encodeCanonicalJson(canonicalPolicy(definition))
-
-    private fun canonicalPolicy(definition: PolicyDefinition) = policyValue(definition, includeDigest = true)
+    /**
+     * Encodes one policy definition to its canonical artifact bytes by delegating to the guarded
+     * canonicalization entry point, which owns the byte cap and the canonical encoding authority.
+     */
+    public fun encode(definition: PolicyDefinition): ByteArray = PolicyCanonicalization.policyArtifactBytes(definition)
 
     /**
      * Decodes canonical policy artifact bytes into an unvalidated [PolicyDefinition]. A successful
      * decode is not semantic validation; callers must validate the result.
      */
     public fun decode(bytes: ByteArray): PolicyDefinition {
+        // Check the raw artifact byte limit before any UTF-8 decoding or parsing.
+        if (bytes.size > PolicyResourceLimits.MAX_ARTIFACT_BYTES) {
+            throw PolicyCodecException("policy artifact exceeds the maximum artifact byte limit")
+        }
         val text = decodeStrictUtf8(bytes)
         if (text.startsWith("\uFEFF")) {
             throw PolicyCodecException("policy artifact must not contain a byte-order mark")
         }
-        val document = StrictJsonReader(text).readDocument()
+        val document = StrictJsonReader(text, BoundedDecodeBudget()).readDocument()
         val definition = PolicyDecoder(document).definition()
         // Round-trip guard: re-encoding the decoded definition must reproduce the canonical bytes.
         val reEncoded = encode(definition)
@@ -107,7 +111,7 @@ public class PolicyJsonCodec {
         return definition
     }
 
-    /** Returns the canonical artifact bytes for an already-encoded policy or schema body. */
+    /** Returns the canonical artifact bytes for an already-encoded policy. */
     public fun canonicalBytes(definition: PolicyDefinition): ByteArray = encode(definition)
 
     private fun decodeStrictUtf8(bytes: ByteArray): String =
@@ -121,6 +125,37 @@ public class PolicyJsonCodec {
         } catch (failure: java.nio.charset.CharacterCodingException) {
             throw PolicyCodecException("policy artifact is not valid UTF-8").apply { initCause(failure) }
         }
+}
+
+
+/** Decode-time bounds shared by the strict reader and the model decoder. */
+internal class BoundedDecodeBudget {
+    var depth = 0
+    var scalarDigits = 0
+
+    fun enter(): Int {
+        depth++
+        if (depth > MAX_PARSE_DEPTH) {
+            throw PolicyCodecException("policy artifact exceeds the maximum parser depth")
+        }
+        return depth
+    }
+
+    fun exit() {
+        depth--
+    }
+
+    fun chargeDigits(count: Int) {
+        scalarDigits += count
+        if (scalarDigits > MAX_SCALAR_DIGITS) {
+            throw PolicyCodecException("policy artifact scalar content exceeds the decode budget")
+        }
+    }
+
+    companion object {
+        const val MAX_PARSE_DEPTH = 64
+        const val MAX_SCALAR_DIGITS = 4_096
+    }
 }
 
 /** Reverses the canonical policy JSON form into the frozen model, rejecting every unknown or malformed construct. */
