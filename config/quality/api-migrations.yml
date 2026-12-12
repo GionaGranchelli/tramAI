@@ -158,3 +158,10 @@ migrations:
     targetVersion: "0.7.0"
     rationale: "Record the PAC-2 shared bootstrap preview API transition for architecture verification, reconciled to the exact head dump: the shared contracts plus host-authenticated fact snapshot construction (fromAuthenticatedHost, isSourceAuthenticated); the policy module remains excluded from the 0.7 release."
     migration: "Preview consumers must update imports for policy identity types and recompile against the revised schema and shared contract constructors."
+
+  - module: ":tramai-policy"
+    fromSha256: "b98031cf4efeb4d5bc3eeac61cae4094d88dd77e4ff31435e33f6af1ddd2221a"
+    toSha256: "0ca6dfa29f650fa55356b35624622616bcd1be547755e8a04e68542a18c282fd"
+    targetVersion: "0.7.0"
+    rationale: "PAC-2E adds the experimental policy JSON codec (dev.tramai.policy.serialization.PolicyJsonCodec): canonical policy encode/decode plus a strict JSON reader, delegating canonical bytes and digests to the single canonicalization owner. Decoding never validates or authorizes; the policy module remains excluded from the 0.7 release."
+    migration: "Additive. PolicyJsonCodec and PolicyCodecException are new public codec surfaces; existing frozen contracts are unchanged. JSON compatibility is experimental. No consumer action required unless adopting the codec."
