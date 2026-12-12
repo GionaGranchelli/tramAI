@@ -161,7 +161,7 @@ migrations:
 
   - module: ":tramai-policy"
     fromSha256: "b98031cf4efeb4d5bc3eeac61cae4094d88dd77e4ff31435e33f6af1ddd2221a"
-    toSha256: "e7d260917d64077fbabd31e92feae238d4f7537d1054631ea27a13d831320542"
+    toSha256: "55a43ff3f5b002b915363af2cd5f54ea5ca7650c96873f161073d8eb2849a259"
     targetVersion: "0.7.0"
-    rationale: "PAC-2C adds the concrete trusted-schema validator (dev.tramai.policy.validation.TrustedSchemaPolicyValidator): validates an unvalidated PolicyDefinition against a caller-supplied trusted schema and capability view, enforcing structural, type, semantic and capability boundaries with deterministic content-safe diagnostics, and constructs ValidatedPolicy only on success. Purely additive public validator; the policy module remains excluded from the 0.7 release."
-    migration: "Additive. TrustedSchemaPolicyValidator is a new public PolicyValidator implementation; existing frozen validation contracts are unchanged. No consumer action required unless adopting the validator."
+    rationale: "PAC-2C and PAC-2D add the concrete trusted-schema validator (dev.tramai.policy.validation.TrustedSchemaPolicyValidator) and the deterministic evaluator (dev.tramai.policy.evaluation.TrustedPolicyEvaluator). Both are purely additive public surfaces over the frozen contracts; the policy module remains excluded from the 0.7 release."
+    migration: "Additive. TrustedSchemaPolicyValidator and TrustedPolicyEvaluator are new public implementations; existing frozen validation and evaluation contracts are unchanged. No consumer action required unless adopting them."
