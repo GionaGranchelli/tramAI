@@ -31,7 +31,6 @@ import dev.tramai.policy.identity.SchemaRevision
 import dev.tramai.policy.identity.ScopeId
 import dev.tramai.policy.identity.ScopeNamespace
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
-import dev.tramai.policy.schema.PolicyResourceLimits
 import dev.tramai.policy.model.Deny
 import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyConstraint
@@ -51,6 +50,7 @@ import dev.tramai.policy.schema.ObligationParameterDescriptor
 import dev.tramai.policy.schema.PolicyEnumValue
 import dev.tramai.policy.schema.PolicyFactDescriptor
 import dev.tramai.policy.schema.PolicyOperator
+import dev.tramai.policy.schema.PolicyResourceLimits
 import dev.tramai.policy.schema.PolicyScalarBounds
 import dev.tramai.policy.schema.PolicyType
 import dev.tramai.policy.schema.StringPolicyType
@@ -126,7 +126,6 @@ public class PolicyJsonCodec {
             throw PolicyCodecException("policy artifact is not valid UTF-8").apply { initCause(failure) }
         }
 }
-
 
 /** Decode-time bounds shared by the strict reader and the model decoder. */
 internal class BoundedDecodeBudget {

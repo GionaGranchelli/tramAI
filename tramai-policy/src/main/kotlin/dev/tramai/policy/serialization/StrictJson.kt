@@ -69,8 +69,8 @@ internal class StrictJsonReader(
         }
     }
 
-    private fun readValueUncounted(): Value {
-        return when (val character = input[position]) {
+    private fun readValueUncounted(): Value =
+        when (val character = input[position]) {
             '{' -> {
                 readObject()
             }
@@ -103,7 +103,6 @@ internal class StrictJsonReader(
                 }
             }
         }
-    }
 
     private fun readObject(): Value.JsonObject {
         expect('{')

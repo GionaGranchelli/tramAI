@@ -363,7 +363,9 @@ class PolicyConformanceContractTest {
     @Test
     fun `OB04 an empty applicable rule set is neutral, never permission`() {
         // The schema supports two boundaries; the only rule belongs to the other boundary, so no
-        // rule applies to this target and the resolved set is empty and neutral.
+        // rule applies to this target and the resolved set is empty and neutral. The fact is
+        // declared at both boundaries so the other-boundary rule validates; the distinguishing
+        // input is the boundary filter at evaluation, not a fact-boundary violation.
         val otherBoundary = BoundaryId("auditor")
         val schema =
             PolicySchemaFactory.create(
@@ -371,7 +373,15 @@ class PolicyConformanceContractTest {
                 SchemaRevision("v1"),
                 PolicySchemaContent(
                     listOf(boundary, otherBoundary),
-                    listOf(ageFact),
+                    listOf(
+                        PolicyFactDescriptor(
+                            FactId("data.age"),
+                            IntegerPolicyType.INTEGER,
+                            FactTrustRequirements(listOf(FactSourceId("ledger")), false, FreshnessRequirement.None),
+                            listOf(boundary, otherBoundary),
+                            listOf(PolicyOperator.EQUAL, PolicyOperator.LESS_THAN, PolicyOperator.GREATER_THAN),
+                        ),
+                    ),
                     emptyList(),
                     emptyList(),
                     PolicyScalarBounds.DEFAULT,
@@ -435,9 +445,9 @@ class PolicyConformanceContractTest {
                 ),
         )
 
-    /** Reads data.name, which the schema declares but the supplied snapshot omits. */
+    /** Reads data.name via IsPresent, its only schema-legal operator; the snapshot omits the fact. */
     private fun readsSchemaFactAbsentFromSnapshot(): dev.tramai.policy.expression.PolicyExpression<Boolean> =
-        Equal(FactRef(FactId("data.name"), StringPolicyType.STRING), Literal("x", StringPolicyType.STRING))
+        IsPresent(FactRef(FactId("data.name"), StringPolicyType.STRING))
 
     /** A structural description of an evaluation result, since result variants are not data classes. */
     private fun describe(result: PolicyEvaluationResult): String =

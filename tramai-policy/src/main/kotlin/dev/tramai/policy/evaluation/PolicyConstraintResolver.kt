@@ -12,13 +12,16 @@ import dev.tramai.policy.schema.PolicyType
 
 /**
  * Resolves the constraints of matched rules into their resolved forms. Deny resolves directly; a
- * minimization requirement resolves each obligation's declarative arguments. An obligation argument
- * that cannot be decided against the trusted snapshot records a diagnostic (through the fact
- * resolver) and drops the obligation, so an unresolved dependency can never masquerade as a
- * resolved constraint.
+ * minimization requirement resolves each obligation's declarative arguments in canonical parameter
+ * order. An obligation is never silently discarded: a literal argument always resolves, a
+ * fact-reference argument the trusted snapshot cannot decide records a diagnostic through the fact
+ * resolver, and a compound Boolean argument is evaluated through the condition evaluator. Any
+ * undecidable argument records a diagnostic, which makes the whole evaluation indeterminate rather
+ * than dropping the mandatory obligation.
  */
 internal class PolicyConstraintResolver(
     private val facts: PolicyFactResolver,
+    private val conditions: PolicyConditionEvaluator,
 ) {
     fun resolve(
         constraints: List<PolicyConstraint>,
@@ -33,34 +36,70 @@ internal class PolicyConstraintResolver(
                 }
 
                 is RequireMinimization -> {
-                    val obligations = constraint.obligations.mapNotNull { resolveObligation(it, context, diagnostics) }
-                    out += ResolvedRequireMinimization(obligations)
+                    // Resolve every obligation argument first; an undecidable argument records a
+                    // diagnostic and suppresses emission so a mandatory obligation is never silently
+                    // dropped into a resolved constraint.
+                    val resolved =
+                        constraint.obligations.map {
+                            resolveObligation(it, context, "obligations[${it.id.value}]", diagnostics)
+                        }
+                    if (diagnostics.isEmpty()) {
+                        out += ResolvedRequireMinimization(resolved)
+                    }
                 }
             }
         }
     }
 
+    /**
+     * Resolves one obligation, preserving its arguments in canonical parameter order. Every argument
+     * is resolved; an undecidable argument records a diagnostic (attributed to the active rule) and
+     * resolves to null, so the caller suppresses emission and the mandatory obligation is never
+     * silently dropped into a resolved constraint.
+     */
     private fun resolveObligation(
         obligation: ObligationSpec,
         context: EvaluationContext,
+        path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
-    ): ResolvedObligation? {
-        val parameters = ArrayList<Pair<ParameterId, ResolvedPolicyValue>>()
-        var complete = true
-        for ((parameterId, argument) in obligation.arguments) {
-            // resolve records a diagnostic itself when a fact-ref argument is undecidable.
-            val value = facts.resolve(argument, context, diagnostics)
+    ): ResolvedObligation {
+        val parameters = LinkedHashMap<ParameterId, ResolvedPolicyValue>()
+        for ((parameterId, argument) in obligation.arguments.toSortedMap(compareBy { it.value })) {
             val type = inferType(argument)
-            if (value == null || type == null) {
-                complete = false
-                break
+            val argumentPath = "$path.${parameterId.value}"
+            val value = resolveArgument(argument, context, argumentPath, type, diagnostics)
+            if (value != null && type != null) {
+                parameters[parameterId] = ResolvedPolicyValue(type, value)
             }
-            parameters += (parameterId to ResolvedPolicyValue(type, value))
         }
-        return if (complete) {
-            ResolvedObligation(obligation.id, obligation.capability, parameters.toMap())
-        } else {
-            null
+        return ResolvedObligation(obligation.id, obligation.capability, parameters)
+    }
+
+    /**
+     * Resolves one obligation argument. A literal always resolves. A fact reference resolves through
+     * the fact resolver, which records a diagnostic when the fact is undecidable. A compound Boolean
+     * argument is evaluated through the condition evaluator (strong Kleene); an indeterminate outcome
+     * leaves the argument unresolved and the condition evaluator has already recorded a diagnostic.
+     */
+    private fun resolveArgument(
+        argument: PolicyExpression<*>,
+        context: EvaluationContext,
+        path: String,
+        type: PolicyType<*>?,
+        diagnostics: ArrayList<EvaluationDiagnostic>,
+    ): Any? {
+        if (argument is Literal<*>) {
+            return argument.value
+        }
+        if (argument is FactRef<*>) {
+            return facts.resolve(argument, context, path, diagnostics)
+        }
+        // Compound Boolean argument: evaluate it under strong Kleene so it is never silently dropped.
+        val truth = conditions.evaluate(argument, context, path, diagnostics)
+        return when (truth) {
+            PolicyTruthValue.TRUE -> true
+            PolicyTruthValue.FALSE -> false
+            PolicyTruthValue.INDETERMINATE -> null
         }
     }
 

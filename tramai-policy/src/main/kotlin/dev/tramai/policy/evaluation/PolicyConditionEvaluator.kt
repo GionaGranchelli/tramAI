@@ -11,23 +11,29 @@ import dev.tramai.policy.expression.NotEqual
 import dev.tramai.policy.expression.Or
 import dev.tramai.policy.expression.OrderedComparison
 import dev.tramai.policy.expression.PolicyExpression
-import dev.tramai.policy.identity.ParameterId
-import dev.tramai.policy.model.Deny
-import dev.tramai.policy.model.ObligationSpec
-import dev.tramai.policy.model.PolicyConstraint
-import dev.tramai.policy.model.RequireMinimization
+import dev.tramai.policy.internal.canonical.PolicyScalarSemantics
+import dev.tramai.policy.schema.DecimalPolicyType
+import dev.tramai.policy.schema.IntegerPolicyType
 import dev.tramai.policy.schema.PolicyOperator
-import dev.tramai.policy.schema.PolicyType
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.time.Duration
 import java.time.Instant
 
 /**
- * Evaluates one policy condition tree to a three-valued truth value and resolves the constraints of
- * matched rules. Condition evaluation is total: an undecidable fact yields [PolicyTruthValue.
- * INDETERMINATE] and records a diagnostic through [PolicyFactResolver], so a short-circuit can never
- * hide an unresolved dependency.
+ * Evaluates one policy condition tree to a three-valued truth value under strong Kleene logic.
+ *
+ * Evaluation is total and deterministic. A fact reference that the trusted snapshot cannot decide
+ * yields [PolicyTruthValue.INDETERMINATE] and records a diagnostic attributed directly to the rule
+ * under evaluation and to the exact structural expression path; the rule is therefore never decided.
+ * Equality, inequality, membership and ordered comparison reuse [PolicyScalarSemantics] so decimal
+ * equality is value equality (`1.0 == 1.00`) and ordering is exact scalar ordering.
+ *
+ * Strong-Kleene dominance is honoured: within a conjunction any false operand decides FALSE and
+ * within a disjunction any true operand decides TRUE, and once a conjunction is dominated by FALSE
+ * (or a disjunction by TRUE) the remaining operands are not evaluated, so their diagnostics are not
+ * collected. Evaluation failures elsewhere remain absorbing: any undecidable operand still makes the
+ * whole condition indeterminate.
  */
 internal class PolicyConditionEvaluator(
     private val facts: PolicyFactResolver,
@@ -35,56 +41,29 @@ internal class PolicyConditionEvaluator(
     fun evaluate(
         expression: PolicyExpression<*>,
         context: EvaluationContext,
+        path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue =
         when (expression) {
-            is Literal<*> -> {
-                truthOf(expression.value)
-            }
-
-            is FactRef<*> -> {
-                resolveBooleanFact(expression, context, diagnostics)
-            }
-
-            is Equal<*> -> {
-                compare(expression.left, expression.right, context, diagnostics) { a, b -> a == b }
-            }
-
-            is NotEqual<*> -> {
-                negate(compare(expression.left, expression.right, context, diagnostics) { a, b -> a == b })
-            }
-
-            is OrderedComparison<*> -> {
-                compareOrdered(expression, context, diagnostics)
-            }
-
-            is InSet<*> -> {
-                evaluateInSet(expression, context, diagnostics)
-            }
-
-            is And -> {
-                evaluateAnd(expression, context, diagnostics)
-            }
-
-            is Or -> {
-                evaluateOr(expression, context, diagnostics)
-            }
-
-            is Not -> {
-                negate(evaluate(expression.expression, context, diagnostics))
-            }
-
-            is IsPresent<*> -> {
-                evaluateIsPresent(expression, context, diagnostics)
-            }
+            is Literal<*> -> truthOf(expression.value)
+            is FactRef<*> -> resolveBooleanFact(expression, context, path, diagnostics)
+            is Equal<*> -> compare(expression.left, expression.right, context, path, diagnostics, EQUALITY)
+            is NotEqual<*> -> negate(compare(expression.left, expression.right, context, path, diagnostics, EQUALITY))
+            is OrderedComparison<*> -> compareOrdered(expression, context, path, diagnostics)
+            is InSet<*> -> evaluateInSet(expression, context, path, diagnostics)
+            is And -> evaluateAnd(expression, context, path, diagnostics)
+            is Or -> evaluateOr(expression, context, path, diagnostics)
+            is Not -> negate(evaluate(expression.expression, context, "$path.expression", diagnostics))
+            is IsPresent<*> -> evaluateIsPresent(expression, context, path, diagnostics)
         }
 
     private fun resolveBooleanFact(
         factRef: FactRef<*>,
         context: EvaluationContext,
+        path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue =
-        when (val resolution = facts.resolveObservation(factRef.id, context, diagnostics)) {
+        when (val resolution = facts.resolveObservation(factRef.id, context, path, diagnostics)) {
             is ObservationResolution.Present -> truthOf(resolution.value)
             else -> PolicyTruthValue.INDETERMINATE
         }
@@ -92,11 +71,14 @@ internal class PolicyConditionEvaluator(
     private fun evaluateAnd(
         and: And,
         context: EvaluationContext,
+        path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
         var result = PolicyTruthValue.TRUE
-        for (operand in and.expressions) {
-            val value = evaluate(operand, context, diagnostics)
+        and.expressions.forEachIndexed { index, operand ->
+            // Strong Kleene: a false operand dominates and decides the conjunction; stop so the
+            // dominated operands contribute no diagnostics.
+            val value = evaluate(operand, context, "$path.expressions[$index]", diagnostics)
             if (value == PolicyTruthValue.FALSE) {
                 return PolicyTruthValue.FALSE
             }
@@ -110,11 +92,14 @@ internal class PolicyConditionEvaluator(
     private fun evaluateOr(
         or: Or,
         context: EvaluationContext,
+        path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
         var result = PolicyTruthValue.FALSE
-        for (operand in or.expressions) {
-            val value = evaluate(operand, context, diagnostics)
+        or.expressions.forEachIndexed { index, operand ->
+            // Strong Kleene: a true operand dominates and decides the disjunction; stop so the
+            // dominated operands contribute no diagnostics.
+            val value = evaluate(operand, context, "$path.expressions[$index]", diagnostics)
             if (value == PolicyTruthValue.TRUE) {
                 return PolicyTruthValue.TRUE
             }
@@ -143,14 +128,15 @@ internal class PolicyConditionEvaluator(
         left: PolicyExpression<*>,
         right: PolicyExpression<*>,
         context: EvaluationContext,
+        path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
-        crossinline predicate: (Any, Any) -> Boolean,
+        equality: (Any, Any) -> Boolean,
     ): PolicyTruthValue {
-        val leftValue = facts.resolve(left, context, diagnostics)
-        val rightValue = if (leftValue == null) null else facts.resolve(right, context, diagnostics)
+        val leftValue = facts.resolve(left, context, "$path.left", diagnostics)
+        val rightValue = if (leftValue != null) facts.resolve(right, context, "$path.right", diagnostics) else null
         return if (leftValue == null || rightValue == null) {
             PolicyTruthValue.INDETERMINATE
-        } else if (predicate(leftValue, rightValue)) {
+        } else if (equality(leftValue, rightValue)) {
             PolicyTruthValue.TRUE
         } else {
             PolicyTruthValue.FALSE
@@ -160,27 +146,22 @@ internal class PolicyConditionEvaluator(
     private fun compareOrdered(
         comparison: OrderedComparison<*>,
         context: EvaluationContext,
+        path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
-        val leftValue = facts.resolve(comparison.left, context, diagnostics)
-        val rightValue = if (leftValue == null) null else facts.resolve(comparison.right, context, diagnostics)
-        val ordering =
-            if (leftValue == null || rightValue == null) {
-                null
-            } else {
-                PolicyScalarOrdering.compareTo(leftValue, rightValue)
-            }
+        val leftValue = facts.resolve(comparison.left, context, "$path.left", diagnostics)
+        val rightValue = if (leftValue != null) facts.resolve(comparison.right, context, "$path.right", diagnostics) else null
+        if (leftValue == null || rightValue == null) {
+            return PolicyTruthValue.INDETERMINATE
+        }
+        val ordering = PolicyScalarOrdering.compareTo(leftValue, rightValue)
         val matches =
-            if (ordering == null) {
-                null
-            } else {
-                when (comparison.operator) {
-                    PolicyOperator.LESS_THAN -> ordering < 0
-                    PolicyOperator.LESS_THAN_OR_EQUAL -> ordering <= 0
-                    PolicyOperator.GREATER_THAN -> ordering > 0
-                    PolicyOperator.GREATER_THAN_OR_EQUAL -> ordering >= 0
-                    else -> null
-                }
+            when (comparison.operator) {
+                PolicyOperator.LESS_THAN -> ordering?.let { it < 0 }
+                PolicyOperator.LESS_THAN_OR_EQUAL -> ordering?.let { it <= 0 }
+                PolicyOperator.GREATER_THAN -> ordering?.let { it > 0 }
+                PolicyOperator.GREATER_THAN_OR_EQUAL -> ordering?.let { it >= 0 }
+                else -> null
             }
         return when {
             matches == null -> PolicyTruthValue.INDETERMINATE
@@ -192,30 +173,60 @@ internal class PolicyConditionEvaluator(
     private fun evaluateInSet(
         inSet: InSet<*>,
         context: EvaluationContext,
+        path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
-        val subject = facts.resolve(inSet.value, context, diagnostics)
+        val subject = facts.resolve(inSet.value, context, "$path.value", diagnostics)
         if (subject == null) {
             return PolicyTruthValue.INDETERMINATE
         }
-        val memberValues = inSet.members.map { facts.resolve(it, context, diagnostics) }
+        val memberValues = inSet.members.map { facts.resolve(it, context, "$path.members", diagnostics) }
         return when {
-            memberValues.any { it == null } -> PolicyTruthValue.INDETERMINATE
-            memberValues.any { it == subject } -> PolicyTruthValue.TRUE
-            else -> PolicyTruthValue.FALSE
+            memberValues.any { it == null } -> {
+                PolicyTruthValue.INDETERMINATE
+            }
+
+            // Membership uses policy-semantic equality, so decimal members compare by value.
+            memberValues.any { PolicyScalarSemantics.semanticallyEqual(subject, it!!, inSet.value.type) } -> {
+                PolicyTruthValue.TRUE
+            }
+
+            else -> {
+                PolicyTruthValue.FALSE
+            }
         }
     }
 
     private fun evaluateIsPresent(
         isPresent: IsPresent<*>,
         context: EvaluationContext,
+        path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue =
-        when (facts.resolveObservation(isPresent.fact.id, context, diagnostics)) {
+        when (facts.resolveObservation(isPresent.fact.id, context, path, diagnostics)) {
             is ObservationResolution.Present -> PolicyTruthValue.TRUE
             is ObservationResolution.Absent -> PolicyTruthValue.FALSE
             is ObservationResolution.Unresolved -> PolicyTruthValue.INDETERMINATE
         }
+
+    private companion object {
+        /** Equality and inequality reuse the canonical policy-semantic equality (decimal value equality). */
+        val EQUALITY: (Any, Any) -> Boolean = { left, right -> scalarEquals(left, right) }
+    }
+}
+
+/** Policy-semantic equality for two resolved scalars of a shared type. */
+internal fun scalarEquals(
+    left: Any,
+    right: Any,
+): Boolean {
+    val type =
+        when {
+            left is BigInteger && right is BigInteger -> IntegerPolicyType.INTEGER
+            left is BigDecimal && right is BigDecimal -> DecimalPolicyType.DECIMAL
+            else -> return left == right
+        }
+    return PolicyScalarSemantics.semanticallyEqual(left, right, type)
 }
 
 /** Exact scalar ordering for the ordered policy types; null when the operands are not comparably typed. */
@@ -225,10 +236,24 @@ internal object PolicyScalarOrdering {
         right: Any,
     ): Int? =
         when {
-            left is BigInteger && right is BigInteger -> left.compareTo(right)
-            left is BigDecimal && right is BigDecimal -> left.compareTo(right)
-            left is Instant && right is Instant -> left.compareTo(right)
-            left is Duration && right is Duration -> left.compareTo(right)
-            else -> null
+            left is BigInteger && right is BigInteger -> {
+                left.compareTo(right)
+            }
+
+            left is BigDecimal && right is BigDecimal -> {
+                PolicyScalarSemantics.compareOrdered(left, right, DecimalPolicyType.DECIMAL)
+            }
+
+            left is Instant && right is Instant -> {
+                left.compareTo(right)
+            }
+
+            left is Duration && right is Duration -> {
+                left.compareTo(right)
+            }
+
+            else -> {
+                null
+            }
         }
 }
