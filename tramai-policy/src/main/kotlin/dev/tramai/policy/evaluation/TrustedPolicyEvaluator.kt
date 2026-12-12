@@ -64,6 +64,11 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
         val matchedRuleIds = ArrayList<RuleId>()
         val constraints = ArrayList<ResolvedPolicyConstraint>()
         for (rule in definition.rules) {
+            // Only rules at the target boundary apply; another boundary's rules and their facts are
+            // never evaluated (EV15), so an unrelated rule cannot influence this target's result.
+            if (rule.boundary != target.boundary) {
+                continue
+            }
             val outcome = conditions.evaluate(rule.condition, context, diagnostics)
             if (outcome == PolicyTruthValue.TRUE) {
                 matchedRuleIds += rule.id

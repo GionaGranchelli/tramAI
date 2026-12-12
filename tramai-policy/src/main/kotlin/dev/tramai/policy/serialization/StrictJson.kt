@@ -114,12 +114,18 @@ internal class StrictJsonReader(
             fields += (key to readValue())
             skipWhitespace()
             when (peek()) {
-                ',' -> position++
+                ',' -> {
+                    position++
+                }
+
                 '}' -> {
                     position++
                     return Value.JsonObject(fields.toMap())
                 }
-                else -> fail("expected ',' or '}' in object at position $position")
+
+                else -> {
+                    fail("expected ',' or '}' in object at position $position")
+                }
             }
         }
     }
