@@ -1,5 +1,6 @@
 package dev.tramai.spring.sovereign.ops.rest
 
+import dev.tramai.controlplane.QueryConsistency
 import dev.tramai.controlplane.WorkloadControlPlaneQueries
 import dev.tramai.core.identity.ConfigurationId
 import dev.tramai.core.identity.ConfigurationVersion
@@ -306,8 +307,8 @@ internal data class ValidatedGovernedScope(
             val identity = read?.exposure?.identity
             if (identity == null) {
                 WorkloadScopeBinding(ScopeMatch.MISMATCH)
-            } else if (identity.configuration.id == ConfigurationId(configurationId) &&
-                identity.configuration.version == ConfigurationVersion(configurationVersion)
+            } else if (read.consistency == QueryConsistency.AUTHORITATIVE &&
+                sameDeployment(identity) && sameConfiguration(identity)
             ) {
                 WorkloadScopeBinding(ScopeMatch.MATCH, read.observedVersion.value)
             } else {
@@ -315,6 +316,15 @@ internal data class ValidatedGovernedScope(
             }
         }
     }
+
+    private fun sameDeployment(identity: dev.tramai.core.identity.WorkloadDeploymentIdentity): Boolean =
+        identity.workloadId == WorkloadId(workloadId) &&
+            identity.environmentId == EnvironmentId(environmentId) &&
+            identity.deploymentId == DeploymentId(deploymentId)
+
+    private fun sameConfiguration(identity: dev.tramai.core.identity.WorkloadDeploymentIdentity): Boolean =
+        identity.configuration.id == ConfigurationId(configurationId) &&
+            identity.configuration.version == ConfigurationVersion(configurationVersion)
 
     fun toQuery(runId: String) = GovernanceQueryRequest(workloadId, environmentId, deploymentId, runId)
 

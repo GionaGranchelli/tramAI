@@ -119,6 +119,7 @@ const {
 const traceMode = ref<'graph' | 'waterfall'>('graph')
 const selectedNode = ref<StudioNodeData | null>(null)
 const spanResponse = ref<TraceSpanResponse | null>(null)
+const spanError = ref<string | null>(null)
 const attemptPayload = ref<LlmInteractionPayload | null>(null)
 const payloadStatus = ref<'IDLE' | 'LOADING' | 'FOUND' | 'DISABLED' | 'NOT_RECORDED' | 'ERROR'>('IDLE')
 const payloadError = ref<string | null>(null)
@@ -130,62 +131,65 @@ watch(
   async ([target, active]) => {
     spansAbortController?.abort()
     spanResponse.value = null
+    spanError.value = null
     if (!target || !active) return
     const controller = new AbortController()
     spansAbortController = controller
     try {
       const res = await runsClient.getRunSpans(target.workflowRunId, target.scope, { signal: controller.signal })
-      if (!controller.signal.aborted && res.ok && res.data.status === 'FOUND') {
+      if (controller.signal.aborted) return
+      if (res.ok && res.data.status === 'FOUND') {
         spanResponse.value = res.data
+      } else {
+        spanError.value = res.ok ? 'Span projection is unavailable.' : res.error.message
       }
-    } catch {
-      // Spans remain null when unavailable; graph falls back to timeline without inventing edges.
+    } catch (err) {
+      if (!controller.signal.aborted) spanError.value = err instanceof Error ? err.message : 'Span projection is unavailable.'
     }
   },
   { immediate: true },
 )
 
-watch(
-  [selectedNode, activeTarget],
-  async ([node, target]) => {
-    payloadAbortController?.abort()
-    attemptPayload.value = null
-    payloadError.value = null
-    if (!node?.attempt || !target) {
-      payloadStatus.value = 'IDLE'
-      return
+watch([selectedNode, activeTarget], () => {
+  payloadAbortController?.abort()
+  attemptPayload.value = null
+  payloadError.value = null
+  payloadStatus.value = 'IDLE'
+})
+
+async function loadPayload() {
+  const node = selectedNode.value
+  const target = activeTarget.value
+  if (!node?.attempt || !target) return
+  payloadAbortController?.abort()
+  const controller = new AbortController()
+  payloadAbortController = controller
+  payloadStatus.value = 'LOADING'
+  payloadError.value = null
+  try {
+    const res = await runsClient.getAttemptPayload(
+      target.workflowRunId, node.attempt.invocationId, node.attempt.attempt, target.scope,
+      { signal: controller.signal },
+    )
+    if (controller.signal.aborted) return
+    if (res.ok && res.data.status === 'FOUND' && res.data.payload) {
+      attemptPayload.value = res.data.payload
+      payloadStatus.value = 'FOUND'
+    } else if (!res.ok && res.error.kind === 'NOT_FOUND' && res.error.reasonCode === 'trace-payloads-disabled') {
+      payloadStatus.value = 'DISABLED'
+    } else if (!res.ok && res.error.kind === 'NOT_FOUND' && res.error.reasonCode === 'trace-payload-not-recorded') {
+      payloadStatus.value = 'NOT_RECORDED'
+    } else {
+      payloadError.value = res.ok ? 'Unexpected payload response.' : res.error.message
+      payloadStatus.value = 'ERROR'
     }
-    const controller = new AbortController()
-    payloadAbortController = controller
-    payloadStatus.value = 'LOADING'
-    try {
-      const res = await runsClient.getAttemptPayload(
-        target.workflowRunId,
-        node.attempt.invocationId,
-        node.attempt.attempt,
-        target.scope,
-        { signal: controller.signal },
-      )
-      if (controller.signal.aborted) return
-      if (res.ok && res.data.status === 'FOUND' && res.data.payload) {
-        attemptPayload.value = res.data.payload
-        payloadStatus.value = 'FOUND'
-      } else if (!res.ok && res.error.kind === 'NOT_FOUND') {
-        payloadStatus.value = res.error.reasonCode === 'trace-payloads-disabled' ? 'DISABLED' : 'NOT_RECORDED'
-      } else if (!res.ok) {
-        payloadError.value = res.error.message
-        payloadStatus.value = 'ERROR'
-      } else {
-        payloadStatus.value = 'NOT_RECORDED'
-      }
-    } catch (err) {
-      if (!controller.signal.aborted) {
-        payloadError.value = err instanceof Error ? err.message : 'Network error loading payload.'
-        payloadStatus.value = 'ERROR'
-      }
+  } catch (err) {
+    if (!controller.signal.aborted) {
+      payloadError.value = err instanceof Error ? err.message : 'Network error loading payload.'
+      payloadStatus.value = 'ERROR'
     }
-  },
-)
+  }
+}
 
 watch(
   [timeline, spanResponse],
@@ -195,8 +199,7 @@ watch(
       return
     }
     const graph = buildExecutionGraph(value, spans)
-    const firstLlm = graph.nodes.find(n => n.data.kind === 'llm')?.data ?? graph.nodes[0]?.data ?? null
-    selectedNode.value = firstLlm
+    selectedNode.value = graph.nodes.find(n => n.data.kind === 'run')?.data ?? null
   },
   { immediate: true },
 )
@@ -331,7 +334,9 @@ function submitScope() {
           </div>
         </div>
 
-        <div class="trace-split">
+        <p v-if="spanError" role="status" class="studio-alert">{{ spanError }}</p>
+        <p v-else-if="!spanResponse" role="status">Loading span projection…</p>
+        <div v-if="spanResponse" class="trace-split">
           <div class="trace-canvas">
             <ExecutionFlowGraph
               v-if="traceMode === 'graph'"
@@ -353,6 +358,7 @@ function submitScope() {
             :payload="attemptPayload"
             :payload-status="payloadStatus"
             :payload-error="payloadError"
+            @load-payload="loadPayload"
           />
         </div>
       </div>

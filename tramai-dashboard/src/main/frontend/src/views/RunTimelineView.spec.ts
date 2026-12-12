@@ -203,6 +203,7 @@ describe('RunTimelineView', () => {
     const view = await mountTimeline(timelineRoutePath, fetcher)
     try {
       await vi.waitFor(() => expect(view.container.textContent).toContain('Invocation inv-1'))
+      expect(fetcher.mock.calls.some(([url]) => String(url).includes('/payload?'))).toBe(false)
       const text = view.container.textContent ?? ''
 
       const summarySection = view.container.querySelector('section[aria-labelledby="timeline-summary-title"]')!

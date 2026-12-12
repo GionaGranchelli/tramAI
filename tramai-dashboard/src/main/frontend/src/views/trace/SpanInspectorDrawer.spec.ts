@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createApp, h, nextTick } from 'vue'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import SpanInspectorDrawer from './SpanInspectorDrawer.vue'
 import type { StudioNodeData } from './buildExecutionGraph'
 
@@ -35,6 +35,25 @@ const llmNode: StudioNodeData = {
 }
 
 describe('SpanInspectorDrawer', () => {
+  it('requests a payload only after the operator clicks load', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const load = vi.fn()
+    const app = createApp({ render: () => h(SpanInspectorDrawer, { node: llmNode, payloadStatus: 'IDLE', onLoadPayload: load }) })
+    app.mount(container)
+    try {
+      expect(load).not.toHaveBeenCalled()
+      const button = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('Load interaction payload'))
+      expect(button).toBeTruthy()
+      button!.click()
+      await nextTick()
+      expect(load).toHaveBeenCalledTimes(1)
+    } finally {
+      app.unmount()
+      container.remove()
+    }
+  })
+
   it('renders redacted prompt, messages, output, and tool calls tabs', async () => {
     const container = document.createElement('div')
     document.body.append(container)
@@ -79,6 +98,22 @@ describe('SpanInspectorDrawer', () => {
       expect(container.textContent).toContain('lookupClaim')
       expect(container.textContent).toContain('ALLOW')
       expect(container.textContent).toContain('{"amount":420}')
+    } finally {
+      app.unmount()
+      container.remove()
+    }
+  })
+
+  it('keeps authorization failures distinct from missing payloads', () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const app = createApp({ render: () => h(SpanInspectorDrawer, {
+      node: llmNode, payload: null, payloadStatus: 'ERROR', payloadError: 'Access denied',
+    }) })
+    app.mount(container)
+    try {
+      expect(container.textContent).toContain('Access denied')
+      expect(container.textContent).not.toContain('No prompt/completion payload recorded')
     } finally {
       app.unmount()
       container.remove()

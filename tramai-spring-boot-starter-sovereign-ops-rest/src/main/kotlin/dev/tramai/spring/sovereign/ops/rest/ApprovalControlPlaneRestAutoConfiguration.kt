@@ -213,6 +213,24 @@ class ApprovalControlPlaneRestAutoConfiguration {
             )
 
         @Bean
+        @ConditionalOnMissingBean(TracePayloadController::class)
+        internal fun tracePayloadController(
+            inspectionController: GovernanceInspectionRestController,
+            payloadStores: ObjectProvider<TracePayloadStore>,
+            workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
+            disclosurePolicies: ObjectProvider<TracePayloadDisclosurePolicy>,
+            @org.springframework.beans.factory.annotation.Value("\${tramai.sovereign.ops.trace-payloads.enabled:false}")
+            enabled: Boolean,
+        ): TracePayloadController =
+            TracePayloadController(
+                inspectionController,
+                payloadStores,
+                workloadQueries,
+                enabled,
+                disclosurePolicies,
+            )
+
+        @Bean
         @ConditionalOnMissingBean(TracePayloadStore::class)
         @ConditionalOnProperty(
             prefix = "tramai.sovereign.ops.trace-payloads",

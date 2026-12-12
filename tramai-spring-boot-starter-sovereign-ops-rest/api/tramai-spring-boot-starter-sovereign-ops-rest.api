@@ -310,6 +310,10 @@ public final class dev/tramai/spring/sovereign/ops/rest/SemanticTimelineResponse
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class dev/tramai/spring/sovereign/ops/rest/TracePayloadDisclosurePolicy {
+	public abstract fun disclose (Ldev/tramai/core/operator/OperatorPrincipal;Ldev/tramai/core/observation/attempt/ScopedAttemptPayloadRecord;)Ldev/tramai/core/observation/attempt/AttemptPayloadRecord;
+}
+
 public final class dev/tramai/spring/sovereign/ops/rest/WorkflowCancellationControlPlaneController {
 	public fun <init> (Ldev/tramai/spring/sovereign/ops/WorkflowCancellationControlPlane;)V
 	public final fun cancel (Ljava/lang/String;Ljava/lang/String;Ldev/tramai/spring/sovereign/ops/rest/CancelWorkflowRunRequest;Ldev/tramai/spring/sovereign/ops/OperatorAuthority;)Lorg/springframework/http/ResponseEntity;

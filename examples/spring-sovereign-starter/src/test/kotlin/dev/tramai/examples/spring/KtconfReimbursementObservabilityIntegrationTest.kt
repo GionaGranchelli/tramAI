@@ -448,7 +448,7 @@ class KtconfReimbursementObservabilityIntegrationTest {
     }.build { it }
 
     @Test
-    fun `proves all three KTConf outcomes, run discovery, spans, cancellation, auth, and disabled payload access`() {
+    fun `proves all three KTConf outcomes, run discovery, spans, cancellation, auth, and restricted payload access`() {
         val beforeCalls = modelCalls.get()
 
         // 1. Missing receipt -> DENY before any model call (0 model attempts)
@@ -603,11 +603,23 @@ class KtconfReimbursementObservabilityIntegrationTest {
         val wrongScopeParams =
             "?workloadId=different-workload&environmentId=demo&deploymentId=local" +
                 "&configurationId=reimbursement-policy&configurationVersion=1"
-        mockMvc
-            .perform(
-                get("/tramai/sovereign/governance/runs/$deniedRunId/spans$wrongScopeParams")
-                    .header("Authorization", "Bearer $readerJwt"),
-            ).andExpect(status().isConflict)
+        val timelineRefusal =
+            mockMvc
+                .perform(
+                    get("/tramai/sovereign/governance/runs/$deniedRunId/timeline$wrongScopeParams")
+                        .header("Authorization", "Bearer $readerJwt"),
+                ).andExpect(status().isNotFound)
+                .andReturn()
+                .response
+        val spanRefusal =
+            mockMvc
+                .perform(
+                    get("/tramai/sovereign/governance/runs/$deniedRunId/spans$wrongScopeParams")
+                        .header("Authorization", "Bearer $readerJwt"),
+                ).andReturn()
+                .response
+        assertThat(spanRefusal.status).isEqualTo(timelineRefusal.status)
+        assertThat(spanRefusal.contentAsString).isEqualTo(timelineRefusal.contentAsString)
 
         payloadStore.recordAttemptPayload(
             AttemptPayloadRecord(
@@ -623,6 +635,6 @@ class KtconfReimbursementObservabilityIntegrationTest {
             "/tramai/sovereign/governance/runs/$eligibleRunId/invocations/$invId/attempts/1/payload$scopeParams"
         mockMvc
             .perform(get(payloadUrl).header("Authorization", "Bearer $readerJwt"))
-            .andExpect(status().isNotFound)
+            .andExpect(status().isForbidden)
     }
 }

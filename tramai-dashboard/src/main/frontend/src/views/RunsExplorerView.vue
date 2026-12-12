@@ -13,17 +13,37 @@ const filter = reactive({
   query: '',
   status: '',
   limit: 50,
+  offset: 0,
 })
 
+function loadPage() {
+  load({ query: filter.query, status: filter.status, limit: filter.limit, offset: filter.offset })
+}
+
 function refresh() {
-  load({
-    query: filter.query,
-    status: filter.status,
-    limit: filter.limit,
-  })
+  filter.offset = 0
+  loadPage()
+}
+
+function previousPage() {
+  filter.offset = Math.max(0, filter.offset - filter.limit)
+  loadPage()
+}
+
+function nextPage() {
+  if (filter.offset + filter.limit <= 10_000 && filter.offset + filter.limit < total.value) {
+    filter.offset += filter.limit
+    loadPage()
+  }
+}
+
+function hasBoundScope(run: RunExplorerSummary): boolean {
+  return [run.workloadId, run.environmentId, run.deploymentId, run.configurationId, run.configurationVersion]
+    .every(value => typeof value === 'string' && value.trim().length > 0)
 }
 
 function openRun(run: RunExplorerSummary) {
+  if (!hasBoundScope(run)) return
   router.push({
     name: 'timeline',
     query: {
@@ -79,6 +99,13 @@ onMounted(() => {
       </button>
     </form>
 
+    <div class="pagination" aria-label="Run pages">
+      <button type="button" class="studio-btn" :disabled="loading || filter.offset === 0" @click="previousPage">Previous</button>
+      <span>Showing {{ total === 0 ? 0 : filter.offset + 1 }}–{{ Math.min(filter.offset + runs.length, total) }} of {{ total }}</span>
+      <button type="button" class="studio-btn" :disabled="loading || filter.offset + filter.limit >= total || filter.offset + filter.limit > 10_000" @click="nextPage">Next</button>
+      <span v-if="filter.offset + filter.limit > 10_000 && filter.offset + filter.limit < total">Refine the search to browse additional runs.</span>
+    </div>
+
     <p v-if="loading" role="status" class="status-note">Loading runs…</p>
     <p v-else-if="error" role="alert" class="studio-alert">{{ error }}</p>
     <p v-else-if="runs.length === 0" role="status" class="status-note">No persisted workflow runs found.</p>
@@ -112,11 +139,11 @@ onMounted(() => {
             <td class="mono">{{ run.stepExecutions }} (next #{{ run.nextStepIndex }})</td>
             <td class="mono">{{ run.lastCompletedStepName ?? '—' }}</td>
             <td class="mono scope-cell">
-              {{ run.workloadId ? `${run.workloadId}/${run.environmentId}/${run.deploymentId}` : 'Unbound' }}
+              {{ hasBoundScope(run) ? `${run.workloadId}/${run.environmentId}/${run.deploymentId}` : 'Unbound' }}
             </td>
             <td class="mono">{{ formatTime(run.savedAtEpochMillis) }}</td>
             <td class="action-cell">
-              <button type="button" class="studio-btn" @click.stop="openRun(run)">
+              <button type="button" class="studio-btn" :disabled="!hasBoundScope(run)" @click.stop="openRun(run)">
                 <Activity :size="12" />
                 Inspect
               </button>

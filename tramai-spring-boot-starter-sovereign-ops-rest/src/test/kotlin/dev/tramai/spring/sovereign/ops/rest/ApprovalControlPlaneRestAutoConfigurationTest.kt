@@ -81,10 +81,15 @@ class ApprovalControlPlaneRestAutoConfigurationTest {
                 "tramai.sovereign.ops.security.enabled=true",
             ).run { ctx ->
                 assertThat(ctx).hasSingleBean(GovernanceInspectionRestController::class.java)
+                assertThat(ctx).hasSingleBean(TracePayloadController::class.java)
                 val mappings =
                     ctx.getBean(
                         org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java,
                     )
+                assertThat(mappings.handlerMethods.keys.flatMap { it.patternValues }).contains(
+                    "/tramai/sovereign/governance/runs/{workflowRunId}/" +
+                        "invocations/{invocationId}/attempts/{attempt}/payload",
+                )
                 val routes =
                     mappings.handlerMethods
                         .filterValues { it.beanType == GovernanceInspectionRestController::class.java }

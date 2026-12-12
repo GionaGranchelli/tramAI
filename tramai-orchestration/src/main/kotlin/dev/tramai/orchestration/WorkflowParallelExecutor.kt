@@ -26,13 +26,13 @@ import kotlinx.coroutines.withContext
  * - merge timing (merge runs after all branches complete);
  * - step-budget semantics ([StepCounter.beforeParallelBranch]).
  */
+@OptIn(ExperimentalTramaiInternalApi::class)
 internal data class ParallelWorkflowStep<S, I, O>(
     override val name: String,
     val items: (S) -> Iterable<I>,
     val invoke: suspend (I) -> O,
     val merge: (S, List<O>) -> S,
 ) : InternalWorkflowStep<S> {
-    @OptIn(ExperimentalTramaiInternalApi::class)
     override suspend fun execute(request: WorkflowStepExecutionRequest<S>): WorkflowStepExecutionResult<S> {
         val workflowName = request.workflowName
         val stepCounter = request.stepCounter

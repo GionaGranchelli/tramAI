@@ -161,7 +161,7 @@ class JdbcWorkflowCheckpointStore(
             classify = ::classifyCheckpointFailure,
         ) {
             executeJdbcCancellable(dataSource) { conn ->
-                conn.prepareStatement(listSql()).use { statement ->
+                conn.prepareStatement(jdbcCheckpointListSql(table)).use { statement ->
                     statement.executeQuery().use { resultSet ->
                         val checkpoints = mutableListOf<WorkflowCheckpoint>()
                         while (resultSet.next()) {
@@ -172,6 +172,9 @@ class JdbcWorkflowCheckpointStore(
                 }
             }
         }
+
+    internal suspend fun findCheckpointPage(query: WorkflowCheckpointPageQuery): WorkflowCheckpointPage =
+        queryJdbcCheckpointPage(dataSource, table, query, persistenceFailureDiagnosticObserver) { it.toCheckpoint() }
 
     fun createTableSql(): String =
         """
@@ -352,7 +355,7 @@ class JdbcWorkflowCheckpointStore(
         workflowName: String,
         workflowId: String,
     ): WorkflowCheckpoint? =
-        connection.prepareStatement(selectSql()).use { statement ->
+        connection.prepareStatement(jdbcCheckpointSelectSql(table)).use { statement ->
             statement.setString(1, workflowName)
             statement.setString(2, workflowId)
             statement.executeQuery().use { resultSet ->
@@ -516,43 +519,6 @@ class JdbcWorkflowCheckpointStore(
         FROM ${table.tableName}
         WHERE ${table.workflowNameColumn} = ?
             AND ${table.workflowIdColumn} = ?
-        """.trimIndent()
-
-    private fun selectSql(): String =
-        """
-        SELECT
-            ${table.workflowNameColumn},
-            ${table.workflowIdColumn},
-            ${table.nextStepIndexColumn},
-            ${table.stepExecutionsColumn},
-            ${table.lastCompletedStepNameColumn},
-            ${table.statePayloadColumn},
-            ${table.revisionColumn},
-            ${table.metadataColumn},
-            ${table.savedAtEpochMillisColumn},
-            ${table.recoveryStateColumn},
-            ${table.checkpointGenerationColumn}
-        FROM ${table.tableName}
-        WHERE ${table.workflowNameColumn} = ?
-            AND ${table.workflowIdColumn} = ?
-        """.trimIndent()
-
-    private fun listSql(): String =
-        """
-        SELECT
-            ${table.workflowNameColumn},
-            ${table.workflowIdColumn},
-            ${table.nextStepIndexColumn},
-            ${table.stepExecutionsColumn},
-            ${table.lastCompletedStepNameColumn},
-            ${table.statePayloadColumn},
-            ${table.revisionColumn},
-            ${table.metadataColumn},
-            ${table.savedAtEpochMillisColumn},
-            ${table.recoveryStateColumn},
-            ${table.checkpointGenerationColumn}
-        FROM ${table.tableName}
-        ORDER BY ${table.workflowNameColumn}, ${table.workflowIdColumn}
         """.trimIndent()
 
     private fun deleteSql(

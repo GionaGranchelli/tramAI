@@ -152,47 +152,27 @@ function sampleTimeline(): SemanticTimeline {
 }
 
 describe('buildExecutionGraph & buildWaterfallSpans', () => {
-  it('builds a dagre-laid-out DAG with governance gate and retry edge labeled retry #1', () => {
+  it('does not invent a graph when the authoritative span projection is unavailable', () => {
     const { nodes, edges } = buildExecutionGraph(sampleTimeline())
-
-    expect(nodes.map(n => n.id)).toEqual([
-      'run-start',
-      'gov-gate',
-      'attempt-inv-1-1',
-      'attempt-inv-1-2',
-    ])
-
-    const govNode = nodes.find(n => n.id === 'gov-gate')!
-    expect(govNode.data.tone).toBe('warn')
-
-    const retryNode = nodes.find(n => n.id === 'attempt-inv-1-2')!
-    expect(retryNode.data.badge).toBe('RETRY')
-    expect(retryNode.data.tokensLabel).toBe('250 in · 150 out · 40 think')
-
-    const retryEdge = edges.find(e => e.target === 'attempt-inv-1-2')!
-    expect(retryEdge.animated).toBe(true)
-    expect(retryEdge.label).toBe('retry #1')
-
-    for (const node of nodes) {
-      expect(Number.isFinite(node.position.x)).toBe(true)
-      expect(Number.isFinite(node.position.y)).toBe(true)
-    }
+    expect(nodes).toEqual([])
+    expect(edges).toEqual([])
   })
 
-  it('computes hierarchical waterfall spans without fabricating workflow duration from model attempts', () => {
-    const spans = buildWaterfallSpans(sampleTimeline())
-    expect(spans.map(s => s.id)).toEqual([
-      'run-start',
-      'gov-gate',
-      'inv-inv-1',
-      'attempt-inv-1-1',
-      'attempt-inv-1-2',
-    ])
-    expect(spans[0]!.depth).toBe(0)
+  it('uses only projected spans and their actual parent relationships in the waterfall', () => {
+    expect(buildWaterfallSpans(sampleTimeline())).toEqual([])
+    const base = { status: 'COMPLETED', startedAt: null, completedAt: null, durationMillis: null, metadata: {} }
+    const response = {
+      status: 'FOUND', workflowRunId: 'run-1', edges: [],
+      spans: [
+        { ...base, spanId: 'run:run-1', parentSpanId: null, kind: 'WORKFLOW_RUN', name: 'Run' },
+        { ...base, spanId: 'step:1', parentSpanId: 'run:run-1', kind: 'WORKFLOW_STEP', name: 'Step' },
+        { ...base, spanId: 'inv:inv-1', parentSpanId: 'step:1', kind: 'LLM_INVOCATION', name: 'Invocation' },
+      ],
+    }
+    const spans = buildWaterfallSpans(sampleTimeline(), response)
+    expect(spans.map(span => span.id)).toEqual(response.spans.map(span => span.spanId))
+    expect(spans.map(span => span.depth)).toEqual([0, 1, 2])
     expect(spans[0]!.durationMillis).toBeUndefined()
-    expect(spans[3]!.depth).toBe(2)
-    expect(spans[3]!.offsetPct).toBeGreaterThan(0)
-    expect(spans[4]!.offsetPct).toBeGreaterThan(spans[3]!.offsetPct)
   })
 
   it('uses backend TraceSpanResponse for workflow duration, steps, branches, and actual DENY policy verdict', () => {

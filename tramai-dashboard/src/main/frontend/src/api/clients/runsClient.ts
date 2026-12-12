@@ -128,6 +128,7 @@ export function createRunsClient(transport: ControlPlaneTransport): RunsClient {
       if (filter.status?.trim()) params.set('status', filter.status.trim())
       if (filter.query?.trim()) params.set('query', filter.query.trim())
       if (filter.limit !== undefined) params.set('limit', String(filter.limit))
+      if (filter.offset !== undefined) params.set('offset', String(filter.offset))
       const qs = params.toString()
       const path = qs ? `/tramai/sovereign/runs?${qs}` : '/tramai/sovereign/runs'
       return transport.request<RunExplorerResponse>(path, {
