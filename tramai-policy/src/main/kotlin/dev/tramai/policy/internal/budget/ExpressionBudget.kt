@@ -30,17 +30,19 @@ internal fun checkExpressionBudget(rules: List<PolicyRule>) {
     val pending = ArrayDeque<Pair<PolicyExpression<*>, Int>>()
     val accounting = ExpansionAccounting()
     rules.forEach { rule ->
+        accounting.chargeOccurrence()
         pending.addLast(rule.condition to 1)
         chargeRuleConstraints(rule, pending, accounting)
     }
     while (pending.isNotEmpty()) {
         val (node, depth) = pending.removeLast()
         require(depth <= PolicyResourceLimits.MAX_EXPRESSION_DEPTH) { "Expression depth limit exceeded" }
-        accounting.chargeOccurrence()
         if (node is Literal<*>) {
             accounting.chargeScalarBytes(scalarSize(node.value))
         }
-        childrenOf(node).forEach { pending.addLast(it to depth + 1) }
+        val children = childrenOf(node)
+        accounting.chargeOccurrences(children.size)
+        children.forEach { pending.addLast(it to depth + 1) }
     }
 }
 
@@ -67,20 +69,24 @@ private fun chargeMinimizationObligations(
     constraint.obligations.forEach { obligation ->
         accounting.chargeOccurrence()
         accounting.chargeScalarBytes(obligationMetadataBytes(obligation))
-        require(obligation.arguments.size <= PolicyResourceLimits.MAX_MEMBERSHIP_LITERALS) {
-            "Obligation argument limit exceeded"
-        }
-        obligation.arguments.values.forEach { pending.addLast(it to 1) }
+        val arguments = obligation.arguments.values
+        accounting.chargeOccurrences(arguments.size)
+        arguments.forEach { pending.addLast(it to 1) }
     }
 }
 
 /** Accumulates the expanded-occurrence and aggregate-scalar budgets during canonical preflight. */
 private class ExpansionAccounting {
-    private var occurrences = 0
+    private var occurrences = 0L
     private var scalarBytes = 0L
 
     fun chargeOccurrence() {
-        occurrences++
+        chargeOccurrences(1)
+    }
+
+    /** Charges a batch of occurrences before it is enqueued so an oversized collection is refused first. */
+    fun chargeOccurrences(increment: Int) {
+        occurrences += increment
         require(occurrences <= PolicyResourceLimits.MAX_EXPANDED_EXPRESSION_OCCURRENCES) {
             "Expanded occurrence limit exceeded"
         }
@@ -152,19 +158,25 @@ private fun scalarSize(value: Any): Int =
 
         is BigInteger -> {
             require(value.bitLength() <= PolicyScalarBounds.HARD_MAX_INTEGER_BITS) { "Integer exceeds scalar limit" }
-            // Canonical encoding writes the unscaled digits, bounded by the integer bit limit.
-            decimalDigitBound(value.bitLength().toLong())
+            // Canonical encoding writes the integer's decimal digits with an optional sign; bitLength
+            // is a binary magnitude, so bound the digit count from it.
+            binaryMagnitudeDigitBound(value.bitLength().toLong()) + (if (value.signum() < 0) SIGN_BYTE else 0)
         }
 
         is BigDecimal -> {
             require(value.precision() <= PolicyScalarBounds.HARD_MAX_DECIMAL_PRECISION) {
                 "Decimal exceeds scalar limit"
             }
-            require(kotlin.math.abs(value.scale().toLong()) <= PolicyScalarBounds.HARD_MAX_DECIMAL_ABS_SCALE) {
+            val absScale = kotlin.math.abs(value.scale().toLong())
+            require(absScale <= PolicyScalarBounds.HARD_MAX_DECIMAL_ABS_SCALE) {
                 "Decimal scale exceeds scalar limit"
             }
-            // Canonical encoding writes the coefficient digits plus the scale integer.
-            decimalDigitBound(value.precision().toLong()) + decimalDigitBound(kotlin.math.abs(value.scale().toLong()))
+            // precision() is already the coefficient's decimal digit count and upper-bounds the
+            // normalized coefficient that canonical encoding writes; add the scale's digits and signs.
+            value.precision() +
+                (if (value.signum() < 0) SIGN_BYTE else 0) +
+                decimalDigitCount(absScale) +
+                (if (value.scale() < 0) SIGN_BYTE else 0)
         }
 
         else -> {
@@ -173,15 +185,31 @@ private fun scalarSize(value: Any): Int =
     }
 
 /**
- * Upper bound on the decimal digits needed to represent a nonnegative magnitude of at most [value],
- * derived from log10(2) without materializing the text. log10(2) < 1233/4096, so this over-approximates.
+ * Upper bound on the decimal digits of a binary magnitude of at most [bits] bits, derived from
+ * log10(2) without materializing the text. log10(2) < 1233/4096, so this over-approximates.
  */
-private fun decimalDigitBound(value: Long): Int =
-    if (value <= 0L) {
+private fun binaryMagnitudeDigitBound(bits: Long): Int =
+    if (bits <= 0L) {
         1
     } else {
-        ((value * DECIMAL_DIGITS_PER_TWO_NUMERATOR) / DECIMAL_DIGITS_PER_TWO_DENOMINATOR).toInt() + 1
+        ((bits * DECIMAL_DIGITS_PER_TWO_NUMERATOR) / DECIMAL_DIGITS_PER_TWO_DENOMINATOR).toInt() + 1
     }
 
+/** Exact decimal digit count of a nonnegative magnitude; allocation-free. */
+private fun decimalDigitCount(value: Long): Int {
+    if (value == 0L) {
+        return 1
+    }
+    var digits = 0
+    var remaining = value
+    while (remaining > 0L) {
+        digits++
+        remaining /= DECIMAL_BASE
+    }
+    return digits
+}
+
+private const val DECIMAL_BASE = 10L
+private const val SIGN_BYTE = 1
 private const val DECIMAL_DIGITS_PER_TWO_NUMERATOR = 1233L
 private const val DECIMAL_DIGITS_PER_TWO_DENOMINATOR = 4096L

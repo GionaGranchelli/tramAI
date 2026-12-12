@@ -417,9 +417,34 @@ class PolicyCanonicalizationContractTest {
     }
 
     @Test
-    fun `oversized obligation argument collections are refused before enqueueing`() {
+    fun `obligation arguments within the occurrence budget are accepted`() {
+        // The cumulative structural (occurrence) budget, not a separate membership-cardinality cap,
+        // bounds obligation arguments; a count under the occurrence budget is accepted.
         val arguments =
-            (0 until (PolicyResourceLimits.MAX_MEMBERSHIP_LITERALS + 1)).associate { index ->
+            (0 until 5_000).associate { index ->
+                ParameterId("p$index") to (Literal(true, BooleanPolicyType.BOOLEAN) as PolicyExpression<*>)
+            }
+        val obligation = ObligationSpec(ObligationId("obl"), CapabilityRef(CapabilityId("cap")), arguments)
+        val definition =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        Literal(true, BooleanPolicyType.BOOLEAN),
+                        listOf(RequireMinimization(listOf(obligation))),
+                    ),
+                ),
+            )
+
+        assertThat(PolicyCanonicalization.policyContentBytes(definition)).isNotEmpty()
+    }
+
+    @Test
+    fun `oversized obligation argument collections are refused by the occurrence budget before enqueueing`() {
+        val arguments =
+            (0 until (PolicyResourceLimits.MAX_EXPANDED_EXPRESSION_OCCURRENCES + 1)).associate { index ->
                 ParameterId("p$index") to (Literal(true, BooleanPolicyType.BOOLEAN) as PolicyExpression<*>)
             }
         val obligation = ObligationSpec(ObligationId("obl"), CapabilityRef(CapabilityId("cap")), arguments)
@@ -438,7 +463,64 @@ class PolicyCanonicalizationContractTest {
 
         assertThatThrownBy { PolicyCanonicalization.policyContentBytes(definition) }
             .isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessageContaining("Obligation argument limit exceeded")
+            .hasMessageContaining("Expanded occurrence limit exceeded")
+    }
+
+    @Test
+    fun `aggregate integer coefficient overflow is refused by the scalar budget before encoding`() {
+        // 3,500 max-bit integer literals charge ~8.6 MB against the 4 MiB scalar budget, so the
+        // budget refuses before the canonical encoder is reached; the pre-fix accounting charged 0
+        // and only the encoder's byte cap rejected it.
+        val maxInteger = BigInteger.ONE.shiftLeft(PolicyScalarBounds.HARD_MAX_INTEGER_BITS - 1)
+        val comparison =
+            Equal(
+                Literal(maxInteger, IntegerPolicyType.INTEGER),
+                Literal(maxInteger, IntegerPolicyType.INTEGER),
+            )
+        val definition =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        And(List(3_500) { comparison }),
+                        emptyList(),
+                    ),
+                ),
+            )
+
+        assertThatThrownBy { PolicyCanonicalization.policyContentBytes(definition) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("Aggregate scalar content exceeds artifact limit")
+    }
+
+    @Test
+    fun `aggregate decimal coefficient overflow is refused by the scalar budget before encoding`() {
+        // precision() is already a decimal digit count; 16,000 max-precision decimal literals charge
+        // ~8.2 MB against the 4 MiB scalar budget and are refused before the canonical encoder.
+        val maxDecimal = BigDecimal(BigInteger.TEN.pow(PolicyScalarBounds.HARD_MAX_DECIMAL_PRECISION - 1))
+        val comparison =
+            Equal(
+                Literal(maxDecimal, DecimalPolicyType.DECIMAL),
+                Literal(maxDecimal, DecimalPolicyType.DECIMAL),
+            )
+        val definition =
+            policy(
+                schema().identity,
+                listOf(
+                    PolicyRule(
+                        RuleId("rule"),
+                        BoundaryId("provider"),
+                        And(List(16_000) { comparison }),
+                        emptyList(),
+                    ),
+                ),
+            )
+
+        assertThatThrownBy { PolicyCanonicalization.policyContentBytes(definition) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("Aggregate scalar content exceeds artifact limit")
     }
 
     private fun literalPolicy(
