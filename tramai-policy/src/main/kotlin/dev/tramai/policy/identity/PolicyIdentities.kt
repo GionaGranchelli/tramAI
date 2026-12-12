@@ -1,4 +1,4 @@
-package dev.tramai.policy.model
+package dev.tramai.policy.identity
 
 private fun requireIdentifier(
     value: String,
@@ -139,3 +139,27 @@ data class ArtifactDigest(
         }
     }
 }
+
+/** Exact identity of a host-owned schema; it identifies content, not authority to change it. */
+data class PolicySchemaIdentity(
+    val id: SchemaId,
+    val revision: SchemaRevision,
+    val contentDigest: ArtifactDigest,
+)
+
+/** Opaque host-owned assignment scope. PAC does not interpret or inherit it. */
+data class PolicyScopeRef(
+    val namespace: ScopeNamespace,
+    val id: ScopeId,
+)
+
+/** Reference to a capability registered by the trusted host schema. */
+data class CapabilityRef(
+    val id: CapabilityId,
+)
+
+/** One explicit boundary and opaque scope for a standalone policy evaluation. */
+data class EvaluationTarget(
+    val scope: PolicyScopeRef,
+    val boundary: BoundaryId,
+)

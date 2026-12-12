@@ -151,3 +151,10 @@ migrations:
     targetVersion: "0.7.0"
     rationale: "Register the initial preview model hash required by the API architecture gate. This is internal gate bookkeeping only: the module is internal, excluded from 0.7 artifacts and BOM, and targeted for explicit 0.8 promotion."
     migration: "No consumer action for 0.7: tramai-policy is not published or included in the 0.7 release. Public model signatures remain preview and are not release-frozen."
+
+  - module: ":tramai-policy"
+    fromSha256: "7cdbc7af0bd5bf293fbc4c16d121f5113b067720eeb1c796972fe6569118e87e"
+    toSha256: "b98031cf4efeb4d5bc3eeac61cae4094d88dd77e4ff31435e33f6af1ddd2221a"
+    targetVersion: "0.7.0"
+    rationale: "Record the PAC-2 shared bootstrap preview API transition for architecture verification, reconciled to the exact head dump: the shared contracts plus host-authenticated fact snapshot construction (fromAuthenticatedHost, isSourceAuthenticated); the policy module remains excluded from the 0.7 release."
+    migration: "Preview consumers must update imports for policy identity types and recompile against the revised schema and shared contract constructors."

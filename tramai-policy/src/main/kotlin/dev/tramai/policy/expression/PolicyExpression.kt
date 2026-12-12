@@ -1,9 +1,10 @@
 package dev.tramai.policy.expression
 
-import dev.tramai.policy.model.FactId
-import dev.tramai.policy.model.immutableList
+import dev.tramai.policy.identity.FactId
+import dev.tramai.policy.internal.collections.immutableList
 import dev.tramai.policy.schema.BooleanPolicyType
 import dev.tramai.policy.schema.OrderedPolicyType
+import dev.tramai.policy.schema.PolicyOperator
 import dev.tramai.policy.schema.PolicyType
 
 /** Closed structural expression algebra. Nodes carry data only and never retain executable functions. */
@@ -71,20 +72,6 @@ class NotEqual<T : Any>(
     override fun hashCode(): Int = 31 * left.hashCode() + right.hashCode()
 
     override fun toString(): String = "NotEqual(left=$left, right=$right)"
-}
-
-/** Allowed operators in the closed PAC-1 schema and expression catalog. */
-enum class PolicyOperator(
-    val requiresOrderedType: Boolean,
-) {
-    EQUAL(false),
-    NOT_EQUAL(false),
-    LESS_THAN(true),
-    LESS_THAN_OR_EQUAL(true),
-    GREATER_THAN(true),
-    GREATER_THAN_OR_EQUAL(true),
-    IN_SET(false),
-    IS_PRESENT(false),
 }
 
 class OrderedComparison<T : Comparable<T>>(

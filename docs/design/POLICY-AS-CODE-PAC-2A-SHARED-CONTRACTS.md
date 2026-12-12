@@ -144,13 +144,15 @@ An empty resolved constraint set is neutral. It is not `ALLOW`, permission, a co
 
 The following numerical maxima are **provisional** until qualified against implementation behavior. They apply consistently to Kotlin DSL, programmatic and decoded authoring. An implementation may impose lower host-profile limits, never higher per-policy limits. Static validation/decoding bounds and evaluation cost are separate budgets.
 
+**Owner decision:** retain 50,000 expanded occurrences and raise the policy/schema artifact cap from 1 MiB to 4 MiB. The bootstrap qualification example, an AND of 49,999 Boolean literals plus its root, encodes to 2,900,358 bytes with its policy wrapper. It exceeds 1 MiB, so the former cap could not accommodate that representative occurrence boundary. This measurement is for that particular shape, not a guarantee that every policy at the occurrence limit fits. Fact snapshots remain capped at 1 MiB. These limits are provisional and establish no production latency or memory guarantee.
+
 | Resource | Hard maximum | Bound rationale / counting rule |
 |---|---:|---|
-| Canonical policy or schema artifact | 1,048,576 UTF-8 bytes each (1 MiB) | Bounds parser, memory and digest input; reject raw bytes before parsing and canonical output beyond cap |
+| Canonical policy or schema artifact | 4,194,304 UTF-8 bytes each (4 MiB) | Bounds parser, memory and digest input; reject raw bytes before parsing and canonical output beyond cap |
 | Fact snapshot | 4,096 entries and 1,048,576 canonical UTF-8 bytes total | Bounds snapshot copy/resolution work; count IDs, provenance, timestamps, state tags and encoded values |
 | Rules per policy | 256 | Caps rule dispatch and diagnostics while allowing many independently scoped boundaries |
 | Expression depth | 64 | Root is depth 1; caps recursive implementations and makes iterative implementations straightforward |
-| Expanded expression occurrences | 50,000 | Count every incoming reference/path occurrence, including shared subtrees; abort counting once exceeded |
+| Expanded expression occurrences | 50,000 | Count every incoming reference/path occurrence, including shared subtrees; canonicalization preflight additionally charges each constraint and each obligation as one structural occurrence against the same budget; abort counting once exceeded |
 | Evaluator cost | 100,000 deterministic cost units | Charge all applicable expression occurrences and worst-case membership comparisons before evaluation; no short-circuit discount |
 | Membership literals | 1,024 per `IN` node | Count exact typed literals before semantic duplicate validation; duplicates are validation errors |
 | Identifier | 128 UTF-8 bytes | Applies to every stable ID, boundary, scope component, enum ID and parameter ID |
@@ -158,6 +160,8 @@ The following numerical maxima are **provisional** until qualified against imple
 | Integer magnitude | 4,096 bits | `abs(value).bitLength <= 4096`, with zero bit length 0 |
 | Decimal raw input | Precision 256 digits; absolute `BigDecimal.scale` 1,024 | Check before normalization or numeric operations |
 | Decimal canonical value | Precision 256 digits; absolute normalized scale 1,024 | Check after trailing-zero normalization; an input whose normalization exceeds this bound is invalid |
+
+For every host schema and per-fact bound, the canonical absolute scale maximum must be no greater than the raw absolute scale maximum. This ensures an accepted normalized decimal remains valid as raw input when decoded. Both the raw input and normalized value must satisfy their respective bounds; trailing coefficient zeros may push the normalized scale beyond the canonical bound and cause rejection.
 
 ### Deterministic evaluator cost
 
@@ -182,8 +186,8 @@ Accumulate with checked nonnegative integer arithmetic. If any intermediate addi
 ### Other bounded work
 
 - **Validation:** reject policies/schemas beyond artifact, rule, depth, expanded-occurrence, membership, identifier and raw/canonical scalar bounds. Validator algorithms must have bounded work under those limits; evaluation cost units are not a validation budget.
-- **Decoding:** reject raw input over 1 MiB before parsing. Use bounded-depth/token parsing, reject unknown/duplicate fields, and apply the same expanded-occurrence and scalar limits before constructing an accepted definition. Decoding cost is not charged to the evaluator.
-- **Canonicalization:** bound input scalars and expanded occurrences; encode with a 1 MiB output cap and incremental digest calculation. Decimal normalization must not expand beyond the canonical scalar bound. Canonicalization/digest work is not charged to the evaluator.
+- **Decoding:** reject raw input over 4 MiB before parsing. Use bounded-depth/token parsing, reject unknown/duplicate fields, and apply the same expanded-occurrence and scalar limits before constructing an accepted definition. Decoding cost is not charged to the evaluator.
+- **Canonicalization:** bound input scalars and expanded occurrences before building any intermediate representation; canonicalization preflight charges each constraint and each obligation as one structural occurrence against the expanded-occurrence budget and charges obligation identifier and literal scalar content (including integer/decimal coefficient digit bounds) against the aggregate artifact byte cap, rejecting malformed Unicode surrogate sequences consistently with the encoder. Encode with a 4 MiB output cap and incremental digest calculation. Decimal normalization must not expand beyond the canonical scalar bound. Canonicalization/digest work is not charged to the evaluator. Validator and codec acceptance semantics remain consistent: a definition accepted by validation must also pass canonicalization preflight, and over-limit input is rejected by both before evaluation or encoding.
 - **Evaluation:** use only the deterministic cost formula above, plus the fact snapshot's entry/byte cap. Do not recalculate cost from runtime values.
 
 The expanded-occurrence limit is the authoritative representation-independent AST size limit. Do not apply a smaller distinct-object/node-identity cap. An implementation may use identity tracking to detect cycles, but it must count each incoming path occurrence and cannot accept a shared in-memory graph that would be rejected after tree expansion. JSON/tree artifacts contain expanded nodes; no graph-reference format is introduced. Every accepted definition must also fit the same canonical artifact byte limit, regardless of authoring route.
@@ -243,7 +247,8 @@ To make the package graph genuinely acyclic, the coordinator-owned shared bootst
 | `dev.tramai.policy.expression` | Foundation expression nodes | `identity`, `schema`, `internal.collections` |
 | `dev.tramai.policy.model` | Policy/rule definitions, declarative constraints and obligations | `identity`, `schema`, `expression`, `internal.collections` |
 | `dev.tramai.policy.internal.canonical` | All canonicalization/digest/order primitives listed above | `identity`, `schema`, `expression`, `model` |
-| `dev.tramai.policy.facts` | Immutable trusted snapshots and observations | `identity`, `schema`, `internal.collections` |
+| `dev.tramai.policy.facts` | Immutable trusted snapshots and observations | `identity`, `schema`, `internal.collections`, `internal.canonical` |
+| `dev.tramai.policy.internal.resource` | Structural, snapshot and deterministic preflight resource accounting | `identity`, `schema`, `expression`, `model`, `facts`, `internal.canonical` |
 | `dev.tramai.policy.validation` | Diagnostics, validation result and validator-only creation of `ValidatedPolicy` | `identity`, `schema`, `expression`, `model`, `internal.canonical` |
 | `dev.tramai.policy.dsl` | Kotlin authoring builders; emits unvalidated definitions | `identity`, `schema`, `expression`, `model` |
 | `dev.tramai.policy.evaluation` | Targets' evaluation operation, resolved constraints/obligations and result variants | `identity`, `schema`, `expression`, `model`, `facts`, `validation`, `internal.canonical` |

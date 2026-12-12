@@ -1,25 +1,17 @@
 package dev.tramai.policy.model
 
 import dev.tramai.policy.expression.PolicyExpression
-import java.util.Collections
-
-/** Exact identity of the host-owned schema against which a policy is authored. */
-data class PolicySchemaIdentity(
-    val id: SchemaId,
-    val revision: SchemaRevision,
-    val contentDigest: ArtifactDigest,
-)
-
-/** Opaque host-owned policy assignment scope. PAC does not interpret or inherit it. */
-data class PolicyScopeRef(
-    val namespace: ScopeNamespace,
-    val id: ScopeId,
-)
-
-/** Reference to a capability registered by the trusted host schema. */
-data class CapabilityRef(
-    val id: CapabilityId,
-)
+import dev.tramai.policy.identity.BoundaryId
+import dev.tramai.policy.identity.CapabilityRef
+import dev.tramai.policy.identity.ObligationId
+import dev.tramai.policy.identity.ParameterId
+import dev.tramai.policy.identity.PolicyId
+import dev.tramai.policy.identity.PolicyRevision
+import dev.tramai.policy.identity.PolicySchemaIdentity
+import dev.tramai.policy.identity.PolicyScopeRef
+import dev.tramai.policy.identity.RuleId
+import dev.tramai.policy.internal.collections.immutableList
+import dev.tramai.policy.internal.collections.immutableMap
 
 class PolicyDefinition(
     val id: PolicyId,
@@ -117,49 +109,4 @@ class ObligationSpec(
     override fun hashCode(): Int = listOf(id, capability, arguments).hashCode()
 
     override fun toString(): String = "ObligationSpec(id=$id, capability=$capability, arguments=$arguments)"
-}
-
-internal fun <T> immutableList(
-    values: Collection<T>,
-    elementType: Class<*>,
-    name: String,
-): List<T> {
-    val copy = ArrayList<T>(values.size)
-    values.forEachIndexed { index, value ->
-        require(elementType.isInstance(value)) { "$name[$index] must be a ${elementType.simpleName}" }
-        copy.add(value)
-    }
-    return Collections.unmodifiableList(copy)
-}
-
-internal fun <T> immutableSet(
-    values: Collection<T>,
-    elementType: Class<*>,
-    name: String,
-): Set<T> {
-    val copy = LinkedHashSet<T>()
-    values.forEachIndexed { index, value ->
-        require(elementType.isInstance(value)) { "$name[$index] must be a ${elementType.simpleName}" }
-        copy.add(value)
-    }
-    return Collections.unmodifiableSet(copy)
-}
-
-internal fun <K, V> immutableMap(
-    values: Map<K, V>,
-    keyType: Class<*>,
-    valueType: Class<*>,
-    name: String,
-): Map<K, V> {
-    val validatedEntries =
-        values.entries.mapIndexed { index, entry ->
-            val key = entry.key
-            val value = entry.value
-            require(keyType.isInstance(key)) { "$name key at entry $index must be a ${keyType.simpleName}" }
-            require(valueType.isInstance(value)) {
-                "$name value at entry $index must be a ${valueType.simpleName}"
-            }
-            key to value
-        }
-    return Collections.unmodifiableMap(validatedEntries.toMap())
 }

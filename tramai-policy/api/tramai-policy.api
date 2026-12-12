@@ -1,3 +1,109 @@
+public final class dev/tramai/policy/evaluation/EvaluationDiagnostic {
+	public fun <init> (Ldev/tramai/policy/evaluation/FactResolutionCode;Ldev/tramai/policy/identity/RuleId;Ljava/lang/String;)V
+	public final fun component1 ()Ldev/tramai/policy/evaluation/FactResolutionCode;
+	public final fun component2 ()Ldev/tramai/policy/identity/RuleId;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ldev/tramai/policy/evaluation/FactResolutionCode;Ldev/tramai/policy/identity/RuleId;Ljava/lang/String;)Ldev/tramai/policy/evaluation/EvaluationDiagnostic;
+	public static synthetic fun copy$default (Ldev/tramai/policy/evaluation/EvaluationDiagnostic;Ldev/tramai/policy/evaluation/FactResolutionCode;Ldev/tramai/policy/identity/RuleId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/evaluation/EvaluationDiagnostic;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ldev/tramai/policy/evaluation/FactResolutionCode;
+	public final fun getFactPath ()Ljava/lang/String;
+	public final fun getRuleId ()Ldev/tramai/policy/identity/RuleId;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/evaluation/EvaluationFailureCode : java/lang/Enum {
+	public static final field EVALUATION_LIMIT Ldev/tramai/policy/evaluation/EvaluationFailureCode;
+	public static final field INVALID_VALIDATED_POLICY Ldev/tramai/policy/evaluation/EvaluationFailureCode;
+	public static final field SCOPE_MISMATCH Ldev/tramai/policy/evaluation/EvaluationFailureCode;
+	public static final field SNAPSHOT_SCHEMA_MISMATCH Ldev/tramai/policy/evaluation/EvaluationFailureCode;
+	public static final field TARGET_MISMATCH Ldev/tramai/policy/evaluation/EvaluationFailureCode;
+	public static final field UNKNOWN_BOUNDARY Ldev/tramai/policy/evaluation/EvaluationFailureCode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/policy/evaluation/EvaluationFailureCode;
+	public static fun values ()[Ldev/tramai/policy/evaluation/EvaluationFailureCode;
+}
+
+public final class dev/tramai/policy/evaluation/FactResolutionCode : java/lang/Enum {
+	public static final field INVALID_FACT_TIMESTAMP Ldev/tramai/policy/evaluation/FactResolutionCode;
+	public static final field INVALID_FACT_VALUE Ldev/tramai/policy/evaluation/FactResolutionCode;
+	public static final field MISSING_FACT Ldev/tramai/policy/evaluation/FactResolutionCode;
+	public static final field MISSING_REQUIRED_FACT Ldev/tramai/policy/evaluation/FactResolutionCode;
+	public static final field OPTIONAL_VALUE_ABSENT Ldev/tramai/policy/evaluation/FactResolutionCode;
+	public static final field STALE_FACT Ldev/tramai/policy/evaluation/FactResolutionCode;
+	public static final field UNAUTHORIZED_PROVENANCE Ldev/tramai/policy/evaluation/FactResolutionCode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/policy/evaluation/FactResolutionCode;
+	public static fun values ()[Ldev/tramai/policy/evaluation/FactResolutionCode;
+}
+
+public abstract interface class dev/tramai/policy/evaluation/PolicyEvaluationResult {
+}
+
+public final class dev/tramai/policy/evaluation/PolicyEvaluationResult$Failed : dev/tramai/policy/evaluation/PolicyEvaluationResult {
+	public fun <init> (Ldev/tramai/policy/evaluation/EvaluationFailureCode;)V
+	public final fun component1 ()Ldev/tramai/policy/evaluation/EvaluationFailureCode;
+	public final fun copy (Ldev/tramai/policy/evaluation/EvaluationFailureCode;)Ldev/tramai/policy/evaluation/PolicyEvaluationResult$Failed;
+	public static synthetic fun copy$default (Ldev/tramai/policy/evaluation/PolicyEvaluationResult$Failed;Ldev/tramai/policy/evaluation/EvaluationFailureCode;ILjava/lang/Object;)Ldev/tramai/policy/evaluation/PolicyEvaluationResult$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ldev/tramai/policy/evaluation/EvaluationFailureCode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/evaluation/PolicyEvaluationResult$Indeterminate : dev/tramai/policy/evaluation/PolicyEvaluationResult {
+	public fun <init> (Ljava/util/Collection;)V
+	public final fun getDiagnostics ()Ljava/util/List;
+}
+
+public final class dev/tramai/policy/evaluation/PolicyEvaluationResult$Resolved : dev/tramai/policy/evaluation/PolicyEvaluationResult {
+	public fun <init> (Ljava/util/Collection;Ljava/util/Collection;)V
+	public final fun getConstraints ()Ljava/util/List;
+	public final fun getMatchedRuleIds ()Ljava/util/List;
+}
+
+public abstract interface class dev/tramai/policy/evaluation/PolicyEvaluator {
+	public abstract fun evaluate (Ldev/tramai/policy/validation/ValidatedPolicy;Ldev/tramai/policy/identity/EvaluationTarget;Ldev/tramai/policy/facts/TrustedFactSnapshot;)Ldev/tramai/policy/evaluation/PolicyEvaluationResult;
+}
+
+public final class dev/tramai/policy/evaluation/PolicyTruthValue : java/lang/Enum {
+	public static final field FALSE Ldev/tramai/policy/evaluation/PolicyTruthValue;
+	public static final field INDETERMINATE Ldev/tramai/policy/evaluation/PolicyTruthValue;
+	public static final field TRUE Ldev/tramai/policy/evaluation/PolicyTruthValue;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/policy/evaluation/PolicyTruthValue;
+	public static fun values ()[Ldev/tramai/policy/evaluation/PolicyTruthValue;
+}
+
+public final class dev/tramai/policy/evaluation/ResolvedDeny : dev/tramai/policy/evaluation/ResolvedPolicyConstraint {
+	public static final field INSTANCE Ldev/tramai/policy/evaluation/ResolvedDeny;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/evaluation/ResolvedObligation {
+	public fun <init> (Ldev/tramai/policy/identity/ObligationId;Ldev/tramai/policy/identity/CapabilityRef;Ljava/util/Map;)V
+	public final fun getCapability ()Ldev/tramai/policy/identity/CapabilityRef;
+	public final fun getId ()Ldev/tramai/policy/identity/ObligationId;
+	public final fun getParameters ()Ljava/util/Map;
+}
+
+public abstract interface class dev/tramai/policy/evaluation/ResolvedPolicyConstraint {
+}
+
+public final class dev/tramai/policy/evaluation/ResolvedPolicyValue {
+	public fun <init> (Ldev/tramai/policy/schema/PolicyType;Ljava/lang/Object;)V
+	public final fun getType ()Ldev/tramai/policy/schema/PolicyType;
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public final class dev/tramai/policy/evaluation/ResolvedRequireMinimization : dev/tramai/policy/evaluation/ResolvedPolicyConstraint {
+	public fun <init> (Ljava/util/Collection;)V
+	public final fun getObligations ()Ljava/util/List;
+}
+
 public final class dev/tramai/policy/expression/And : dev/tramai/policy/expression/PolicyExpression {
 	public fun <init> (Ljava/util/Collection;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -18,9 +124,9 @@ public final class dev/tramai/policy/expression/Equal : dev/tramai/policy/expres
 }
 
 public final class dev/tramai/policy/expression/FactRef : dev/tramai/policy/expression/PolicyExpression {
-	public fun <init> (Ldev/tramai/policy/model/FactId;Ldev/tramai/policy/schema/PolicyType;)V
+	public fun <init> (Ldev/tramai/policy/identity/FactId;Ldev/tramai/policy/schema/PolicyType;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getId ()Ldev/tramai/policy/model/FactId;
+	public final fun getId ()Ldev/tramai/policy/identity/FactId;
 	public fun getType ()Ldev/tramai/policy/schema/PolicyType;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -83,10 +189,10 @@ public final class dev/tramai/policy/expression/Or : dev/tramai/policy/expressio
 }
 
 public final class dev/tramai/policy/expression/OrderedComparison : dev/tramai/policy/expression/PolicyExpression {
-	public fun <init> (Ldev/tramai/policy/expression/PolicyExpression;Ldev/tramai/policy/expression/PolicyOperator;Ldev/tramai/policy/expression/PolicyExpression;)V
+	public fun <init> (Ldev/tramai/policy/expression/PolicyExpression;Ldev/tramai/policy/schema/PolicyOperator;Ldev/tramai/policy/expression/PolicyExpression;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLeft ()Ldev/tramai/policy/expression/PolicyExpression;
-	public final fun getOperator ()Ldev/tramai/policy/expression/PolicyOperator;
+	public final fun getOperator ()Ldev/tramai/policy/schema/PolicyOperator;
 	public final fun getRight ()Ldev/tramai/policy/expression/PolicyExpression;
 	public fun getType ()Ldev/tramai/policy/schema/PolicyType;
 	public fun hashCode ()I
@@ -97,61 +203,270 @@ public abstract interface class dev/tramai/policy/expression/PolicyExpression {
 	public abstract fun getType ()Ldev/tramai/policy/schema/PolicyType;
 }
 
-public final class dev/tramai/policy/expression/PolicyOperator : java/lang/Enum {
-	public static final field EQUAL Ldev/tramai/policy/expression/PolicyOperator;
-	public static final field GREATER_THAN Ldev/tramai/policy/expression/PolicyOperator;
-	public static final field GREATER_THAN_OR_EQUAL Ldev/tramai/policy/expression/PolicyOperator;
-	public static final field IN_SET Ldev/tramai/policy/expression/PolicyOperator;
-	public static final field IS_PRESENT Ldev/tramai/policy/expression/PolicyOperator;
-	public static final field LESS_THAN Ldev/tramai/policy/expression/PolicyOperator;
-	public static final field LESS_THAN_OR_EQUAL Ldev/tramai/policy/expression/PolicyOperator;
-	public static final field NOT_EQUAL Ldev/tramai/policy/expression/PolicyOperator;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public final fun getRequiresOrderedType ()Z
-	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/policy/expression/PolicyOperator;
-	public static fun values ()[Ldev/tramai/policy/expression/PolicyOperator;
+public abstract interface class dev/tramai/policy/facts/FactObservation {
+	public abstract fun getObservedAt ()Ljava/time/Instant;
+	public abstract fun getSource ()Ldev/tramai/policy/identity/FactSourceId;
 }
 
-public final class dev/tramai/policy/model/ArtifactDigest {
+public final class dev/tramai/policy/facts/FactObservation$Absent : dev/tramai/policy/facts/FactObservation {
+	public fun <init> (Ldev/tramai/policy/identity/FactSourceId;Ljava/time/Instant;)V
+	public fun getObservedAt ()Ljava/time/Instant;
+	public fun getSource ()Ldev/tramai/policy/identity/FactSourceId;
+}
+
+public final class dev/tramai/policy/facts/FactObservation$Present : dev/tramai/policy/facts/FactObservation {
+	public fun <init> (Ldev/tramai/policy/facts/PolicyFactValue;Ldev/tramai/policy/identity/FactSourceId;Ljava/time/Instant;)V
+	public final fun getFactValue ()Ldev/tramai/policy/facts/PolicyFactValue;
+	public fun getObservedAt ()Ljava/time/Instant;
+	public fun getSource ()Ldev/tramai/policy/identity/FactSourceId;
+}
+
+public final class dev/tramai/policy/facts/PolicyFactValue {
+	public fun <init> (Ldev/tramai/policy/schema/PolicyType;Ljava/lang/Object;)V
+	public final fun getType ()Ldev/tramai/policy/schema/PolicyType;
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public final class dev/tramai/policy/facts/TrustedFactSnapshot {
+	public static final field Companion Ldev/tramai/policy/facts/TrustedFactSnapshot$Companion;
+	public fun <init> (Ldev/tramai/policy/identity/PolicySchemaIdentity;Ldev/tramai/policy/identity/EvaluationTarget;Ljava/time/Instant;Ljava/util/Map;)V
+	public synthetic fun <init> (Ldev/tramai/policy/identity/PolicySchemaIdentity;Ldev/tramai/policy/identity/EvaluationTarget;Ljava/time/Instant;Ljava/util/Map;Ljava/util/Set;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final fun fromAuthenticatedHost (Ldev/tramai/policy/identity/PolicySchemaIdentity;Ldev/tramai/policy/identity/EvaluationTarget;Ljava/time/Instant;Ljava/util/Map;Ljava/util/function/BiPredicate;)Ldev/tramai/policy/facts/TrustedFactSnapshot;
+	public final fun getEntries ()Ljava/util/Map;
+	public final fun getEvaluationTime ()Ljava/time/Instant;
+	public final fun getSchemaIdentity ()Ldev/tramai/policy/identity/PolicySchemaIdentity;
+	public final fun getTarget ()Ldev/tramai/policy/identity/EvaluationTarget;
+	public final fun isSourceAuthenticated (Ldev/tramai/policy/identity/FactId;)Z
+}
+
+public final class dev/tramai/policy/facts/TrustedFactSnapshot$Companion {
+	public final fun fromAuthenticatedHost (Ldev/tramai/policy/identity/PolicySchemaIdentity;Ldev/tramai/policy/identity/EvaluationTarget;Ljava/time/Instant;Ljava/util/Map;Ljava/util/function/BiPredicate;)Ldev/tramai/policy/facts/TrustedFactSnapshot;
+}
+
+public final class dev/tramai/policy/identity/ArtifactDigest {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/ArtifactDigest;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/ArtifactDigest;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/ArtifactDigest;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/ArtifactDigest;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/ArtifactDigest;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/ArtifactDigest;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/tramai/policy/model/BoundaryId {
+public final class dev/tramai/policy/identity/BoundaryId {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/BoundaryId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/BoundaryId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/BoundaryId;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/BoundaryId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/BoundaryId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/BoundaryId;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/tramai/policy/model/CapabilityId {
+public final class dev/tramai/policy/identity/CapabilityId {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/CapabilityId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/CapabilityId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/CapabilityId;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/CapabilityId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/CapabilityId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/CapabilityId;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/tramai/policy/model/CapabilityRef {
-	public fun <init> (Ldev/tramai/policy/model/CapabilityId;)V
-	public final fun component1 ()Ldev/tramai/policy/model/CapabilityId;
-	public final fun copy (Ldev/tramai/policy/model/CapabilityId;)Ldev/tramai/policy/model/CapabilityRef;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/CapabilityRef;Ldev/tramai/policy/model/CapabilityId;ILjava/lang/Object;)Ldev/tramai/policy/model/CapabilityRef;
+public final class dev/tramai/policy/identity/CapabilityRef {
+	public fun <init> (Ldev/tramai/policy/identity/CapabilityId;)V
+	public final fun component1 ()Ldev/tramai/policy/identity/CapabilityId;
+	public final fun copy (Ldev/tramai/policy/identity/CapabilityId;)Ldev/tramai/policy/identity/CapabilityRef;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/CapabilityRef;Ldev/tramai/policy/identity/CapabilityId;ILjava/lang/Object;)Ldev/tramai/policy/identity/CapabilityRef;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getId ()Ldev/tramai/policy/model/CapabilityId;
+	public final fun getId ()Ldev/tramai/policy/identity/CapabilityId;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/EnumTypeId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/EnumTypeId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/EnumTypeId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/EnumTypeId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/EnumValueId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/EnumValueId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/EnumValueId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/EnumValueId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/EvaluationTarget {
+	public fun <init> (Ldev/tramai/policy/identity/PolicyScopeRef;Ldev/tramai/policy/identity/BoundaryId;)V
+	public final fun component1 ()Ldev/tramai/policy/identity/PolicyScopeRef;
+	public final fun component2 ()Ldev/tramai/policy/identity/BoundaryId;
+	public final fun copy (Ldev/tramai/policy/identity/PolicyScopeRef;Ldev/tramai/policy/identity/BoundaryId;)Ldev/tramai/policy/identity/EvaluationTarget;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/EvaluationTarget;Ldev/tramai/policy/identity/PolicyScopeRef;Ldev/tramai/policy/identity/BoundaryId;ILjava/lang/Object;)Ldev/tramai/policy/identity/EvaluationTarget;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBoundary ()Ldev/tramai/policy/identity/BoundaryId;
+	public final fun getScope ()Ldev/tramai/policy/identity/PolicyScopeRef;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/FactId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/FactId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/FactId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/FactId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/FactSourceId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/FactSourceId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/FactSourceId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/FactSourceId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/ObligationId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/ObligationId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/ObligationId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/ObligationId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/ParameterId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/ParameterId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/ParameterId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/ParameterId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/PolicyId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/PolicyId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/PolicyId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/PolicyId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/PolicyRevision {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/PolicyRevision;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/PolicyRevision;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/PolicyRevision;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/PolicySchemaIdentity {
+	public fun <init> (Ldev/tramai/policy/identity/SchemaId;Ldev/tramai/policy/identity/SchemaRevision;Ldev/tramai/policy/identity/ArtifactDigest;)V
+	public final fun component1 ()Ldev/tramai/policy/identity/SchemaId;
+	public final fun component2 ()Ldev/tramai/policy/identity/SchemaRevision;
+	public final fun component3 ()Ldev/tramai/policy/identity/ArtifactDigest;
+	public final fun copy (Ldev/tramai/policy/identity/SchemaId;Ldev/tramai/policy/identity/SchemaRevision;Ldev/tramai/policy/identity/ArtifactDigest;)Ldev/tramai/policy/identity/PolicySchemaIdentity;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/PolicySchemaIdentity;Ldev/tramai/policy/identity/SchemaId;Ldev/tramai/policy/identity/SchemaRevision;Ldev/tramai/policy/identity/ArtifactDigest;ILjava/lang/Object;)Ldev/tramai/policy/identity/PolicySchemaIdentity;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContentDigest ()Ldev/tramai/policy/identity/ArtifactDigest;
+	public final fun getId ()Ldev/tramai/policy/identity/SchemaId;
+	public final fun getRevision ()Ldev/tramai/policy/identity/SchemaRevision;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/PolicyScopeRef {
+	public fun <init> (Ldev/tramai/policy/identity/ScopeNamespace;Ldev/tramai/policy/identity/ScopeId;)V
+	public final fun component1 ()Ldev/tramai/policy/identity/ScopeNamespace;
+	public final fun component2 ()Ldev/tramai/policy/identity/ScopeId;
+	public final fun copy (Ldev/tramai/policy/identity/ScopeNamespace;Ldev/tramai/policy/identity/ScopeId;)Ldev/tramai/policy/identity/PolicyScopeRef;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/PolicyScopeRef;Ldev/tramai/policy/identity/ScopeNamespace;Ldev/tramai/policy/identity/ScopeId;ILjava/lang/Object;)Ldev/tramai/policy/identity/PolicyScopeRef;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ldev/tramai/policy/identity/ScopeId;
+	public final fun getNamespace ()Ldev/tramai/policy/identity/ScopeNamespace;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/RuleId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/RuleId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/RuleId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/RuleId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/SchemaId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/SchemaId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/SchemaId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/SchemaId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/SchemaRevision {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/SchemaRevision;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/SchemaRevision;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/SchemaRevision;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/ScopeId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/ScopeId;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/ScopeId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/ScopeId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/identity/ScopeNamespace {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/identity/ScopeNamespace;
+	public static synthetic fun copy$default (Ldev/tramai/policy/identity/ScopeNamespace;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/identity/ScopeNamespace;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -163,78 +478,12 @@ public final class dev/tramai/policy/model/Deny : dev/tramai/policy/model/Policy
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/tramai/policy/model/EnumTypeId {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/EnumTypeId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/EnumTypeId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/EnumTypeId;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/EnumValueId {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/EnumValueId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/EnumValueId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/EnumValueId;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/FactId {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/FactId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/FactId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/FactId;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/FactSourceId {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/FactSourceId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/FactSourceId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/FactSourceId;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/ObligationId {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/ObligationId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/ObligationId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/ObligationId;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class dev/tramai/policy/model/ObligationSpec {
-	public fun <init> (Ldev/tramai/policy/model/ObligationId;Ldev/tramai/policy/model/CapabilityRef;Ljava/util/Map;)V
+	public fun <init> (Ldev/tramai/policy/identity/ObligationId;Ldev/tramai/policy/identity/CapabilityRef;Ljava/util/Map;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArguments ()Ljava/util/Map;
-	public final fun getCapability ()Ldev/tramai/policy/model/CapabilityRef;
-	public final fun getId ()Ldev/tramai/policy/model/ObligationId;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/ParameterId {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/ParameterId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/ParameterId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/ParameterId;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
+	public final fun getCapability ()Ldev/tramai/policy/identity/CapabilityRef;
+	public final fun getId ()Ldev/tramai/policy/identity/ObligationId;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -243,74 +492,24 @@ public abstract interface class dev/tramai/policy/model/PolicyConstraint {
 }
 
 public final class dev/tramai/policy/model/PolicyDefinition {
-	public fun <init> (Ldev/tramai/policy/model/PolicyId;Ldev/tramai/policy/model/PolicyScopeRef;Ldev/tramai/policy/model/PolicyRevision;Ldev/tramai/policy/model/PolicySchemaIdentity;Ljava/util/Collection;)V
+	public fun <init> (Ldev/tramai/policy/identity/PolicyId;Ldev/tramai/policy/identity/PolicyScopeRef;Ldev/tramai/policy/identity/PolicyRevision;Ldev/tramai/policy/identity/PolicySchemaIdentity;Ljava/util/Collection;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getId ()Ldev/tramai/policy/model/PolicyId;
-	public final fun getRevision ()Ldev/tramai/policy/model/PolicyRevision;
+	public final fun getId ()Ldev/tramai/policy/identity/PolicyId;
+	public final fun getRevision ()Ldev/tramai/policy/identity/PolicyRevision;
 	public final fun getRules ()Ljava/util/List;
-	public final fun getSchemaIdentity ()Ldev/tramai/policy/model/PolicySchemaIdentity;
-	public final fun getScope ()Ldev/tramai/policy/model/PolicyScopeRef;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/PolicyId {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/PolicyId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/PolicyId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/PolicyId;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/PolicyRevision {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/PolicyRevision;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/PolicyRevision;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/PolicyRevision;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
+	public final fun getSchemaIdentity ()Ldev/tramai/policy/identity/PolicySchemaIdentity;
+	public final fun getScope ()Ldev/tramai/policy/identity/PolicyScopeRef;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/tramai/policy/model/PolicyRule {
-	public fun <init> (Ldev/tramai/policy/model/RuleId;Ldev/tramai/policy/model/BoundaryId;Ldev/tramai/policy/expression/PolicyExpression;Ljava/util/Collection;)V
+	public fun <init> (Ldev/tramai/policy/identity/RuleId;Ldev/tramai/policy/identity/BoundaryId;Ldev/tramai/policy/expression/PolicyExpression;Ljava/util/Collection;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBoundary ()Ldev/tramai/policy/model/BoundaryId;
+	public final fun getBoundary ()Ldev/tramai/policy/identity/BoundaryId;
 	public final fun getCondition ()Ldev/tramai/policy/expression/PolicyExpression;
 	public final fun getConstraints ()Ljava/util/List;
-	public final fun getId ()Ldev/tramai/policy/model/RuleId;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/PolicySchemaIdentity {
-	public fun <init> (Ldev/tramai/policy/model/SchemaId;Ldev/tramai/policy/model/SchemaRevision;Ldev/tramai/policy/model/ArtifactDigest;)V
-	public final fun component1 ()Ldev/tramai/policy/model/SchemaId;
-	public final fun component2 ()Ldev/tramai/policy/model/SchemaRevision;
-	public final fun component3 ()Ldev/tramai/policy/model/ArtifactDigest;
-	public final fun copy (Ldev/tramai/policy/model/SchemaId;Ldev/tramai/policy/model/SchemaRevision;Ldev/tramai/policy/model/ArtifactDigest;)Ldev/tramai/policy/model/PolicySchemaIdentity;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/PolicySchemaIdentity;Ldev/tramai/policy/model/SchemaId;Ldev/tramai/policy/model/SchemaRevision;Ldev/tramai/policy/model/ArtifactDigest;ILjava/lang/Object;)Ldev/tramai/policy/model/PolicySchemaIdentity;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getContentDigest ()Ldev/tramai/policy/model/ArtifactDigest;
-	public final fun getId ()Ldev/tramai/policy/model/SchemaId;
-	public final fun getRevision ()Ldev/tramai/policy/model/SchemaRevision;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/PolicyScopeRef {
-	public fun <init> (Ldev/tramai/policy/model/ScopeNamespace;Ldev/tramai/policy/model/ScopeId;)V
-	public final fun component1 ()Ldev/tramai/policy/model/ScopeNamespace;
-	public final fun component2 ()Ldev/tramai/policy/model/ScopeId;
-	public final fun copy (Ldev/tramai/policy/model/ScopeNamespace;Ldev/tramai/policy/model/ScopeId;)Ldev/tramai/policy/model/PolicyScopeRef;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/PolicyScopeRef;Ldev/tramai/policy/model/ScopeNamespace;Ldev/tramai/policy/model/ScopeId;ILjava/lang/Object;)Ldev/tramai/policy/model/PolicyScopeRef;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getId ()Ldev/tramai/policy/model/ScopeId;
-	public final fun getNamespace ()Ldev/tramai/policy/model/ScopeNamespace;
+	public final fun getId ()Ldev/tramai/policy/identity/RuleId;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -319,61 +518,6 @@ public final class dev/tramai/policy/model/RequireMinimization : dev/tramai/poli
 	public fun <init> (Ljava/util/Collection;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getObligations ()Ljava/util/List;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/RuleId {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/RuleId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/RuleId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/RuleId;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/SchemaId {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/SchemaId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/SchemaId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/SchemaId;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/SchemaRevision {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/SchemaRevision;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/SchemaRevision;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/SchemaRevision;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/ScopeId {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/ScopeId;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/ScopeId;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/ScopeId;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class dev/tramai/policy/model/ScopeNamespace {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Ldev/tramai/policy/model/ScopeNamespace;
-	public static synthetic fun copy$default (Ldev/tramai/policy/model/ScopeNamespace;Ljava/lang/String;ILjava/lang/Object;)Ldev/tramai/policy/model/ScopeNamespace;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -409,34 +553,31 @@ public final class dev/tramai/policy/schema/DurationPolicyType : java/lang/Enum,
 }
 
 public final class dev/tramai/policy/schema/EnumDescriptor {
-	public fun <init> (Ldev/tramai/policy/model/EnumTypeId;Ljava/util/Collection;)V
+	public fun <init> (Ldev/tramai/policy/identity/EnumTypeId;Ljava/util/Collection;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getId ()Ldev/tramai/policy/model/EnumTypeId;
+	public final fun getId ()Ldev/tramai/policy/identity/EnumTypeId;
 	public final fun getValueIds ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/tramai/policy/schema/EnumPolicyType : dev/tramai/policy/schema/PolicyType {
-	public fun <init> (Ldev/tramai/policy/model/EnumTypeId;)V
+	public fun <init> (Ldev/tramai/policy/identity/EnumTypeId;)V
 	public fun accepts (Ljava/lang/Object;)Z
-	public final fun component1 ()Ldev/tramai/policy/model/EnumTypeId;
-	public final fun copy (Ldev/tramai/policy/model/EnumTypeId;)Ldev/tramai/policy/schema/EnumPolicyType;
-	public static synthetic fun copy$default (Ldev/tramai/policy/schema/EnumPolicyType;Ldev/tramai/policy/model/EnumTypeId;ILjava/lang/Object;)Ldev/tramai/policy/schema/EnumPolicyType;
+	public final fun component1 ()Ldev/tramai/policy/identity/EnumTypeId;
+	public final fun copy (Ldev/tramai/policy/identity/EnumTypeId;)Ldev/tramai/policy/schema/EnumPolicyType;
+	public static synthetic fun copy$default (Ldev/tramai/policy/schema/EnumPolicyType;Ldev/tramai/policy/identity/EnumTypeId;ILjava/lang/Object;)Ldev/tramai/policy/schema/EnumPolicyType;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEnumTypeId ()Ldev/tramai/policy/model/EnumTypeId;
+	public final fun getEnumTypeId ()Ldev/tramai/policy/identity/EnumTypeId;
 	public fun getOrdered ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/tramai/policy/schema/FactValueRequirements {
-	public fun <init> (ZLdev/tramai/policy/schema/FreshnessRequirement;)V
-	public final fun component1 ()Z
-	public final fun component2 ()Ldev/tramai/policy/schema/FreshnessRequirement;
-	public final fun copy (ZLdev/tramai/policy/schema/FreshnessRequirement;)Ldev/tramai/policy/schema/FactValueRequirements;
-	public static synthetic fun copy$default (Ldev/tramai/policy/schema/FactValueRequirements;ZLdev/tramai/policy/schema/FreshnessRequirement;ILjava/lang/Object;)Ldev/tramai/policy/schema/FactValueRequirements;
+public final class dev/tramai/policy/schema/FactTrustRequirements {
+	public fun <init> (Ljava/util/Collection;ZLdev/tramai/policy/schema/FreshnessRequirement;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAcceptedSources ()Ljava/util/Set;
 	public final fun getFreshness ()Ldev/tramai/policy/schema/FreshnessRequirement;
 	public final fun getOptional ()Z
 	public fun hashCode ()I
@@ -482,10 +623,10 @@ public final class dev/tramai/policy/schema/IntegerPolicyType : java/lang/Enum, 
 }
 
 public final class dev/tramai/policy/schema/ObligationDescriptor {
-	public fun <init> (Ldev/tramai/policy/model/ObligationId;Ldev/tramai/policy/model/CapabilityRef;Ljava/util/Collection;Ljava/util/Collection;)V
+	public fun <init> (Ldev/tramai/policy/identity/ObligationId;Ldev/tramai/policy/identity/CapabilityRef;Ljava/util/Collection;Ljava/util/Collection;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCapability ()Ldev/tramai/policy/model/CapabilityRef;
-	public final fun getId ()Ldev/tramai/policy/model/ObligationId;
+	public final fun getCapability ()Ldev/tramai/policy/identity/CapabilityRef;
+	public final fun getId ()Ldev/tramai/policy/identity/ObligationId;
 	public final fun getParameters ()Ljava/util/List;
 	public final fun getSupportedBoundaries ()Ljava/util/Set;
 	public fun hashCode ()I
@@ -493,15 +634,15 @@ public final class dev/tramai/policy/schema/ObligationDescriptor {
 }
 
 public final class dev/tramai/policy/schema/ObligationParameterDescriptor {
-	public fun <init> (Ldev/tramai/policy/model/ParameterId;Ldev/tramai/policy/schema/PolicyType;Z)V
-	public synthetic fun <init> (Ldev/tramai/policy/model/ParameterId;Ldev/tramai/policy/schema/PolicyType;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ldev/tramai/policy/model/ParameterId;
+	public fun <init> (Ldev/tramai/policy/identity/ParameterId;Ldev/tramai/policy/schema/PolicyType;Z)V
+	public synthetic fun <init> (Ldev/tramai/policy/identity/ParameterId;Ldev/tramai/policy/schema/PolicyType;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/tramai/policy/identity/ParameterId;
 	public final fun component2 ()Ldev/tramai/policy/schema/PolicyType;
 	public final fun component3 ()Z
-	public final fun copy (Ldev/tramai/policy/model/ParameterId;Ldev/tramai/policy/schema/PolicyType;Z)Ldev/tramai/policy/schema/ObligationParameterDescriptor;
-	public static synthetic fun copy$default (Ldev/tramai/policy/schema/ObligationParameterDescriptor;Ldev/tramai/policy/model/ParameterId;Ldev/tramai/policy/schema/PolicyType;ZILjava/lang/Object;)Ldev/tramai/policy/schema/ObligationParameterDescriptor;
+	public final fun copy (Ldev/tramai/policy/identity/ParameterId;Ldev/tramai/policy/schema/PolicyType;Z)Ldev/tramai/policy/schema/ObligationParameterDescriptor;
+	public static synthetic fun copy$default (Ldev/tramai/policy/schema/ObligationParameterDescriptor;Ldev/tramai/policy/identity/ParameterId;Ldev/tramai/policy/schema/PolicyType;ZILjava/lang/Object;)Ldev/tramai/policy/schema/ObligationParameterDescriptor;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getId ()Ldev/tramai/policy/model/ParameterId;
+	public final fun getId ()Ldev/tramai/policy/identity/ParameterId;
 	public final fun getRequired ()Z
 	public final fun getType ()Ldev/tramai/policy/schema/PolicyType;
 	public fun hashCode ()I
@@ -512,40 +653,105 @@ public abstract interface class dev/tramai/policy/schema/OrderedPolicyType : dev
 }
 
 public final class dev/tramai/policy/schema/PolicyEnumValue {
-	public fun <init> (Ldev/tramai/policy/model/EnumTypeId;Ldev/tramai/policy/model/EnumValueId;)V
-	public final fun component1 ()Ldev/tramai/policy/model/EnumTypeId;
-	public final fun component2 ()Ldev/tramai/policy/model/EnumValueId;
-	public final fun copy (Ldev/tramai/policy/model/EnumTypeId;Ldev/tramai/policy/model/EnumValueId;)Ldev/tramai/policy/schema/PolicyEnumValue;
-	public static synthetic fun copy$default (Ldev/tramai/policy/schema/PolicyEnumValue;Ldev/tramai/policy/model/EnumTypeId;Ldev/tramai/policy/model/EnumValueId;ILjava/lang/Object;)Ldev/tramai/policy/schema/PolicyEnumValue;
+	public fun <init> (Ldev/tramai/policy/identity/EnumTypeId;Ldev/tramai/policy/identity/EnumValueId;)V
+	public final fun component1 ()Ldev/tramai/policy/identity/EnumTypeId;
+	public final fun component2 ()Ldev/tramai/policy/identity/EnumValueId;
+	public final fun copy (Ldev/tramai/policy/identity/EnumTypeId;Ldev/tramai/policy/identity/EnumValueId;)Ldev/tramai/policy/schema/PolicyEnumValue;
+	public static synthetic fun copy$default (Ldev/tramai/policy/schema/PolicyEnumValue;Ldev/tramai/policy/identity/EnumTypeId;Ldev/tramai/policy/identity/EnumValueId;ILjava/lang/Object;)Ldev/tramai/policy/schema/PolicyEnumValue;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEnumTypeId ()Ldev/tramai/policy/model/EnumTypeId;
-	public final fun getValueId ()Ldev/tramai/policy/model/EnumValueId;
+	public final fun getEnumTypeId ()Ldev/tramai/policy/identity/EnumTypeId;
+	public final fun getValueId ()Ldev/tramai/policy/identity/EnumValueId;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/tramai/policy/schema/PolicyFactDescriptor {
-	public fun <init> (Ldev/tramai/policy/model/FactId;Ldev/tramai/policy/schema/PolicyType;Ljava/util/Collection;Ldev/tramai/policy/schema/FactValueRequirements;Ljava/util/Collection;Ljava/util/Collection;)V
+	public fun <init> (Ldev/tramai/policy/identity/FactId;Ldev/tramai/policy/schema/PolicyType;Ldev/tramai/policy/schema/FactTrustRequirements;Ljava/util/Collection;Ljava/util/Collection;)V
+	public fun <init> (Ldev/tramai/policy/identity/FactId;Ldev/tramai/policy/schema/PolicyType;Ldev/tramai/policy/schema/FactTrustRequirements;Ljava/util/Collection;Ljava/util/Collection;Ldev/tramai/policy/schema/PolicyScalarBounds;)V
+	public synthetic fun <init> (Ldev/tramai/policy/identity/FactId;Ldev/tramai/policy/schema/PolicyType;Ldev/tramai/policy/schema/FactTrustRequirements;Ljava/util/Collection;Ljava/util/Collection;Ldev/tramai/policy/schema/PolicyScalarBounds;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAcceptedSources ()Ljava/util/Set;
 	public final fun getFreshness ()Ldev/tramai/policy/schema/FreshnessRequirement;
-	public final fun getId ()Ldev/tramai/policy/model/FactId;
+	public final fun getId ()Ldev/tramai/policy/identity/FactId;
 	public final fun getLegalOperators ()Ljava/util/Set;
 	public final fun getOptional ()Z
+	public final fun getScalarBounds ()Ldev/tramai/policy/schema/PolicyScalarBounds;
 	public final fun getSupportedBoundaries ()Ljava/util/Set;
+	public final fun getTrustRequirements ()Ldev/tramai/policy/schema/FactTrustRequirements;
 	public final fun getType ()Ldev/tramai/policy/schema/PolicyType;
-	public final fun getValueRequirements ()Ldev/tramai/policy/schema/FactValueRequirements;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/tramai/policy/schema/PolicyOperator : java/lang/Enum {
+	public static final field EQUAL Ldev/tramai/policy/schema/PolicyOperator;
+	public static final field GREATER_THAN Ldev/tramai/policy/schema/PolicyOperator;
+	public static final field GREATER_THAN_OR_EQUAL Ldev/tramai/policy/schema/PolicyOperator;
+	public static final field IN_SET Ldev/tramai/policy/schema/PolicyOperator;
+	public static final field IS_PRESENT Ldev/tramai/policy/schema/PolicyOperator;
+	public static final field LESS_THAN Ldev/tramai/policy/schema/PolicyOperator;
+	public static final field LESS_THAN_OR_EQUAL Ldev/tramai/policy/schema/PolicyOperator;
+	public static final field NOT_EQUAL Ldev/tramai/policy/schema/PolicyOperator;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getRequiresOrderedType ()Z
+	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/policy/schema/PolicyOperator;
+	public static fun values ()[Ldev/tramai/policy/schema/PolicyOperator;
+}
+
+public final class dev/tramai/policy/schema/PolicyScalarBounds {
+	public static final field Companion Ldev/tramai/policy/schema/PolicyScalarBounds$Companion;
+	public static final field HARD_MAX_DECIMAL_ABS_SCALE I
+	public static final field HARD_MAX_DECIMAL_PRECISION I
+	public static final field HARD_MAX_INTEGER_BITS I
+	public static final field HARD_MAX_STRING_UTF8_BYTES I
+	public fun <init> ()V
+	public fun <init> (IIIII)V
+	public synthetic fun <init> (IIIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun copy (IIIII)Ldev/tramai/policy/schema/PolicyScalarBounds;
+	public static synthetic fun copy$default (Ldev/tramai/policy/schema/PolicyScalarBounds;IIIIIILjava/lang/Object;)Ldev/tramai/policy/schema/PolicyScalarBounds;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxCanonicalDecimalAbsScale ()I
+	public final fun getMaxDecimalPrecision ()I
+	public final fun getMaxIntegerBits ()I
+	public final fun getMaxRawDecimalAbsScale ()I
+	public final fun getMaxStringUtf8Bytes ()I
+	public fun hashCode ()I
+	public final fun isNoLooserThan (Ldev/tramai/policy/schema/PolicyScalarBounds;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/schema/PolicyScalarBounds$Companion {
+	public final fun getDEFAULT ()Ldev/tramai/policy/schema/PolicyScalarBounds;
+}
+
 public final class dev/tramai/policy/schema/PolicySchema {
-	public fun <init> (Ldev/tramai/policy/model/PolicySchemaIdentity;Ljava/util/Collection;Ljava/util/Collection;Ljava/util/Collection;Ljava/util/Collection;)V
+	public fun <init> (Ldev/tramai/policy/identity/PolicySchemaIdentity;Ldev/tramai/policy/schema/PolicySchemaContent;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Ldev/tramai/policy/schema/PolicySchemaContent;
+	public final fun getEnums ()Ljava/util/List;
+	public final fun getFacts ()Ljava/util/List;
+	public final fun getIdentity ()Ldev/tramai/policy/identity/PolicySchemaIdentity;
+	public final fun getObligations ()Ljava/util/List;
+	public final fun getScalarBounds ()Ldev/tramai/policy/schema/PolicyScalarBounds;
+	public final fun getSupportedBoundaries ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/tramai/policy/schema/PolicySchemaContent {
+	public fun <init> (Ljava/util/Collection;Ljava/util/Collection;Ljava/util/Collection;Ljava/util/Collection;)V
+	public fun <init> (Ljava/util/Collection;Ljava/util/Collection;Ljava/util/Collection;Ljava/util/Collection;Ldev/tramai/policy/schema/PolicyScalarBounds;)V
+	public synthetic fun <init> (Ljava/util/Collection;Ljava/util/Collection;Ljava/util/Collection;Ljava/util/Collection;Ldev/tramai/policy/schema/PolicyScalarBounds;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnums ()Ljava/util/List;
 	public final fun getFacts ()Ljava/util/List;
-	public final fun getIdentity ()Ldev/tramai/policy/model/PolicySchemaIdentity;
 	public final fun getObligations ()Ljava/util/List;
+	public final fun getScalarBounds ()Ldev/tramai/policy/schema/PolicyScalarBounds;
 	public final fun getSupportedBoundaries ()Ljava/util/Set;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -564,5 +770,98 @@ public final class dev/tramai/policy/schema/StringPolicyType : java/lang/Enum, d
 	public fun toString ()Ljava/lang/String;
 	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/policy/schema/StringPolicyType;
 	public static fun values ()[Ldev/tramai/policy/schema/StringPolicyType;
+}
+
+public final class dev/tramai/policy/schema/factory/PolicySchemaFactory {
+	public static final field INSTANCE Ldev/tramai/policy/schema/factory/PolicySchemaFactory;
+	public static final fun create (Ldev/tramai/policy/identity/SchemaId;Ldev/tramai/policy/identity/SchemaRevision;Ldev/tramai/policy/schema/PolicySchemaContent;)Ldev/tramai/policy/schema/PolicySchema;
+}
+
+public final class dev/tramai/policy/validation/DiagnosticSeverity : java/lang/Enum {
+	public static final field ERROR Ldev/tramai/policy/validation/DiagnosticSeverity;
+	public static final field WARNING Ldev/tramai/policy/validation/DiagnosticSeverity;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/policy/validation/DiagnosticSeverity;
+	public static fun values ()[Ldev/tramai/policy/validation/DiagnosticSeverity;
+}
+
+public final class dev/tramai/policy/validation/PolicyValidationDiagnostic {
+	public fun <init> (Ldev/tramai/policy/validation/ValidationDiagnosticCode;Ljava/lang/String;Ldev/tramai/policy/validation/DiagnosticSeverity;Ldev/tramai/policy/identity/PolicyId;Ldev/tramai/policy/identity/RuleId;)V
+	public synthetic fun <init> (Ldev/tramai/policy/validation/ValidationDiagnosticCode;Ljava/lang/String;Ldev/tramai/policy/validation/DiagnosticSeverity;Ldev/tramai/policy/identity/PolicyId;Ldev/tramai/policy/identity/RuleId;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ldev/tramai/policy/validation/DiagnosticSeverity;
+	public final fun component4 ()Ldev/tramai/policy/identity/PolicyId;
+	public final fun component5 ()Ldev/tramai/policy/identity/RuleId;
+	public final fun copy (Ldev/tramai/policy/validation/ValidationDiagnosticCode;Ljava/lang/String;Ldev/tramai/policy/validation/DiagnosticSeverity;Ldev/tramai/policy/identity/PolicyId;Ldev/tramai/policy/identity/RuleId;)Ldev/tramai/policy/validation/PolicyValidationDiagnostic;
+	public static synthetic fun copy$default (Ldev/tramai/policy/validation/PolicyValidationDiagnostic;Ldev/tramai/policy/validation/ValidationDiagnosticCode;Ljava/lang/String;Ldev/tramai/policy/validation/DiagnosticSeverity;Ldev/tramai/policy/identity/PolicyId;Ldev/tramai/policy/identity/RuleId;ILjava/lang/Object;)Ldev/tramai/policy/validation/PolicyValidationDiagnostic;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getPolicyId ()Ldev/tramai/policy/identity/PolicyId;
+	public final fun getRuleId ()Ldev/tramai/policy/identity/RuleId;
+	public final fun getSafeMessage ()Ljava/lang/String;
+	public final fun getSeverity ()Ldev/tramai/policy/validation/DiagnosticSeverity;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/tramai/policy/validation/PolicyValidationResult {
+}
+
+public final class dev/tramai/policy/validation/PolicyValidationResult$Invalid : dev/tramai/policy/validation/PolicyValidationResult {
+	public fun <init> (Ljava/util/Collection;)V
+	public final fun getDiagnostics ()Ljava/util/List;
+}
+
+public final class dev/tramai/policy/validation/PolicyValidationResult$Valid : dev/tramai/policy/validation/PolicyValidationResult {
+	public fun <init> (Ldev/tramai/policy/validation/ValidatedPolicy;)V
+	public final fun getPolicy ()Ldev/tramai/policy/validation/ValidatedPolicy;
+}
+
+public abstract interface class dev/tramai/policy/validation/PolicyValidator {
+	public abstract fun validate (Ldev/tramai/policy/model/PolicyDefinition;Ldev/tramai/policy/validation/TrustedSchemaResolver;Ldev/tramai/policy/validation/TrustedCapabilityView;)Ldev/tramai/policy/validation/PolicyValidationResult;
+}
+
+public abstract interface class dev/tramai/policy/validation/TrustedCapabilityView {
+	public abstract fun supports (Ldev/tramai/policy/identity/CapabilityRef;Ldev/tramai/policy/identity/BoundaryId;)Z
+}
+
+public abstract interface class dev/tramai/policy/validation/TrustedSchemaResolver {
+	public abstract fun resolve (Ldev/tramai/policy/identity/PolicySchemaIdentity;)Ldev/tramai/policy/schema/PolicySchema;
+}
+
+public final class dev/tramai/policy/validation/ValidatedPolicy {
+	public static final field Companion Ldev/tramai/policy/validation/ValidatedPolicy$Companion;
+	public synthetic fun <init> (Ldev/tramai/policy/model/PolicyDefinition;Ldev/tramai/policy/schema/PolicySchema;Ldev/tramai/policy/identity/ArtifactDigest;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDefinition ()Ldev/tramai/policy/model/PolicyDefinition;
+	public final fun getPolicyDigest ()Ldev/tramai/policy/identity/ArtifactDigest;
+	public final fun getSchema ()Ldev/tramai/policy/schema/PolicySchema;
+}
+
+public final class dev/tramai/policy/validation/ValidatedPolicy$Companion {
+}
+
+public final class dev/tramai/policy/validation/ValidationDiagnosticCode : java/lang/Enum {
+	public static final field DUPLICATE_MEMBERSHIP_VALUE Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field DUPLICATE_RULE_ID Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field FACT_TYPE_MISMATCH Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field INVALID_EXPRESSION_STRUCTURE Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field INVALID_POLICY_LITERAL Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field MISSING_OBLIGATION_PARAMETER Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field OBLIGATION_PARAMETER_TYPE_MISMATCH Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field RESOURCE_LIMIT_EXCEEDED Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field SCHEMA_DIGEST_MISMATCH Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field SCHEMA_IDENTITY_MISMATCH Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field SCHEMA_NOT_FOUND Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field UNKNOWN_BOUNDARY Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field UNKNOWN_ENUM_VALUE Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field UNKNOWN_FACT Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field UNKNOWN_OBLIGATION Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field UNSUPPORTED_CAPABILITY Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static final field UNSUPPORTED_OPERATOR Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/tramai/policy/validation/ValidationDiagnosticCode;
+	public static fun values ()[Ldev/tramai/policy/validation/ValidationDiagnosticCode;
 }
 

@@ -4,41 +4,42 @@ import dev.tramai.policy.expression.And
 import dev.tramai.policy.expression.FactRef
 import dev.tramai.policy.expression.InSet
 import dev.tramai.policy.expression.Literal
-import dev.tramai.policy.expression.PolicyOperator
-import dev.tramai.policy.model.ArtifactDigest
-import dev.tramai.policy.model.BoundaryId
-import dev.tramai.policy.model.CapabilityId
-import dev.tramai.policy.model.CapabilityRef
+import dev.tramai.policy.identity.ArtifactDigest
+import dev.tramai.policy.identity.BoundaryId
+import dev.tramai.policy.identity.CapabilityId
+import dev.tramai.policy.identity.CapabilityRef
+import dev.tramai.policy.identity.EnumTypeId
+import dev.tramai.policy.identity.EnumValueId
+import dev.tramai.policy.identity.FactId
+import dev.tramai.policy.identity.FactSourceId
+import dev.tramai.policy.identity.ObligationId
+import dev.tramai.policy.identity.ParameterId
+import dev.tramai.policy.identity.PolicyId
+import dev.tramai.policy.identity.PolicyRevision
+import dev.tramai.policy.identity.PolicySchemaIdentity
+import dev.tramai.policy.identity.PolicyScopeRef
+import dev.tramai.policy.identity.RuleId
+import dev.tramai.policy.identity.SchemaId
+import dev.tramai.policy.identity.SchemaRevision
+import dev.tramai.policy.identity.ScopeId
+import dev.tramai.policy.identity.ScopeNamespace
 import dev.tramai.policy.model.Deny
-import dev.tramai.policy.model.EnumTypeId
-import dev.tramai.policy.model.EnumValueId
-import dev.tramai.policy.model.FactId
-import dev.tramai.policy.model.FactSourceId
-import dev.tramai.policy.model.ObligationId
 import dev.tramai.policy.model.ObligationSpec
-import dev.tramai.policy.model.ParameterId
 import dev.tramai.policy.model.PolicyDefinition
-import dev.tramai.policy.model.PolicyId
-import dev.tramai.policy.model.PolicyRevision
 import dev.tramai.policy.model.PolicyRule
-import dev.tramai.policy.model.PolicySchemaIdentity
-import dev.tramai.policy.model.PolicyScopeRef
 import dev.tramai.policy.model.RequireMinimization
-import dev.tramai.policy.model.RuleId
-import dev.tramai.policy.model.SchemaId
-import dev.tramai.policy.model.SchemaRevision
-import dev.tramai.policy.model.ScopeId
-import dev.tramai.policy.model.ScopeNamespace
 import dev.tramai.policy.schema.BooleanPolicyType
 import dev.tramai.policy.schema.EnumDescriptor
 import dev.tramai.policy.schema.EnumPolicyType
-import dev.tramai.policy.schema.FactValueRequirements
+import dev.tramai.policy.schema.FactTrustRequirements
 import dev.tramai.policy.schema.FreshnessRequirement
 import dev.tramai.policy.schema.ObligationDescriptor
 import dev.tramai.policy.schema.ObligationParameterDescriptor
 import dev.tramai.policy.schema.PolicyEnumValue
 import dev.tramai.policy.schema.PolicyFactDescriptor
+import dev.tramai.policy.schema.PolicyOperator
 import dev.tramai.policy.schema.PolicySchema
+import dev.tramai.policy.schema.PolicySchemaContent
 import dev.tramai.policy.schema.StringPolicyType
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -217,8 +218,7 @@ class PolicyModelImmutabilityContractTest {
             PolicyFactDescriptor(
                 FactId("data.classification"),
                 EnumPolicyType(EnumTypeId("classification")),
-                sourceSources,
-                FactValueRequirements(optional = true, freshness = FreshnessRequirement.None),
+                FactTrustRequirements(sourceSources, optional = true, freshness = FreshnessRequirement.None),
                 sourceFactBoundaries,
                 sourceOperators,
             )
@@ -250,7 +250,11 @@ class PolicyModelImmutabilityContractTest {
         val enums = mutableListOf(enum)
         val obligations = mutableListOf(obligation)
         val sourceSchemaBoundaries = linkedSetOf(boundary)
-        val schema = PolicySchema(schemaIdentity, sourceSchemaBoundaries, facts, enums, obligations)
+        val schema =
+            PolicySchema(
+                schemaIdentity,
+                PolicySchemaContent(sourceSchemaBoundaries, facts, enums, obligations),
+            )
 
         sourceSchemaBoundaries.clear()
         facts.clear()
@@ -310,8 +314,11 @@ class PolicyModelImmutabilityContractTest {
             PolicyFactDescriptor(
                 FactId("data.classification"),
                 EnumPolicyType(EnumTypeId("classification")),
-                listOf(FactSourceId("classifier")),
-                FactValueRequirements(optional = true, freshness = FreshnessRequirement.None),
+                FactTrustRequirements(
+                    listOf(FactSourceId("classifier")),
+                    optional = true,
+                    freshness = FreshnessRequirement.None,
+                ),
                 listOf(boundary),
                 listOf(PolicyOperator.EQUAL, PolicyOperator.IS_PRESENT),
             )
@@ -325,13 +332,22 @@ class PolicyModelImmutabilityContractTest {
             )
 
         assertThatThrownBy {
-            PolicySchema(schemaIdentity, listOf(boundary), listOf(fact, fact), listOf(enum), listOf(obligation))
+            PolicySchema(
+                schemaIdentity,
+                PolicySchemaContent(listOf(boundary), listOf(fact, fact), listOf(enum), listOf(obligation)),
+            )
         }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("fact identifiers")
         assertThatThrownBy {
-            PolicySchema(schemaIdentity, listOf(boundary), listOf(fact), listOf(enum, enum), listOf(obligation))
+            PolicySchema(
+                schemaIdentity,
+                PolicySchemaContent(listOf(boundary), listOf(fact), listOf(enum, enum), listOf(obligation)),
+            )
         }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("enum identifiers")
         assertThatThrownBy {
-            PolicySchema(schemaIdentity, listOf(boundary), listOf(fact), listOf(enum), listOf(obligation, obligation))
+            PolicySchema(
+                schemaIdentity,
+                PolicySchemaContent(listOf(boundary), listOf(fact), listOf(enum), listOf(obligation, obligation)),
+            )
         }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("obligation identifiers")
     }
 
@@ -395,8 +411,11 @@ class PolicyModelImmutabilityContractTest {
         PolicyFactDescriptor(
             FactId("data.classification"),
             EnumPolicyType(EnumTypeId("classification")),
-            listOf(FactSourceId("classifier")),
-            FactValueRequirements(optional = true, freshness = FreshnessRequirement.None),
+            FactTrustRequirements(
+                listOf(FactSourceId("classifier")),
+                optional = true,
+                freshness = FreshnessRequirement.None,
+            ),
             listOf(boundary),
             listOf(PolicyOperator.EQUAL, PolicyOperator.IS_PRESENT),
         )
