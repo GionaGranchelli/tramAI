@@ -16,6 +16,7 @@ import dev.tramai.policy.identity.FactId
 import dev.tramai.policy.identity.ObligationId
 import dev.tramai.policy.identity.RuleId
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
+import dev.tramai.policy.internal.canonical.PolicyScalarSemantics
 import dev.tramai.policy.internal.resource.PolicyResourceAccounting
 import dev.tramai.policy.internal.resource.PolicyResourceLimitException
 import dev.tramai.policy.model.Deny
@@ -88,9 +89,21 @@ public class TrustedSchemaPolicyValidator : PolicyValidator {
         schema: PolicySchema,
         capabilities: TrustedCapabilityView,
     ): PolicyValidationResult {
+        // Trusted schema structural protection first; an invalid schema yields no further checks.
+        try {
+            PolicyResourceAccounting.validateSchemaStructure(schema)
+        } catch (_: PolicyResourceLimitException) {
+            return PolicyValidationResult.Invalid(
+                listOf(PolicyValidationDiagnostic(RESOURCE_LIMIT_EXCEEDED, "schema", ERROR, definition.id)),
+            )
+        }
         val state = ValidationState(definition, schema, capabilities)
         state.checkSchemaIdentity()
-        state.checkResourceLimits()
+        // Policy resource protection second; a structural resource rejection stops all further
+        // processing so a rejected definition can never produce a ValidatedPolicy.
+        if (!state.checkResourceLimits()) {
+            return PolicyValidationResult.Invalid(state.diagnostics.sortedWith(DIAGNOSTIC_ORDER))
+        }
         val seenRuleIds = HashSet<RuleId>()
         for ((ruleIndex, rule) in definition.rules.withIndex()) {
             state.checkRule(rule, ruleIndex, seenRuleIds)
@@ -131,6 +144,12 @@ internal class ValidationState(
     val enumDescriptors: Map<EnumTypeId, EnumDescriptor> = schema.enums.associateBy { it.id }
     val obligationDescriptors: Map<ObligationId, ObligationDescriptor> = schema.obligations.associateBy { it.id }
 
+    /** The rule whose expression subtree is currently being validated; diagnostics attribute to it. */
+    var currentRule: PolicyRule? = null
+
+    val rule: PolicyRule
+        get() = currentRule ?: error("no rule under validation")
+
     fun checkSchemaIdentity() {
         if (schema.identity != definition.schemaIdentity) {
             diagnostics += diagnostic(SCHEMA_IDENTITY_MISMATCH, "schema")
@@ -140,14 +159,16 @@ internal class ValidationState(
         }
     }
 
-    fun checkResourceLimits() {
+    /** True when the definition passes structural and scalar-limit protection. */
+    fun checkResourceLimits(): Boolean =
         try {
             PolicyResourceAccounting.validateDefinitionStructure(definition)
             PolicyResourceAccounting.validateLiteralBounds(definition, schema)
+            true
         } catch (_: PolicyResourceLimitException) {
             diagnostics += diagnostic(RESOURCE_LIMIT_EXCEEDED, "definition")
+            false
         }
-    }
 
     fun checkRule(
         rule: PolicyRule,
@@ -155,6 +176,7 @@ internal class ValidationState(
         seenRuleIds: MutableSet<RuleId>,
     ) {
         val rulePath = "rules[$ruleIndex]"
+        currentRule = rule
         if (!seenRuleIds.add(rule.id)) {
             diagnostics += diagnostic(DUPLICATE_RULE_ID, rulePath, rule)
         }
@@ -303,7 +325,8 @@ internal class PolicyExpressionValidation(
                 state.diagnostics += state.diagnostic(UNKNOWN_ENUM_VALUE, path)
             }
         }
-        // Scalar literal bounds are enforced once over the whole definition in the resource phase.
+        // Scalar literal bounds are enforced once over the whole definition in the resource phase
+        // against the schema-wide bounds; per-fact bounds apply to supplied fact values at evaluation.
     }
 
     private fun validateFactRef(
@@ -317,6 +340,10 @@ internal class PolicyExpressionValidation(
         }
         if (descriptor.type != factRef.type) {
             state.diagnostics += state.diagnostic(FACT_TYPE_MISMATCH, path)
+        }
+        // A fact may only be referenced at a boundary the trusted schema declares for it.
+        if (state.rule.boundary !in descriptor.supportedBoundaries) {
+            state.diagnostics += state.diagnostic(UNKNOWN_BOUNDARY, path)
         }
     }
 
@@ -333,6 +360,22 @@ internal class PolicyExpressionValidation(
         }
         validate(left, "$path.left")
         validate(right, "$path.right")
+        requireOperator(PolicyOperator.EQUAL, left, path)
+        requireOperator(PolicyOperator.EQUAL, right, path)
+    }
+
+    /** The schema-declared legal-operator set must admit [operator] for every fact operand. */
+    private fun requireOperator(
+        operator: PolicyOperator,
+        operand: PolicyExpression<*>,
+        path: String,
+    ) {
+        if (operand is FactRef<*>) {
+            val descriptor = state.factDescriptors[operand.id]
+            if (descriptor != null && operator !in descriptor.legalOperators) {
+                state.diagnostics += state.diagnostic(UNSUPPORTED_OPERATOR, path)
+            }
+        }
     }
 
     private fun validateOrdered(
@@ -345,14 +388,8 @@ internal class PolicyExpressionValidation(
             return
         }
         validateBinaryBoolean(comparison.left, comparison.right, path)
-        for (operand in listOf(comparison.left, comparison.right)) {
-            if (operand is FactRef<*>) {
-                val descriptor = state.factDescriptors[operand.id]
-                if (descriptor != null && comparison.operator !in descriptor.legalOperators) {
-                    state.diagnostics += state.diagnostic(UNSUPPORTED_OPERATOR, path)
-                }
-            }
-        }
+        requireOperator(comparison.operator, comparison.left, path)
+        requireOperator(comparison.operator, comparison.right, path)
     }
 
     private fun validateInSet(
@@ -360,7 +397,7 @@ internal class PolicyExpressionValidation(
         path: String,
     ) {
         val subjectType = inferType(inSet.value)
-        val seen = HashSet<Any?>()
+        val seen = ArrayList<Any>()
         for ((index, member) in inSet.members.withIndex()) {
             if (!member.type.accepts(member.value)) {
                 state.diagnostics += state.diagnostic(INVALID_POLICY_LITERAL, "$path.members[$index]")
@@ -368,15 +405,19 @@ internal class PolicyExpressionValidation(
             if (subjectType != null && member.type != subjectType) {
                 state.diagnostics += state.diagnostic(FACT_TYPE_MISMATCH, path)
             }
-            if (!seen.add(member.value)) {
+            // Duplicate membership is judged by policy-semantic equality, not reference equality.
+            if (seen.any { PolicyScalarSemantics.semanticallyEqual(it, member.value, member.type) }) {
                 state.diagnostics +=
                     state.diagnostic(
                         dev.tramai.policy.validation.ValidationDiagnosticCode.DUPLICATE_MEMBERSHIP_VALUE,
                         path,
                     )
+            } else {
+                seen += member.value
             }
         }
         validate(inSet.value, "$path.value")
+        requireOperator(PolicyOperator.IN_SET, inSet.value, path)
     }
 
     private fun validateIsPresent(
@@ -390,6 +431,9 @@ internal class PolicyExpressionValidation(
         }
         if (!descriptor.optional || PolicyOperator.IS_PRESENT !in descriptor.legalOperators) {
             state.diagnostics += state.diagnostic(UNSUPPORTED_OPERATOR, path)
+        }
+        if (state.rule.boundary !in descriptor.supportedBoundaries) {
+            state.diagnostics += state.diagnostic(UNKNOWN_BOUNDARY, path)
         }
     }
 
