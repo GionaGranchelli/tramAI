@@ -827,6 +827,11 @@ public abstract interface class dev/tramai/policy/validation/TrustedCapabilityVi
 	public abstract fun supports (Ldev/tramai/policy/identity/CapabilityRef;Ldev/tramai/policy/identity/BoundaryId;)Z
 }
 
+public final class dev/tramai/policy/validation/TrustedSchemaPolicyValidator : dev/tramai/policy/validation/PolicyValidator {
+	public fun <init> ()V
+	public fun validate (Ldev/tramai/policy/model/PolicyDefinition;Ldev/tramai/policy/validation/TrustedSchemaResolver;Ldev/tramai/policy/validation/TrustedCapabilityView;)Ldev/tramai/policy/validation/PolicyValidationResult;
+}
+
 public abstract interface class dev/tramai/policy/validation/TrustedSchemaResolver {
 	public abstract fun resolve (Ldev/tramai/policy/identity/PolicySchemaIdentity;)Ldev/tramai/policy/schema/PolicySchema;
 }

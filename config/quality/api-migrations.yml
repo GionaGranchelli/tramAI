@@ -158,3 +158,10 @@ migrations:
     targetVersion: "0.7.0"
     rationale: "Record the PAC-2 shared bootstrap preview API transition for architecture verification, reconciled to the exact head dump: the shared contracts plus host-authenticated fact snapshot construction (fromAuthenticatedHost, isSourceAuthenticated); the policy module remains excluded from the 0.7 release."
     migration: "Preview consumers must update imports for policy identity types and recompile against the revised schema and shared contract constructors."
+
+  - module: ":tramai-policy"
+    fromSha256: "b98031cf4efeb4d5bc3eeac61cae4094d88dd77e4ff31435e33f6af1ddd2221a"
+    toSha256: "e7d260917d64077fbabd31e92feae238d4f7537d1054631ea27a13d831320542"
+    targetVersion: "0.7.0"
+    rationale: "PAC-2C adds the concrete trusted-schema validator (dev.tramai.policy.validation.TrustedSchemaPolicyValidator): validates an unvalidated PolicyDefinition against a caller-supplied trusted schema and capability view, enforcing structural, type, semantic and capability boundaries with deterministic content-safe diagnostics, and constructs ValidatedPolicy only on success. Purely additive public validator; the policy module remains excluded from the 0.7 release."
+    migration: "Additive. TrustedSchemaPolicyValidator is a new public PolicyValidator implementation; existing frozen validation contracts are unchanged. No consumer action required unless adopting the validator."
