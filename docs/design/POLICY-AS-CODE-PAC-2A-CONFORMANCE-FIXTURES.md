@@ -120,6 +120,8 @@ For every limit below, the exact maximum is accepted if all other rules pass; th
 | RL18 | Raw decimal `1E+1024` / `1E-1024`, including negative scale; normalized value remains within canonical bounds | Both exact raw scale boundaries accepted and encode/decode with unchanged semantics |
 | RL19 | Decimal `100E+1024` normalizes to scale `-1026`, beyond canonical absolute scale; corresponding negative-scale and positive-scale trailing-zero cases | Reject whenever normalized scale crosses the canonical bound; trailing zeros that normalize inward remain accepted |
 | RL20 | Decimal zero with raw scales `+1024` and `-1024`; decimal `1.0` versus `1.00` in equality and membership | Zero canonicalizes to coefficient `0`, scale `0`; equality and membership remain numerically equal |
+| RL21 | Host bounds raw scale 1, canonical scale 2 | Reject invalid host bounds before accepting policy or fact values |
+| RL22 | Host bounds raw scale 3, canonical scale 2; inputs `1.00`, `100`, `0.000`, `0.01`, and `1000` | First four normalize and revalidate under the same bounds; `1000` normalizes to scale -3 and is rejected |
 
 ## Codec contract fixtures (future PAC-2E)
 

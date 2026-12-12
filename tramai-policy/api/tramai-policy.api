@@ -228,11 +228,19 @@ public final class dev/tramai/policy/facts/PolicyFactValue {
 }
 
 public final class dev/tramai/policy/facts/TrustedFactSnapshot {
+	public static final field Companion Ldev/tramai/policy/facts/TrustedFactSnapshot$Companion;
 	public fun <init> (Ldev/tramai/policy/identity/PolicySchemaIdentity;Ldev/tramai/policy/identity/EvaluationTarget;Ljava/time/Instant;Ljava/util/Map;)V
+	public synthetic fun <init> (Ldev/tramai/policy/identity/PolicySchemaIdentity;Ldev/tramai/policy/identity/EvaluationTarget;Ljava/time/Instant;Ljava/util/Map;Ljava/util/Set;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final fun fromAuthenticatedHost (Ldev/tramai/policy/identity/PolicySchemaIdentity;Ldev/tramai/policy/identity/EvaluationTarget;Ljava/time/Instant;Ljava/util/Map;Ljava/util/function/BiPredicate;)Ldev/tramai/policy/facts/TrustedFactSnapshot;
 	public final fun getEntries ()Ljava/util/Map;
 	public final fun getEvaluationTime ()Ljava/time/Instant;
 	public final fun getSchemaIdentity ()Ldev/tramai/policy/identity/PolicySchemaIdentity;
 	public final fun getTarget ()Ldev/tramai/policy/identity/EvaluationTarget;
+	public final fun isSourceAuthenticated (Ldev/tramai/policy/identity/FactId;)Z
+}
+
+public final class dev/tramai/policy/facts/TrustedFactSnapshot$Companion {
+	public final fun fromAuthenticatedHost (Ldev/tramai/policy/identity/PolicySchemaIdentity;Ldev/tramai/policy/identity/EvaluationTarget;Ljava/time/Instant;Ljava/util/Map;Ljava/util/function/BiPredicate;)Ldev/tramai/policy/facts/TrustedFactSnapshot;
 }
 
 public final class dev/tramai/policy/identity/ArtifactDigest {

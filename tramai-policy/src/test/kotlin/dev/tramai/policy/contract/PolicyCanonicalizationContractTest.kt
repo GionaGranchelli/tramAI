@@ -34,6 +34,22 @@ import java.math.BigInteger
 
 class PolicyCanonicalizationContractTest {
     @Test
+    fun `direct canonicalization rejects an expanded shared graph before recursive encoding`() {
+        var expression: dev.tramai.policy.expression.PolicyExpression<Boolean> =
+            Literal(true, BooleanPolicyType.BOOLEAN)
+        repeat(16) { expression = And(listOf(expression, expression)) }
+        val definition =
+            policy(
+                schema().identity,
+                listOf(PolicyRule(RuleId("bounded"), BoundaryId("provider"), expression, emptyList())),
+            )
+        assertThatThrownBy { PolicyCanonicalization.policyContentBytes(definition) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { PolicyCanonicalization.policyArtifactBytes(definition) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
     fun `decimal policy equality and digest are numeric while structural equality preserves scale`() {
         val schema = schema()
         val oneScale = decimalPolicy(schema.identity, BigDecimal("1.0"))
@@ -133,6 +149,23 @@ class PolicyCanonicalizationContractTest {
     }
 
     @Test
+    fun `host decimal bounds preserve normalized values through revalidation`() {
+        assertThatThrownBy {
+            PolicyScalarBounds(maxRawDecimalAbsScale = 1, maxCanonicalDecimalAbsScale = 2)
+        }.isInstanceOf(IllegalArgumentException::class.java)
+
+        val bounds = PolicyScalarBounds(maxRawDecimalAbsScale = 3, maxCanonicalDecimalAbsScale = 2)
+        for (value in listOf(BigDecimal("1.00"), BigDecimal("100"), BigDecimal("0.000"), BigDecimal("0.01"))) {
+            val normalized = PolicyCanonicalization.normalizedDecimal(value, bounds)
+            assertThat(PolicyCanonicalization.normalizedDecimal(normalized, bounds)).isEqualTo(normalized)
+        }
+        assertThatThrownBy {
+            PolicyCanonicalization.normalizedDecimal(BigDecimal("1000"), bounds)
+        }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(PolicyCanonicalization.normalizedDecimal(BigDecimal("100"), bounds).scale()).isEqualTo(-2)
+    }
+
+    @Test
     fun `unpaired string surrogate is rejected as a policy scalar`() {
         assertThatThrownBy {
             PolicyCanonicalization.scalarValue("invalid\uD800", StringPolicyType.STRING)
@@ -159,6 +192,7 @@ class PolicyCanonicalizationContractTest {
         PolicyResourceAccounting.validateDefinitionStructure(definition)
         val artifactSize = PolicyCanonicalization.policyArtifactBytes(definition).size
 
+        assertThat(artifactSize).isEqualTo(2_900_358)
         assertThat(artifactSize).isLessThanOrEqualTo(PolicyResourceLimits.MAX_ARTIFACT_BYTES)
         assertThat(artifactSize).isGreaterThan(1_048_576)
     }

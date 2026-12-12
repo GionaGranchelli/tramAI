@@ -144,6 +144,8 @@ An empty resolved constraint set is neutral. It is not `ALLOW`, permission, a co
 
 The following numerical maxima are **provisional** until qualified against implementation behavior. They apply consistently to Kotlin DSL, programmatic and decoded authoring. An implementation may impose lower host-profile limits, never higher per-policy limits. Static validation/decoding bounds and evaluation cost are separate budgets.
 
+**Owner decision:** retain 50,000 expanded occurrences and raise the policy/schema artifact cap from 1 MiB to 4 MiB. The bootstrap qualification example, an AND of 49,999 Boolean literals plus its root, encodes to 2,900,358 bytes with its policy wrapper. It exceeds 1 MiB, so the former cap could not accommodate that representative occurrence boundary. This measurement is for that particular shape, not a guarantee that every policy at the occurrence limit fits. Fact snapshots remain capped at 1 MiB. These limits are provisional and establish no production latency or memory guarantee.
+
 | Resource | Hard maximum | Bound rationale / counting rule |
 |---|---:|---|
 | Canonical policy or schema artifact | 4,194,304 UTF-8 bytes each (4 MiB) | Bounds parser, memory and digest input; reject raw bytes before parsing and canonical output beyond cap |
@@ -158,6 +160,8 @@ The following numerical maxima are **provisional** until qualified against imple
 | Integer magnitude | 4,096 bits | `abs(value).bitLength <= 4096`, with zero bit length 0 |
 | Decimal raw input | Precision 256 digits; absolute `BigDecimal.scale` 1,024 | Check before normalization or numeric operations |
 | Decimal canonical value | Precision 256 digits; absolute normalized scale 1,024 | Check after trailing-zero normalization; an input whose normalization exceeds this bound is invalid |
+
+For every host schema and per-fact bound, the canonical absolute scale maximum must be no greater than the raw absolute scale maximum. This ensures an accepted normalized decimal remains valid as raw input when decoded. Both the raw input and normalized value must satisfy their respective bounds; trailing coefficient zeros may push the normalized scale beyond the canonical bound and cause rejection.
 
 ### Deterministic evaluator cost
 

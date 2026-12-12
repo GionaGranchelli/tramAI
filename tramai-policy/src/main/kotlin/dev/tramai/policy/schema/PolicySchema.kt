@@ -44,6 +44,9 @@ data class PolicyScalarBounds(
         require(maxDecimalPrecision in 1..HARD_MAX_DECIMAL_PRECISION)
         require(maxRawDecimalAbsScale in 0..HARD_MAX_DECIMAL_ABS_SCALE)
         require(maxCanonicalDecimalAbsScale in 0..HARD_MAX_DECIMAL_ABS_SCALE)
+        require(maxCanonicalDecimalAbsScale <= maxRawDecimalAbsScale) {
+            "Canonical decimal scale bound must not exceed the raw scale bound"
+        }
     }
 
     fun isNoLooserThan(other: PolicyScalarBounds): Boolean =

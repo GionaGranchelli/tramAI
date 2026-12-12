@@ -43,6 +43,8 @@ class PolicyPackageDependencyArchitectureTest {
         mapOf(
             "dev.tramai.policy.identity" to emptySet(),
             "dev.tramai.policy.internal.collections" to emptySet(),
+            "dev.tramai.policy.internal.budget" to
+                setOf("dev.tramai.policy.expression", "dev.tramai.policy.model", "dev.tramai.policy.schema"),
             "dev.tramai.policy.schema" to
                 setOf("dev.tramai.policy.identity", "dev.tramai.policy.internal.collections"),
             "dev.tramai.policy.schema.factory" to
@@ -67,6 +69,7 @@ class PolicyPackageDependencyArchitectureTest {
                 ),
             "dev.tramai.policy.internal.canonical" to
                 setOf(
+                    "dev.tramai.policy.internal.budget",
                     "dev.tramai.policy.identity",
                     "dev.tramai.policy.schema",
                     "dev.tramai.policy.expression",
@@ -97,12 +100,16 @@ class PolicyPackageDependencyArchitectureTest {
                     "dev.tramai.policy.identity",
                     "dev.tramai.policy.model",
                     "dev.tramai.policy.schema",
+                    "dev.tramai.policy.expression",
+                    "dev.tramai.policy.internal.canonical",
+                    "dev.tramai.policy.internal.resource",
                     "dev.tramai.policy.internal.collections",
                 ),
             "dev.tramai.policy.evaluation" to
                 setOf(
                     "dev.tramai.policy.identity",
                     "dev.tramai.policy.schema",
+                    "dev.tramai.policy.expression",
                     "dev.tramai.policy.model",
                     "dev.tramai.policy.facts",
                     "dev.tramai.policy.validation",
@@ -124,6 +131,7 @@ class PolicyPackageDependencyArchitectureTest {
                     "dev.tramai.policy.expression",
                     "dev.tramai.policy.model",
                     "dev.tramai.policy.internal.canonical",
+                    "dev.tramai.policy.internal.resource",
                 ),
         )
 

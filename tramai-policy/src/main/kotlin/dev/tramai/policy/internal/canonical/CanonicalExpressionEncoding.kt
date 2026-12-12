@@ -13,7 +13,6 @@ import dev.tramai.policy.expression.OrderedComparison
 import dev.tramai.policy.expression.PolicyExpression
 import dev.tramai.policy.identity.ArtifactDigest
 import dev.tramai.policy.identity.PolicySchemaIdentity
-import dev.tramai.policy.internal.canonical.PolicyCanonicalization.constraintOrderKey
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization.policyDigest
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization.scalarValue
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization.schemaDigest
@@ -53,11 +52,7 @@ internal fun constraintValue(constraint: PolicyConstraint): CanonicalJsonValue =
                 "kind" to canonicalText("REQUIRE_MINIMIZATION"),
                 "obligations" to
                     canonicalArray(
-                        constraint.obligations
-                            .sortedWith { left, right ->
-                                canonicalOrderKey(obligationValue(left))
-                                    .compareTo(canonicalOrderKey(obligationValue(right)))
-                            }.map(::obligationValue),
+                        sortCanonicalValues(constraint.obligations.map(::obligationValue)),
                     ),
             )
         }
@@ -117,9 +112,7 @@ internal fun expressionValue(expression: PolicyExpression<*>): CanonicalJsonValu
                 "value" to expressionValue(expression.value),
                 "members" to
                     canonicalArray(
-                        expression.members.map(::expressionValue).sortedWith { left, right ->
-                            canonicalOrderKey(left).compareTo(canonicalOrderKey(right))
-                        },
+                        sortCanonicalValues(expression.members.map(::expressionValue)),
                     ),
             )
         }

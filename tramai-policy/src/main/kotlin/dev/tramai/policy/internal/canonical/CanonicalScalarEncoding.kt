@@ -13,7 +13,6 @@ import dev.tramai.policy.expression.OrderedComparison
 import dev.tramai.policy.expression.PolicyExpression
 import dev.tramai.policy.identity.ArtifactDigest
 import dev.tramai.policy.identity.PolicySchemaIdentity
-import dev.tramai.policy.internal.canonical.PolicyCanonicalization.constraintOrderKey
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization.policyDigest
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization.scalarValue
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization.schemaDigest
@@ -58,6 +57,9 @@ internal fun sortedStrings(values: Collection<String>): List<CanonicalJsonValue>
     val sorted = values.sortedWith(::compareUtf8)
     return sorted.map(::canonicalText)
 }
+
+internal fun sortCanonicalValues(values: List<CanonicalJsonValue>): List<CanonicalJsonValue> =
+    values.map { canonicalOrderKey(it) to it }.sortedBy { it.first }.map { it.second }
 
 internal fun <T> compareByUtf8(selector: (T) -> String): Comparator<T> =
     Comparator { left, right ->

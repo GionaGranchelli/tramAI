@@ -43,6 +43,60 @@ import java.util.LinkedHashMap
 
 class TrustedFactSnapshotContractTest {
     @Test
+    fun `host authentication distinguishes labels for presence and absence`() {
+        val now = Instant.parse("2026-01-01T00:00:00Z")
+        val ledger = FactSourceId("ledger")
+        val present = FactObservation.Present(PolicyFactValue(StringPolicyType.STRING, "x"), ledger, now)
+        val observations =
+            mapOf(
+                FactId("present") to present,
+                FactId("absent") to FactObservation.Absent(ledger, now),
+            )
+        val unverified = snapshot(observations)
+        var hostCalls = 0
+        val verified =
+            TrustedFactSnapshot.fromAuthenticatedHost(
+                unverified.schemaIdentity,
+                unverified.target,
+                now,
+                observations,
+            ) { id, _ ->
+                hostCalls++
+                id == FactId("present")
+            }
+        assertThat(hostCalls).isEqualTo(2)
+        assertThat(unverified.isSourceAuthenticated(FactId("present"))).isFalse()
+        assertThat(verified.isSourceAuthenticated(FactId("present"))).isTrue()
+        assertThat(verified.isSourceAuthenticated(FactId("absent"))).isFalse()
+        assertThat(hostCalls).isEqualTo(2)
+        val absenceVerified =
+            TrustedFactSnapshot.fromAuthenticatedHost(
+                unverified.schemaIdentity,
+                unverified.target,
+                now,
+                observations,
+            ) { id, _ -> id == FactId("absent") }
+        assertThat(absenceVerified.isSourceAuthenticated(FactId("absent"))).isTrue()
+    }
+
+    @Test
+    fun `snapshot encoded byte ceiling accepts exact limit and rejects one byte more`() {
+        val boundary = BoundaryId("provider")
+        val now = Instant.parse("2026-01-01T00:00:00Z")
+        val schema = schemaFor(StringPolicyType.STRING, boundary)
+
+        fun encoded(length: Int): ByteArray =
+            canonicalFactSnapshotBytes(
+                snapshotWith(schema, boundary, PolicyFactValue(StringPolicyType.STRING, "x".repeat(length)), now),
+                schema,
+            )
+        val overhead = encoded(0).size
+        val payload = 1_048_576 - overhead
+        assertThat(encoded(payload)).hasSize(1_048_576)
+        assertThatThrownBy { encoded(payload + 1) }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
     fun `snapshot defensively copies entries and absent observation has no value member`() {
         val source = LinkedHashMap<FactId, FactObservation>()
         val absence = FactObservation.Absent(FactSourceId("approval-store"), Instant.parse("2026-01-01T00:00:00Z"))

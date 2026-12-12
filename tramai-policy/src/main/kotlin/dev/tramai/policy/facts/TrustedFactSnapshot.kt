@@ -56,29 +56,61 @@ sealed interface FactObservation {
     val source: FactSourceId
     val observedAt: Instant
 
-    /** The caller is the trusted host adapter and may construct this only after authenticating the source. */
+    /** A claimed source; construction alone does not authenticate it. */
     class Present(
         val factValue: PolicyFactValue,
         override val source: FactSourceId,
         override val observedAt: Instant,
     ) : FactObservation
 
-    /** Authoritative absence has provenance and time but deliberately carries no value slot. */
+    /** An absence claim has provenance and time but deliberately carries no value slot. */
     class Absent(
         override val source: FactSourceId,
         override val observedAt: Instant,
     ) : FactObservation
 }
 
-/** Immutable, exact-schema and exact-target fact input. Source authentication remains a host responsibility. */
-class TrustedFactSnapshot(
+/** Exact-schema and exact-target facts. Only the host factory establishes source authentication. */
+class TrustedFactSnapshot private constructor(
     val schemaIdentity: PolicySchemaIdentity,
     val target: EvaluationTarget,
     val evaluationTime: Instant,
     entries: Map<FactId, FactObservation>,
+    authenticated: Set<FactId>,
 ) {
+    constructor(
+        schemaIdentity: PolicySchemaIdentity,
+        target: EvaluationTarget,
+        evaluationTime: Instant,
+        entries: Map<FactId, FactObservation>,
+    ) : this(schemaIdentity, target, evaluationTime, entries, emptySet())
+
     val entries: Map<FactId, FactObservation> =
         immutableMap(entries, FactId::class.java, FactObservation::class.java, "TrustedFactSnapshot.entries")
+
+    /** Authentication is established only by the host adapter, not by a source label. */
+    private val authenticatedFacts: Set<FactId> = java.util.Collections.unmodifiableSet(HashSet(authenticated))
+
+    fun isSourceAuthenticated(factId: FactId): Boolean = factId in authenticatedFacts
+
+    companion object {
+        /**
+         * The trusted host authenticates each observation against its own sources before returning true.
+         * Source labels are claims, not evidence. This boundary does not isolate malicious same-process code.
+         */
+        @JvmStatic
+        fun fromAuthenticatedHost(
+            schemaIdentity: PolicySchemaIdentity,
+            target: EvaluationTarget,
+            evaluationTime: Instant,
+            entries: Map<FactId, FactObservation>,
+            authenticate: java.util.function.BiPredicate<FactId, FactObservation>,
+        ): TrustedFactSnapshot {
+            val snapshot = TrustedFactSnapshot(schemaIdentity, target, evaluationTime, entries)
+            val authenticated = snapshot.entries.filter { (id, value) -> authenticate.test(id, value) }.keys
+            return TrustedFactSnapshot(schemaIdentity, target, evaluationTime, snapshot.entries, authenticated)
+        }
+    }
 
     init {
         requireIdentifier(schemaIdentity.id.value)
@@ -170,6 +202,7 @@ internal fun canonicalFactSnapshotBytes(
             "evaluationTime" to instantValue(snapshot.evaluationTime),
             "entries" to canonicalArray(facts),
         ),
+        PolicyResourceLimits.MAX_SNAPSHOT_BYTES,
     )
 }
 

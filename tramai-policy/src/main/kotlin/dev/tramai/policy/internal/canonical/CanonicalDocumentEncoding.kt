@@ -13,7 +13,6 @@ import dev.tramai.policy.expression.OrderedComparison
 import dev.tramai.policy.expression.PolicyExpression
 import dev.tramai.policy.identity.ArtifactDigest
 import dev.tramai.policy.identity.PolicySchemaIdentity
-import dev.tramai.policy.internal.canonical.PolicyCanonicalization.constraintOrderKey
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization.policyDigest
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization.scalarValue
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization.schemaDigest
@@ -156,5 +155,5 @@ internal fun ruleValue(rule: PolicyRule): CanonicalJsonValue =
         "id" to canonicalText(rule.id.value),
         "boundary" to canonicalText(rule.boundary.value),
         "condition" to expressionValue(rule.condition),
-        "constraints" to canonicalArray(rule.constraints.sortedBy(::constraintOrderKey).map(::constraintValue)),
+        "constraints" to canonicalArray(sortCanonicalValues(rule.constraints.map(::constraintValue))),
     )

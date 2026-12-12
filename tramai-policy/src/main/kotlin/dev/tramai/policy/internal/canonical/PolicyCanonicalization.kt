@@ -13,6 +13,8 @@ import dev.tramai.policy.expression.OrderedComparison
 import dev.tramai.policy.expression.PolicyExpression
 import dev.tramai.policy.identity.ArtifactDigest
 import dev.tramai.policy.identity.PolicySchemaIdentity
+import dev.tramai.policy.internal.budget.checkExpressionBudget
+import dev.tramai.policy.internal.budget.checkSchemaBudget
 import dev.tramai.policy.model.Deny
 import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyConstraint
@@ -62,6 +64,7 @@ internal object PolicyCanonicalization {
     }
 
     fun schemaContentBytes(schema: PolicySchema): ByteArray {
+        checkSchemaBudget(schema)
         val canonicalValue = schemaValue(schema, includeDigest = false)
         return encodeCanonicalJson(canonicalValue)
     }
@@ -72,11 +75,13 @@ internal object PolicyCanonicalization {
     }
 
     fun schemaArtifactBytes(schema: PolicySchema): ByteArray {
+        checkSchemaBudget(schema)
         val canonicalValue = schemaValue(schema, includeDigest = true)
         return encodeCanonicalJson(canonicalValue)
     }
 
     fun policyContentBytes(definition: PolicyDefinition): ByteArray {
+        checkExpressionBudget(definition.rules)
         val canonicalValue = policyValue(definition, includeDigest = false)
         return encodeCanonicalJson(canonicalValue)
     }
@@ -85,13 +90,9 @@ internal object PolicyCanonicalization {
         ArtifactDigest(sha256Digest(POLICY_DOMAIN, policyContentBytes(definition)))
 
     fun policyArtifactBytes(definition: PolicyDefinition): ByteArray {
+        checkExpressionBudget(definition.rules)
         val canonicalValue = policyValue(definition, includeDigest = true)
         return encodeCanonicalJson(canonicalValue)
-    }
-
-    fun constraintOrderKey(constraint: PolicyConstraint): CanonicalOrderKey {
-        val canonicalValue = constraintValue(constraint)
-        return canonicalOrderKey(canonicalValue)
     }
 
     fun scalarValue(
