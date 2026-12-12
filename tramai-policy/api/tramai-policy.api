@@ -846,6 +846,17 @@ public final class dev/tramai/policy/schema/factory/PolicySchemaFactory {
 	public static final fun create (Ldev/tramai/policy/identity/SchemaId;Ldev/tramai/policy/identity/SchemaRevision;Ldev/tramai/policy/schema/PolicySchemaContent;)Ldev/tramai/policy/schema/PolicySchema;
 }
 
+public final class dev/tramai/policy/serialization/PolicyCodecException : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/tramai/policy/serialization/PolicyJsonCodec {
+	public fun <init> ()V
+	public final fun canonicalBytes (Ldev/tramai/policy/model/PolicyDefinition;)[B
+	public final fun decode ([B)Ldev/tramai/policy/model/PolicyDefinition;
+	public final fun encode (Ldev/tramai/policy/model/PolicyDefinition;)[B
+}
+
 public final class dev/tramai/policy/validation/DiagnosticSeverity : java/lang/Enum {
 	public static final field ERROR Ldev/tramai/policy/validation/DiagnosticSeverity;
 	public static final field WARNING Ldev/tramai/policy/validation/DiagnosticSeverity;
