@@ -106,22 +106,23 @@ internal class StrictJsonReader(
 
     private fun readObject(): Value.JsonObject {
         expect('{')
-        val fields = LinkedHashMap<String, Value>()
+        val fields = ArrayList<Pair<String, Value>>()
+        // Bounded O(1) duplicate-key lookup via a key set (avoids a linear rescan per key).
+        val seenKeys = HashSet<String>()
         skipWhitespace()
         if (peek() == '}') {
             position++
-            return Value.JsonObject(fields)
+            return Value.JsonObject(fields.toMap())
         }
         while (true) {
             skipWhitespace()
             val key = strings.readString()
-            // Bounded O(1) duplicate-key lookup; the map preserves canonical insertion order.
-            if (fields.containsKey(key)) {
+            if (!seenKeys.add(key)) {
                 fail("duplicate object key '$key'")
             }
             skipWhitespace()
             expect(':')
-            fields[key] = readValue()
+            fields += (key to readValue())
             skipWhitespace()
             when (peek()) {
                 ',' -> {
@@ -130,7 +131,7 @@ internal class StrictJsonReader(
 
                 '}' -> {
                     position++
-                    return Value.JsonObject(fields)
+                    return Value.JsonObject(fields.toMap())
                 }
 
                 else -> {

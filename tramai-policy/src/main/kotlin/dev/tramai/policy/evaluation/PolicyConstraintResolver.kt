@@ -63,16 +63,16 @@ internal class PolicyConstraintResolver(
         path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): ResolvedObligation {
-        val parameters = LinkedHashMap<ParameterId, ResolvedPolicyValue>()
+        val parameters = ArrayList<Pair<ParameterId, ResolvedPolicyValue>>()
         for ((parameterId, argument) in obligation.arguments.toSortedMap(compareBy { it.value })) {
             val type = inferType(argument)
             val argumentPath = "$path.${parameterId.value}"
             val value = resolveArgument(argument, context, argumentPath, type, diagnostics)
             if (value != null && type != null) {
-                parameters[parameterId] = ResolvedPolicyValue(type, value)
+                parameters += (parameterId to ResolvedPolicyValue(type, value))
             }
         }
-        return ResolvedObligation(obligation.id, obligation.capability, parameters)
+        return ResolvedObligation(obligation.id, obligation.capability, parameters.toMap())
     }
 
     /**
