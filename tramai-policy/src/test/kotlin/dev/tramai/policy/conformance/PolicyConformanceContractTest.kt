@@ -193,8 +193,9 @@ class PolicyConformanceContractTest {
         val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, agePresent(21)))
         // The false first operand short-circuits; the missing fact is never read, so no diagnostic.
         assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
-        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
-        assertThat((result as PolicyEvaluationResult.Resolved).constraints).isEmpty()
+        val resolved = result as PolicyEvaluationResult.Resolved
+        assertThat(resolved.matchedRuleIds).isEmpty()
+        assertThat(resolved.constraints).isEmpty()
     }
 
     @Test
