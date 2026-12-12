@@ -184,7 +184,7 @@ migrations:
 
   - module: ":tramai-security"
     fromSha256: "b1eda2a55ef16789a1e749b8e28ac4903e9d36c69bb9e60107d7083347ed8c57"
-    toSha256: "8ac950207d715f6ffe1644c6ac09a9746401ae9b027a336cff2c760e893a6754"
+    toSha256: "2723f0945a6e1e9b649694f2e4ebd5658677a7f148dbbe77526de6c7d497e2ab"
     targetVersion: "0.7.0"
     rationale: "Add GovernanceQueryService.fromAuditStore for scoped, audit-backed governance reads."
     migration: "Additive only; no consumer action required."
@@ -212,7 +212,7 @@ migrations:
 
   - module: ":tramai-persistence-jdbc"
     fromSha256: "cbe4baf35c332ea81aa5a58517960ea4e85bc7f6abf6cbaf443cb7878acb3578"
-    toSha256: "c63bf06b3197aeaee1f29f6e70a9302bb08e087bb88934cf1a3c1cbb15097a92"
+    toSha256: "4dae306cdb4e81ebdafa8b912338b70ad710358b929fc1b2759c77ffe6baf363"
     targetVersion: "0.7.0"
     rationale: "Add scoped dashboard trace and bounded inspection support."
     migration: "Apply the documented JDBC telemetry migrations when using durable trace storage; existing inspection remains opt-in."

@@ -9,6 +9,7 @@ import dev.tramai.orchestration.WorkflowCheckpointCatalog
 import dev.tramai.orchestration.WorkflowCheckpointPageCapacityException
 import dev.tramai.orchestration.WorkflowCheckpointPageQuery
 import dev.tramai.orchestration.WorkflowCheckpointRecoveryFilter
+import dev.tramai.orchestration.WorkflowCheckpointStore
 import dev.tramai.orchestration.boundedCheckpointCatalog
 import dev.tramai.spring.sovereign.ops.OperatorAuthority
 import kotlinx.coroutines.runBlocking
@@ -31,8 +32,9 @@ internal class RunExplorerRestController(
     checkpointCatalogs: ObjectProvider<WorkflowCheckpointCatalog>,
     @Suppress("UNUSED_PARAMETER") workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
     stepEventStores: ObjectProvider<WorkflowTraceEventStore>? = null,
+    private val checkpointStores: ObjectProvider<WorkflowCheckpointStore>? = null,
 ) {
-    private val checkpointCatalog = checkpointCatalogs.ifAvailable
+    private val catalogs = checkpointCatalogs
 
     @GetMapping
     fun listRuns(
@@ -42,7 +44,7 @@ internal class RunExplorerRestController(
         authority: OperatorAuthority,
         @RequestParam(defaultValue = "0") offset: Int = 0,
     ): ResponseEntity<Any> {
-        val catalog = boundedCheckpointCatalog(checkpointCatalog)
+        val catalog = boundedCheckpointCatalog(checkpointCatalog())
         return when {
             !authority.holds(OperatorCapability.INSPECT_GOVERNANCE) -> {
                 ResponseEntity.status(HttpStatus.FORBIDDEN).body(
@@ -61,6 +63,16 @@ internal class RunExplorerRestController(
             }
         }
     }
+
+    private fun checkpointCatalog(): WorkflowCheckpointCatalog? =
+        catalogs.ifUnique ?: run {
+            // Instantiate an interface-declared host store before discovering its runtime catalog type.
+            checkpointStores?.ifUnique
+            catalogs.ifUnique ?: catalogs.stream().toList().let { candidates ->
+                val overrides = candidates.filterNot { it is WorkflowCheckpointStore }
+                if (overrides.isEmpty()) candidates.singleOrNull() else overrides.singleOrNull()
+            }
+        }
 
     private fun queryPage(
         catalog: BoundedWorkflowCheckpointCatalog,

@@ -1,7 +1,9 @@
 package dev.tramai.security.timeline
 
+import dev.tramai.core.identity.GovernedRunIdentity
 import dev.tramai.core.observation.attempt.AttemptHistory
 import dev.tramai.core.observation.attempt.AttemptObservationStore
+import dev.tramai.core.observation.attempt.GovernedAttemptObservationStore
 import dev.tramai.core.observation.attempt.ModelAttemptObservation
 import dev.tramai.security.governance.query.GovernanceQueryService
 
@@ -16,9 +18,33 @@ import dev.tramai.security.governance.query.GovernanceQueryService
 internal class StoreBackedSemanticTimelineQuery(
     private val attempts: AttemptObservationStore,
     private val governance: GovernanceQueryService?,
-) : SemanticTimelineQuery {
+) : GovernedSemanticTimelineQuery {
     override fun timeline(request: TimelineRequest): SemanticTimeline {
         val history = attempts.findByWorkflowRun(request.workflowRunId)
+        return project(request, history)
+    }
+
+    override fun governedTimeline(
+        request: TimelineRequest,
+        identity: GovernedRunIdentity,
+    ): SemanticTimeline {
+        val scope = request.governanceScope
+        require(
+            identity.runId.value == request.workflowRunId && scope != null &&
+                identity.deployment.workloadId.value == scope.workloadId &&
+                identity.deployment.environmentId.value == scope.environmentId &&
+                identity.deployment.deploymentId.value == scope.deploymentId,
+        ) { "timeline-governed-scope-mismatch" }
+        val history =
+            (attempts as? GovernedAttemptObservationStore)?.findByGovernedRun(identity)
+                ?: AttemptHistory.Uninstrumented
+        return project(request, history)
+    }
+
+    private fun project(
+        request: TimelineRequest,
+        history: AttemptHistory,
+    ): SemanticTimeline {
         val recorded = history.recordedAttempts()
         // A store may hand back the same (invocationId, attempt) twice; usage must not be inflated
         // by that, and neither may the invocation be listed twice.

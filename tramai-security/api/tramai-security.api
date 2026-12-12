@@ -1666,6 +1666,10 @@ public final class dev/tramai/security/timeline/GovernanceSection$UnsupportedFor
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class dev/tramai/security/timeline/GovernedSemanticTimelineQuery : dev/tramai/security/timeline/SemanticTimelineQuery {
+	public abstract fun governedTimeline (Ldev/tramai/security/timeline/TimelineRequest;Ldev/tramai/core/identity/GovernedRunIdentity;)Ldev/tramai/security/timeline/SemanticTimeline;
+}
+
 public final class dev/tramai/security/timeline/InvocationTimeline {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
 	public final fun component1 ()Ljava/lang/String;

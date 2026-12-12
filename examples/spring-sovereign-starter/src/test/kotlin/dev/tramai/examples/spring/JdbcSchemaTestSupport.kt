@@ -29,6 +29,7 @@ object JdbcSchemaTestSupport {
             "/tramai/persistence/jdbc/postgres/V10__approval_actor_provenance.sql",
             "/tramai/persistence/jdbc/postgres/V11__model_attempt_step_attribution.sql",
             "/tramai/persistence/jdbc/postgres/V12__workflow_trace_events.sql",
+            "/tramai/persistence/jdbc/postgres/V13__model_attempt_governed_scope.sql",
         )
 
     /**

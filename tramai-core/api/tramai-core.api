@@ -1145,6 +1145,9 @@ public final class dev/tramai/core/identity/GovernedRunIdentity {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/tramai/core/identity/GovernedRunSuppressionScope$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
 public final class dev/tramai/core/identity/RunId {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
@@ -2066,12 +2069,21 @@ public final class dev/tramai/core/observation/attempt/AttemptRecordingObserver 
 	public fun recording (Ldev/tramai/core/observation/OperationCallContext;Ldev/tramai/core/observation/OperationObservation;Ldev/tramai/core/observation/AttemptIdentity;)Ldev/tramai/core/observation/OperationObservation;
 }
 
-public final class dev/tramai/core/observation/attempt/InMemoryAttemptObservationStore : dev/tramai/core/observation/attempt/AttemptObservationStore {
+public abstract interface class dev/tramai/core/observation/attempt/GovernedAttemptObservationStore : dev/tramai/core/observation/attempt/StepAttributedAttemptObservationStore {
+	public abstract fun appendGoverned (Ldev/tramai/core/observation/attempt/ModelAttemptObservation;Ljava/lang/String;Ldev/tramai/core/identity/GovernedRunIdentity;)Ldev/tramai/core/observation/attempt/AttemptAppendOutcome;
+	public abstract fun findByGovernedRun (Ldev/tramai/core/identity/GovernedRunIdentity;)Ldev/tramai/core/observation/attempt/AttemptHistory;
+}
+
+public final class dev/tramai/core/observation/attempt/InMemoryAttemptObservationStore : dev/tramai/core/observation/attempt/AttemptObservationStore, dev/tramai/core/observation/attempt/GovernedAttemptObservationStore {
 	public fun <init> ()V
 	public final fun all ()Ljava/util/List;
 	public fun append (Ldev/tramai/core/observation/attempt/ModelAttemptObservation;)Ldev/tramai/core/observation/attempt/AttemptAppendOutcome;
+	public fun appendAttributed (Ldev/tramai/core/observation/attempt/ModelAttemptObservation;Ljava/lang/String;)Ldev/tramai/core/observation/attempt/AttemptAppendOutcome;
+	public fun appendGoverned (Ldev/tramai/core/observation/attempt/ModelAttemptObservation;Ljava/lang/String;Ldev/tramai/core/identity/GovernedRunIdentity;)Ldev/tramai/core/observation/attempt/AttemptAppendOutcome;
+	public fun findByGovernedRun (Ldev/tramai/core/identity/GovernedRunIdentity;)Ldev/tramai/core/observation/attempt/AttemptHistory;
 	public fun findByInvocation (Ljava/lang/String;)Ldev/tramai/core/observation/attempt/AttemptHistory;
 	public fun findByWorkflowRun (Ljava/lang/String;)Ldev/tramai/core/observation/attempt/AttemptHistory;
+	public fun findStepExecutionId (Ljava/lang/String;I)Ljava/lang/String;
 }
 
 public final class dev/tramai/core/observation/attempt/InMemoryTracePayloadStore : dev/tramai/core/observation/attempt/ScopedTracePayloadStore {
@@ -2618,6 +2630,12 @@ public final class dev/tramai/core/observation/event/RuntimeMetrics {
 }
 
 public abstract interface annotation class dev/tramai/core/observation/secondary/ExperimentalTramaiInternalApi : java/lang/annotation/Annotation {
+}
+
+public final class dev/tramai/core/observation/workflow/GovernedTraceAttribution {
+	public static final field INSTANCE Ldev/tramai/core/observation/workflow/GovernedTraceAttribution;
+	public final fun matches (Ldev/tramai/core/observation/workflow/WorkflowTraceEvent;Ldev/tramai/core/identity/GovernedRunIdentity;)Z
+	public final fun metadata (Ldev/tramai/core/identity/GovernedRunIdentity;)Ljava/util/Map;
 }
 
 public final class dev/tramai/core/observation/workflow/WorkflowTraceEvent {

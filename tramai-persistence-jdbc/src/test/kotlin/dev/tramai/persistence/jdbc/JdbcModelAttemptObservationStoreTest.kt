@@ -153,6 +153,61 @@ class JdbcModelAttemptObservationStoreTest {
     }
 
     @Test
+    fun `governed reads isolate workloads sharing a run id and omit legacy rows after restart`() {
+        fun identity(workload: String) =
+            dev.tramai.core.identity.GovernedRunIdentity(
+                deployment =
+                    dev.tramai.core.identity.WorkloadDeploymentIdentity(
+                        workloadId =
+                            dev.tramai.core.identity
+                                .WorkloadId(workload),
+                        configuration =
+                            dev.tramai.core.identity.WorkloadConfigurationIdentity(
+                                id =
+                                    dev.tramai.core.identity
+                                        .ConfigurationId("cfg"),
+                                version =
+                                    dev.tramai.core.identity
+                                        .ConfigurationVersion("1"),
+                            ),
+                        environmentId =
+                            dev.tramai.core.identity
+                                .EnvironmentId("prod"),
+                        deploymentId =
+                            dev.tramai.core.identity
+                                .DeploymentId("east"),
+                    ),
+                runId =
+                    dev.tramai.core.identity
+                        .RunId("run-1"),
+            )
+        val first = identity("claims")
+        val other = identity("payments")
+        store().appendGoverned(observation(invocationId = "claims-inv"), "step-a", first)
+        store().appendGoverned(observation(invocationId = "payments-inv"), "step-b", other)
+        store().append(observation(invocationId = "legacy-inv"))
+        assertThat(attempts(store().findByGovernedRun(first)).map { it.invocationId }).containsExactly("claims-inv")
+        assertThat(attempts(store().findByGovernedRun(other)).map { it.invocationId }).containsExactly("payments-inv")
+        assertThat(
+            attempts(
+                store().findByGovernedRun(
+                    first.copy(
+                        deployment =
+                            first.deployment.copy(
+                                configuration =
+                                    first.deployment.configuration.copy(
+                                        version =
+                                            dev.tramai.core.identity
+                                                .ConfigurationVersion("2"),
+                                    ),
+                            ),
+                    ),
+                ),
+            ),
+        ).isEmpty()
+    }
+
+    @Test
     fun `attempts of one invocation are ordered and distinct attempts are both kept`() {
         val store = store()
         store.append(observation(attempt = 1, outcome = AttemptOutcome.SUCCEEDED))
@@ -200,6 +255,7 @@ class JdbcModelAttemptObservationStoreTest {
                         "V10__approval_actor_provenance.sql",
                         "V11__model_attempt_step_attribution.sql",
                         "V12__workflow_trace_events.sql",
+                        "V13__model_attempt_governed_scope.sql",
                     )
                 for (migration in migrations) {
                     val sql =

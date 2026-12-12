@@ -322,8 +322,15 @@ class RunExplorerAndSpanProjectionControllerTest {
         val second = first.copy(invocationId = "inv-2")
         val store =
             InMemoryStepAttributedAttemptObservationStore().apply {
-                append(first)
-                append(second)
+                val governed =
+                    dev.tramai.core.identity
+                        .GovernedRunIdentity(
+                            identity,
+                            dev.tramai.core.identity
+                                .RunId("run-42"),
+                        )
+                appendGoverned(first, null, governed)
+                appendGoverned(second, null, governed)
             }
         val bf = StaticListableBeanFactory()
         bf.addBean(
@@ -360,6 +367,58 @@ class RunExplorerAndSpanProjectionControllerTest {
     }
 
     @Test
+    fun `same run id across workloads cannot contaminate authorized spans`() {
+        val own =
+            dev.tramai.core.identity
+                .GovernedRunIdentity(
+                    identity,
+                    dev.tramai.core.identity
+                        .RunId("run-42"),
+                )
+        val foreign = own.copy(deployment = identity.copy(workloadId = WorkloadId("other")))
+        val attempts =
+            InMemoryStepAttributedAttemptObservationStore().apply {
+                appendGoverned(sampleAttempt1(), "own-step", own)
+                appendGoverned(sampleAttempt1().copy(invocationId = "foreign-inv"), "foreign-step", foreign)
+                append(sampleAttempt1().copy(invocationId = "legacy-inv"))
+            }
+        val events = crossScopeEvents(foreign)
+        val beans = StaticListableBeanFactory()
+        beans.addBean(
+            "timeline",
+            SemanticTimelineQuery.of(
+                attempts,
+                GovernanceQueryService {
+                    GovernanceQueryResult.Found(governanceProjection())
+                },
+            ),
+        )
+        beans.addBean("workloads", workloadQueries())
+        beans.addBean("attempts", attempts)
+        beans.addBean("events", events)
+        val inspection =
+            GovernanceInspectionRestController(
+                beans.getBeanProvider(GovernanceQueryService::class.java),
+                beans.getBeanProvider(SemanticTimelineQuery::class.java),
+                beans.getBeanProvider(dev.tramai.security.reconstruction.EvidenceBackedReconstructor::class.java),
+                beans.getBeanProvider(WorkloadControlPlaneQueries::class.java),
+            )
+        val controller =
+            TraceSpanProjectionController(
+                inspection,
+                beans.getBeanProvider(SemanticTimelineQuery::class.java),
+                beans.getBeanProvider(WorkloadControlPlaneQueries::class.java),
+                beans.getBeanProvider(WorkflowTraceEventStore::class.java),
+                beans.getBeanProvider(AttemptObservationStore::class.java),
+            )
+        val response = controller.spans("run-42", "claims", "prod", "east", "cfg", "1", inspectAuthority)
+        assertEquals(HttpStatus.OK, response.statusCode)
+        val spans = (response.body as TraceSpanResponse).spans
+        assertTrue(spans.any { it.spanId.contains("inv-1") })
+        assertTrue(spans.none { it.spanId.contains("foreign") || it.spanId.contains("legacy") })
+    }
+
+    @Test
     fun `spans projects hierarchical spans and retry edges for governed run`() {
         val bf = StaticListableBeanFactory()
         val obs1 = sampleAttempt1()
@@ -378,8 +437,15 @@ class RunExplorerAndSpanProjectionControllerTest {
             )
         val store =
             InMemoryStepAttributedAttemptObservationStore().apply {
-                appendAttributed(obs1, "step-2")
-                appendAttributed(obs2, "step-2")
+                val governed =
+                    dev.tramai.core.identity
+                        .GovernedRunIdentity(
+                            identity,
+                            dev.tramai.core.identity
+                                .RunId("run-42"),
+                        )
+                appendGoverned(obs1, "step-2", governed)
+                appendGoverned(obs2, "step-2", governed)
             }
         val traceStore = reimbursementTraceEvents()
         val governance = GovernanceQueryService { GovernanceQueryResult.Found(governanceProjection()) }
@@ -412,6 +478,21 @@ class RunExplorerAndSpanProjectionControllerTest {
         val deniedRes = spanController.spans("run-42", "claims", "prod", "east", "cfg", "1", emptyAuthority)
         assertEquals(HttpStatus.FORBIDDEN, deniedRes.statusCode)
     }
+
+    private fun crossScopeEvents(foreign: dev.tramai.core.identity.GovernedRunIdentity) =
+        InMemoryWorkflowTraceEventStore().apply {
+            append(traceEvent("own", WorkflowTraceEventKind.STEP_STARTED, "own-step", "own-step"))
+            val event = traceEvent("foreign", WorkflowTraceEventKind.STEP_STARTED, "foreign-step", "foreign-step")
+            append(
+                event.copy(
+                    metadata =
+                        event.metadata +
+                            dev.tramai.core.observation.workflow.GovernedTraceAttribution
+                                .metadata(foreign),
+                ),
+            )
+            append(event.copy(eventId = "legacy", stepName = "legacy-step", metadata = emptyMap()))
+        }
 
     private fun governanceProjection(): GovernanceProjectionView {
         val fact =
@@ -570,6 +651,20 @@ private fun traceEvent(
     occurredAt = Instant.parse("2026-12-10T00:00:00Z").plusMillis(eventId.length.toLong()),
     metadata =
         buildMap {
+            putAll(
+                dev.tramai.core.observation.workflow.GovernedTraceAttribution.metadata(
+                    dev.tramai.core.identity.GovernedRunIdentity(
+                        WorkloadDeploymentIdentity(
+                            WorkloadId("claims"),
+                            WorkloadConfigurationIdentity(ConfigurationId("cfg"), ConfigurationVersion("1")),
+                            EnvironmentId("prod"),
+                            DeploymentId("east"),
+                        ),
+                        dev.tramai.core.identity
+                            .RunId("run-42"),
+                    ),
+                ),
+            )
             put("stepExecutionId", executionId)
             details.parent?.let { put("parentStepExecutionId", it) }
             details.predecessors?.let { put("predecessorExecutionIds", it) }

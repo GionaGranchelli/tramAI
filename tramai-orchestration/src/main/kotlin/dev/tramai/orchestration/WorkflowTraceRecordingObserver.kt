@@ -1,7 +1,9 @@
 package dev.tramai.orchestration
 
+import dev.tramai.core.identity.GovernedRunScope
 import dev.tramai.core.observation.event.RuntimeEvent
 import dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi
+import dev.tramai.core.observation.workflow.GovernedTraceAttribution
 import dev.tramai.core.observation.workflow.WorkflowTraceEvent
 import dev.tramai.core.observation.workflow.WorkflowTraceEventKind
 import dev.tramai.core.observation.workflow.WorkflowTraceEventStore
@@ -39,6 +41,7 @@ public class WorkflowTraceRecordingObserver
                     kind = WorkflowTraceEventKind.WORKFLOW_STARTED,
                     outcome = "STARTED",
                     occurredAt = now,
+                    metadata = governedMetadata(context),
                 ),
             )
             forwarder.workflowStarted(workflowName, context)
@@ -189,6 +192,7 @@ public class WorkflowTraceRecordingObserver
                     outcome = "COMPLETED",
                     occurredAt = now,
                     durationMillis = durationMillis,
+                    metadata = governedMetadata(context),
                 ),
             )
             forwarder.workflowCompleted(workflowName, context)
@@ -217,6 +221,7 @@ public class WorkflowTraceRecordingObserver
                     reasonCode = error::class.simpleName,
                     occurredAt = now,
                     durationMillis = durationMillis,
+                    metadata = governedMetadata(context),
                 ),
             )
             forwarder.workflowFailed(workflowName, error, context)
@@ -231,21 +236,26 @@ public class WorkflowTraceRecordingObserver
         }
     }
 
+@OptIn(ExperimentalTramaiInternalApi::class)
 private fun workflowDuration(
     store: WorkflowTraceEventStore,
     workflowId: String,
     now: Instant,
 ): Long? {
+    val identity = GovernedRunScope.currentThreadIdentity()?.takeIf { it.runId.value == workflowId }
     val start =
         store
             .findByWorkflowRun(
                 workflowId,
-            ).filter { it.kind == WorkflowTraceEventKind.WORKFLOW_STARTED }
-            .minByOrNull { it.occurredAt }
+            ).filter {
+                it.kind == WorkflowTraceEventKind.WORKFLOW_STARTED &&
+                    (identity == null || GovernedTraceAttribution.matches(it, identity))
+            }.minByOrNull { it.occurredAt }
     return start?.let { Duration.between(it.occurredAt, now).toMillis().coerceAtLeast(0L) }
 }
 
 // shortcut: scans retained run events for each step; use indexed occurrence IDs for long-running workflows.
+@OptIn(ExperimentalTramaiInternalApi::class)
 private fun stepDuration(
     store: WorkflowTraceEventStore,
     workflowId: String,
@@ -254,8 +264,10 @@ private fun stepDuration(
 ): Long? =
     stepExecutionId
         ?.let { id ->
+            val identity = GovernedRunScope.currentThreadIdentity()?.takeIf { it.runId.value == workflowId }
             store.findByWorkflowRun(workflowId).filter {
-                it.kind == WorkflowTraceEventKind.STEP_STARTED && it.metadata["stepExecutionId"] == id
+                it.kind == WorkflowTraceEventKind.STEP_STARTED && it.metadata["stepExecutionId"] == id &&
+                    (identity == null || GovernedTraceAttribution.matches(it, identity))
             }
         }?.singleOrNull()
         ?.occurredAt
@@ -264,9 +276,22 @@ private fun stepDuration(
 private fun stepExecutionId(context: WorkflowContext): String? =
     WorkflowEvidenceScope.current()?.takeIf { it.runId == context.workflowId }?.executionId
 
-private fun stepEvidence(context: WorkflowContext): Map<String, String> =
-    WorkflowEvidenceScope
-        .current()
-        ?.takeIf { it.runId == context.workflowId }
-        ?.metadata()
+@OptIn(ExperimentalTramaiInternalApi::class)
+private fun stepEvidence(context: WorkflowContext): Map<String, String> {
+    val evidence =
+        WorkflowEvidenceScope
+            .current()
+            ?.takeIf { it.runId == context.workflowId }
+            ?.metadata()
+            .orEmpty()
+    val identity = GovernedRunScope.currentThreadIdentity()?.takeIf { it.runId.value == context.workflowId }
+    return evidence + (identity?.let(GovernedTraceAttribution::metadata) ?: emptyMap())
+}
+
+@OptIn(ExperimentalTramaiInternalApi::class)
+private fun governedMetadata(context: WorkflowContext): Map<String, String> =
+    GovernedRunScope
+        .currentThreadIdentity()
+        ?.takeIf { it.runId.value == context.workflowId }
+        ?.let(GovernedTraceAttribution::metadata)
         .orEmpty()

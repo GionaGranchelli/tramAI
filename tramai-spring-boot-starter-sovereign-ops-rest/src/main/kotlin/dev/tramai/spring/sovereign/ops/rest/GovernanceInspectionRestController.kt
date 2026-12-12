@@ -6,6 +6,10 @@ import dev.tramai.core.identity.ConfigurationId
 import dev.tramai.core.identity.ConfigurationVersion
 import dev.tramai.core.identity.DeploymentId
 import dev.tramai.core.identity.EnvironmentId
+import dev.tramai.core.identity.GovernedRunIdentity
+import dev.tramai.core.identity.RunId
+import dev.tramai.core.identity.WorkloadConfigurationIdentity
+import dev.tramai.core.identity.WorkloadDeploymentIdentity
 import dev.tramai.core.identity.WorkloadId
 import dev.tramai.core.operator.OperatorCapability
 import dev.tramai.security.governance.query.GovernanceProjectionView
@@ -14,7 +18,10 @@ import dev.tramai.security.governance.query.GovernanceQueryResult
 import dev.tramai.security.governance.query.GovernanceQueryService
 import dev.tramai.security.reconstruction.EvidenceBackedReconstructor
 import dev.tramai.security.reconstruction.ReconstructionResult
+import dev.tramai.security.timeline.AttemptHistoryState
+import dev.tramai.security.timeline.CorrelationEvidence
 import dev.tramai.security.timeline.GovernanceSection
+import dev.tramai.security.timeline.GovernedSemanticTimelineQuery
 import dev.tramai.security.timeline.SemanticTimeline
 import dev.tramai.security.timeline.SemanticTimelineQuery
 import dev.tramai.security.timeline.TimelineRequest
@@ -174,7 +181,18 @@ class GovernanceInspectionRestController(
             ScopeMatch.MATCH -> Unit
         }
         val service = timelineQueries ?: return unavailable(workflowRunId)
-        val result = service.timeline(TimelineRequest(workflowRunId, scope.toQuery(workflowRunId)))
+        val request = TimelineRequest(workflowRunId, scope.toQuery(workflowRunId))
+        val result =
+            if (service is GovernedSemanticTimelineQuery) {
+                service.governedTimeline(request, scope.governedRun(workflowRunId))
+            } else {
+                service.timeline(request).copy(
+                    history = AttemptHistoryState.UNINSTRUMENTED,
+                    invocations = emptyList(),
+                    usage = null,
+                    correlation = CorrelationEvidence.NONE,
+                )
+            }
         if (result.workflowRunId != workflowRunId) return scopeMismatch(workflowRunId)
         val snapshot = result.governance as? GovernanceSection.Snapshot
         if (snapshot != null &&
@@ -327,6 +345,20 @@ internal data class ValidatedGovernedScope(
             identity.configuration.version == ConfigurationVersion(configurationVersion)
 
     fun toQuery(runId: String) = GovernanceQueryRequest(workloadId, environmentId, deploymentId, runId)
+
+    fun governedRun(runId: String) =
+        GovernedRunIdentity(
+            WorkloadDeploymentIdentity(
+                WorkloadId(workloadId),
+                WorkloadConfigurationIdentity(
+                    id = ConfigurationId(configurationId),
+                    version = ConfigurationVersion(configurationVersion),
+                ),
+                EnvironmentId(environmentId),
+                DeploymentId(deploymentId),
+            ),
+            RunId(runId),
+        )
 
     fun matchesProjection(
         view: GovernanceProjectionView,

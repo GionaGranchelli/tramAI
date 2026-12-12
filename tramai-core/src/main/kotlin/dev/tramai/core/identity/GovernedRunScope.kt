@@ -63,6 +63,7 @@ class GovernedRunScope(
          */
         fun resolve(context: CoroutineContext): GovernedRunIdentity? =
             run {
+                if (context[GovernedRunSuppressionScope]?.suppressed == true) return@run null
                 val identity = contextIdentity(context)
                 identity ?: threadBridge.get()
             }
@@ -76,5 +77,30 @@ class GovernedRunScope(
          * `runBlocking` context, and by tests to prove the bridge does not leak.
          */
         fun currentThreadIdentity(): GovernedRunIdentity? = threadBridge.get()
+
+        internal fun suppressThreadIdentity(): GovernedRunIdentity? = threadBridge.get().also { threadBridge.remove() }
+
+        internal fun restoreThreadIdentity(identity: GovernedRunIdentity?) {
+            if (identity == null) threadBridge.remove() else threadBridge.set(identity)
+        }
     }
+}
+
+/** Clears inherited governed attribution around an explicitly ungoverned nested workflow. */
+@ExperimentalTramaiInternalApi
+class GovernedRunSuppressionScope(
+    val suppressed: Boolean,
+) : AbstractCoroutineContextElement(GovernedRunSuppressionScope),
+    ThreadContextElement<GovernedRunIdentity?> {
+    override fun updateThreadContext(context: CoroutineContext): GovernedRunIdentity? =
+        if (suppressed) GovernedRunScope.suppressThreadIdentity() else null
+
+    override fun restoreThreadContext(
+        context: CoroutineContext,
+        oldState: GovernedRunIdentity?,
+    ) {
+        if (suppressed) GovernedRunScope.restoreThreadIdentity(oldState)
+    }
+
+    companion object Key : CoroutineContext.Key<GovernedRunSuppressionScope>
 }

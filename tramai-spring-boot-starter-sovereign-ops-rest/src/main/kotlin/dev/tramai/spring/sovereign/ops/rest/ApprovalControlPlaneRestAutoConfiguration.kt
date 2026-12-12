@@ -52,7 +52,9 @@ import javax.sql.DataSource
  * serving requests. Enabling mutations without this controller is unaffected — infrastructure-only
  * deployments keep starting.
  */
-@AutoConfiguration
+@AutoConfiguration(
+    afterName = ["dev.tramai.spring.sovereign.persistence.jdbc.SovereignJdbcPersistenceAutoConfiguration"],
+)
 @ConditionalOnClass(name = ["org.springframework.web.bind.annotation.RestController"])
 @EnableConfigurationProperties(OperatorSecurityProperties::class)
 @ConditionalOnProperty(
@@ -247,14 +249,9 @@ class ApprovalControlPlaneRestAutoConfiguration {
         @ConditionalOnMissingBean(WorkflowCheckpointStore::class)
         fun inMemoryWorkflowCheckpointStore(): InMemoryWorkflowCheckpointStore = InMemoryWorkflowCheckpointStore()
 
-        @Bean
-        @ConditionalOnMissingBean(WorkflowCheckpointCatalog::class)
-        @ConditionalOnBean(WorkflowCheckpointStore::class)
         fun workflowCheckpointCatalog(store: WorkflowCheckpointStore): WorkflowCheckpointCatalog =
-            if (store is WorkflowCheckpointCatalog) {
-                store
-            } else {
-                WorkflowCheckpointCatalog { emptyList() }
+            requireNotNull(store as? WorkflowCheckpointCatalog) {
+                "checkpoint store does not implement WorkflowCheckpointCatalog"
             }
 
         @Bean
@@ -276,11 +273,13 @@ class ApprovalControlPlaneRestAutoConfiguration {
             checkpointCatalogs: ObjectProvider<WorkflowCheckpointCatalog>,
             workloadQueries: ObjectProvider<WorkloadControlPlaneQueries>,
             stepEventStores: ObjectProvider<WorkflowTraceEventStore>,
+            checkpointStores: ObjectProvider<WorkflowCheckpointStore>,
         ): RunExplorerRestController =
             RunExplorerRestController(
                 checkpointCatalogs = checkpointCatalogs,
                 workloadQueries = workloadQueries,
                 stepEventStores = stepEventStores,
+                checkpointStores = checkpointStores,
             )
     }
 }

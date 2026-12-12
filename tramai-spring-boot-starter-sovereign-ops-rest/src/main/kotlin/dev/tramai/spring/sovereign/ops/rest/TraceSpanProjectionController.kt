@@ -4,6 +4,7 @@ import dev.tramai.controlplane.WorkloadControlPlaneQueries
 import dev.tramai.core.observation.attempt.AttemptObservationStore
 import dev.tramai.core.observation.attempt.StepAttributedAttemptObservationStore
 import dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi
+import dev.tramai.core.observation.workflow.GovernedTraceAttribution
 import dev.tramai.core.observation.workflow.WorkflowTraceEvent
 import dev.tramai.core.observation.workflow.WorkflowTraceEventKind
 import dev.tramai.core.observation.workflow.WorkflowTraceEventStore
@@ -70,12 +71,24 @@ internal class TraceSpanProjectionController(
         val timeline =
             (response.body as? SemanticTimelineResponse)?.timeline
                 ?: return inspectionController.unavailable(workflowRunId)
-        return ResponseEntity.ok(projectSpans(timeline))
+        val scope =
+            inspectionController.validateScope(
+                workflowRunId,
+                ValidatedGovernedScope(workloadId, environmentId, deploymentId, configurationId, configurationVersion),
+            ) ?: return inspectionController.invalidScope(workflowRunId)
+        return ResponseEntity.ok(projectSpans(timeline, scope.governedRun(workflowRunId)))
     }
 
-    private fun projectSpans(timeline: SemanticTimeline): TraceSpanResponse {
+    private fun projectSpans(
+        timeline: SemanticTimeline,
+        identity: dev.tramai.core.identity.GovernedRunIdentity,
+    ): TraceSpanResponse {
         val rootId = "run:${timeline.workflowRunId}"
-        val stepEvents = stepEventStore?.findByWorkflowRun(timeline.workflowRunId).orEmpty()
+        val stepEvents =
+            stepEventStore
+                ?.findByWorkflowRun(timeline.workflowRunId)
+                .orEmpty()
+                .filter { GovernedTraceAttribution.matches(it, identity) }
         return TraceSpanResponse(
             status = "FOUND",
             workflowRunId = timeline.workflowRunId,

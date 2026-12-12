@@ -206,6 +206,7 @@ class DashboardControlPlaneReleaseProofE2ETest {
                     "tramai/persistence/jdbc/postgres/V9__model_attempt_observations.sql",
                     "tramai/persistence/jdbc/postgres/V11__model_attempt_step_attribution.sql",
                     "tramai/persistence/jdbc/postgres/V12__workflow_trace_events.sql",
+                    "tramai/persistence/jdbc/postgres/V13__model_attempt_governed_scope.sql",
                 )
             dataSource.connection.use { conn ->
                 conn.createStatement().use { stmt ->
@@ -335,7 +336,7 @@ class DashboardControlPlaneReleaseProofE2ETest {
         assertThat(localCounter.get()).isEqualTo(1)
 
         val observationStore = ctx.getBean(AttemptObservationStore::class.java)
-        observationStore.append(
+        (observationStore as dev.tramai.core.observation.attempt.GovernedAttemptObservationStore).appendGoverned(
             ModelAttemptObservation(
                 invocationId = "inv-1",
                 attempt = 0,
@@ -357,6 +358,8 @@ class DashboardControlPlaneReleaseProofE2ETest {
                 thinkingTokens = null,
                 provenance = AttemptProvenance.OBSERVED_IN_PROCESS,
             ),
+            null,
+            GovernedRunIdentity(deploymentIdentity(), RunId(governedRunId)),
         )
     }
 

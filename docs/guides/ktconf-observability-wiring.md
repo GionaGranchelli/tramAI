@@ -120,9 +120,11 @@ When `tramai-spring-boot-starter-sovereign-ops-rest` and `tramai-orchestration` 
   - `GET /tramai/sovereign/governance/runs/{workflowRunId}/spans`
 - Raw interaction payloads are not exposed by this wiring. They require a separate authorization capability and a verified run-scope binding before the endpoint can be enabled.
 - OpenTelemetry export is optional. `OpenTelemetryWorkflowTraceEventStore` decorates the configured trace store and records evidence as timestamped events on the active workflow span. Pass the same `OpenTelemetryWorkflowObserver` to the store decorator and as the `WorkflowTraceRecordingObserver` delegate. Core workflow execution does not depend on the observability module.
-- The JDBC persistence starter provides `JdbcWorkflowTraceEventStore` when a `DataSource` is configured. Apply `V11__model_attempt_step_attribution.sql` and `V12__workflow_trace_events.sql` to existing schemas. Applications without JDBC can provide their own `WorkflowTraceEventStore`; test-only in-memory fixtures are not a production default.
+- The JDBC persistence starter provides `JdbcWorkflowTraceEventStore` when a `DataSource` is configured. Apply `V11__model_attempt_step_attribution.sql`, `V12__workflow_trace_events.sql`, and `V13__model_attempt_governed_scope.sql` to existing schemas. Governed dashboards show only observations recorded with the full governed run identity; legacy unbound observations remain unavailable for scoped inspection. Applications without JDBC can provide their own `WorkflowTraceEventStore`; test-only in-memory fixtures are not a production default.
 
 ### Propagating One Run ID Per Request
+
+Workflow run IDs are caller-supplied and are not globally unique across workloads. Governed inspection binds attempts and trace events to the full workload deployment and configuration identity; unbound legacy observations are not projected into a governed timeline.
 
 ```kotlin
 val runId = "run-${UUID.randomUUID()}"

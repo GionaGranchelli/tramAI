@@ -109,6 +109,127 @@ class WorkflowExecutionEvidenceTest {
             Unit
         }
 
+    @OptIn(ExperimentalTramaiInternalApi::class)
+    @Test
+    fun `ungoverned nested workflow does not inherit a governed identity even with the same run id`() =
+        runBlocking<Unit> {
+            val deployment =
+                dev.tramai.core.identity.WorkloadDeploymentIdentity(
+                    dev.tramai.core.identity
+                        .WorkloadId("claims"),
+                    dev.tramai.core.identity.WorkloadConfigurationIdentity(
+                        dev.tramai.core.identity
+                            .ConfigurationId("cfg"),
+                        dev.tramai.core.identity
+                            .ConfigurationVersion("1"),
+                    ),
+                    dev.tramai.core.identity
+                        .EnvironmentId("prod"),
+                    dev.tramai.core.identity
+                        .DeploymentId("east"),
+                )
+            val identity =
+                dev.tramai.core.identity
+                    .GovernedRunIdentity(
+                        deployment,
+                        dev.tramai.core.identity
+                            .RunId("same"),
+                    )
+            val inner =
+                workflow<Int>("inner") {
+                    localStep("check", transform = { value, _ ->
+                        assertThat(
+                            dev.tramai.core.identity.GovernedRunScope
+                                .currentThreadIdentity(),
+                        ).isNull()
+                        value + 1
+                    })
+                }.build { it }
+            val events = InMemoryWorkflowTraceEventStore()
+            withContext(
+                dev.tramai.core.identity
+                    .GovernedRunScope(identity),
+            ) {
+                assertThat(
+                    inner.run(
+                        0,
+                        context = WorkflowContext(workflowId = "same"),
+                        observer = WorkflowTraceRecordingObserver(events),
+                    ),
+                ).isEqualTo(1)
+                assertThat(
+                    dev.tramai.core.identity.GovernedRunScope
+                        .currentThreadIdentity(),
+                ).isEqualTo(identity)
+            }
+            assertThat(events.findByWorkflowRun("same")).allSatisfy {
+                assertThat(
+                    dev.tramai.core.observation.workflow.GovernedTraceAttribution
+                        .matches(it, identity),
+                ).isFalse()
+            }
+            Unit
+        }
+
+    @Test
+    fun `observation identity failure cannot change the selected workflow branch`() =
+        runBlocking<Unit> {
+            val steps =
+                listOf<InternalWorkflowStep<Int>>(
+                    BranchWorkflowStep(
+                        name = "route",
+                        select = { value -> if (value > 0) "eligible" else "denied" },
+                        branches =
+                            mapOf(
+                                "eligible" to listOf(LocalWorkflowStep("approve") { value, _ -> value + 10 }),
+                                "denied" to listOf(LocalWorkflowStep("reject") { value, _ -> value - 10 }),
+                            ),
+                        defaultSteps = null,
+                    ),
+                )
+            val policy = StopPolicy()
+
+            fun runner(source: WorkflowObservationIdentitySource) =
+                WorkflowRunner(
+                    name = "route",
+                    steps = steps,
+                    resultSelector = { it },
+                    stopPolicy = policy,
+                    runtimeServices =
+                        WorkflowStepExecutionServices(
+                            clock = Clock.systemUTC(),
+                            httpTransport = JdkHttpTransport(HttpClient.newHttpClient()),
+                            outboundNetworkPolicy = OutboundNetworkPolicies.defenceInDepth(),
+                            externalStepExecutorResolver = NoOpExternalStepExecutorResolver,
+                            failureDiagnosticObserver = NoOpWorkflowStepFailureDiagnosticObserver,
+                            observationIdentitySource = source,
+                        ),
+                    definitionCompatibility = workflowDefinitionCompatibility("route", "1", null, policy, steps),
+                )
+            val outcomes =
+                listOf(
+                    WorkflowObservationIdentitySource { "valid-observation-id" },
+                    WorkflowObservationIdentitySource { error("unavailable") },
+                ).map { source ->
+                    val store = InMemoryWorkflowTraceEventStore()
+                    val result =
+                        runner(source).run(
+                            1,
+                            WorkflowContext(workflowId = "run"),
+                            WorkflowTraceRecordingObserver(store),
+                            null,
+                        )
+                    result to
+                        store
+                            .findByWorkflowRun("run")
+                            .single {
+                                it.kind == WorkflowTraceEventKind.BRANCH_EVALUATED
+                            }.branchTarget
+                }
+            assertThat(outcomes).containsExactly(11 to "eligible", 11 to "eligible")
+            Unit
+        }
+
     @Test
     fun `identity source failures produce unavailable evidence and propagate cancellation`() {
         val failed = WorkflowObservationIdentitySource { error("unavailable") }

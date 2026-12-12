@@ -116,7 +116,19 @@ class TracePayloadControllerTest {
     ): TracePayloadController {
         val bf = StaticListableBeanFactory()
         bf.addBean("workloads", queries)
-        val attempts = InMemoryStepAttributedAttemptObservationStore().apply { append(sampleAttempt1()) }
+        val attempts =
+            InMemoryStepAttributedAttemptObservationStore().apply {
+                appendGoverned(
+                    sampleAttempt1(),
+                    null,
+                    dev.tramai.core.identity
+                        .GovernedRunIdentity(
+                            identity,
+                            dev.tramai.core.identity
+                                .RunId("run-42"),
+                        ),
+                )
+            }
         bf.addBean(
             "timeline",
             SemanticTimelineQuery.of(

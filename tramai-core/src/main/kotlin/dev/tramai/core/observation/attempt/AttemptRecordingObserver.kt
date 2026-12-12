@@ -1,5 +1,7 @@
 package dev.tramai.core.observation.attempt
 
+import dev.tramai.core.identity.GovernedRunIdentity
+import dev.tramai.core.identity.GovernedRunScope
 import dev.tramai.core.model.ModelResponse
 import dev.tramai.core.observation.AttemptIdentity
 import dev.tramai.core.observation.NoOpOperationObservation
@@ -79,6 +81,10 @@ class AttemptRecordingObserver(
                     identity = identity,
                     startedAt = startedAt,
                     stepExecutionId = stepExecutionId,
+                    governedIdentity =
+                        GovernedRunScope.currentThreadIdentity()?.takeIf {
+                            it.runId.value == identity.workflowRunId
+                        },
                     clock = clock,
                 ),
             delegate = observation,
@@ -178,11 +184,21 @@ class AttemptRecordingObserver(
                     return
                 }
             runCatching {
+                val governedStore = recording.store as? GovernedAttemptObservationStore
+                val governedIdentity = recording.governedIdentity
                 val attributedStore = recording.store as? StepAttributedAttemptObservationStore
-                if (attributedStore == null) {
-                    recording.store.append(observation)
-                } else {
-                    attributedStore.appendAttributed(observation, recording.stepExecutionId)
+                when {
+                    governedStore != null && governedIdentity != null -> {
+                        governedStore.appendGoverned(observation, recording.stepExecutionId, governedIdentity)
+                    }
+
+                    attributedStore != null -> {
+                        attributedStore.appendAttributed(observation, recording.stepExecutionId)
+                    }
+
+                    else -> {
+                        recording.store.append(observation)
+                    }
                 }
             }.onFailure { contain("persist", it) }
         }
@@ -202,6 +218,7 @@ class AttemptRecordingObserver(
         val identity: AttemptIdentity,
         val startedAt: java.time.Instant,
         val stepExecutionId: String?,
+        val governedIdentity: GovernedRunIdentity?,
         val clock: Clock,
     )
 }

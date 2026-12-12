@@ -34,6 +34,7 @@ const commandQuery = ref('')
 const authModalOpen = ref(false)
 const authTokenInput = ref('')
 const hasOperatorToken = ref(Boolean(getBearerToken()))
+const authGeneration = ref(0)
 const authRequired = computed(() => Boolean(window.__TRAMAI__?.auth?.required))
 const authProvider = computed(() => window.__TRAMAI__?.auth?.provider ?? 'none')
 
@@ -41,6 +42,11 @@ let unsubToken: (() => void) | null = null
 onMounted(() => {
   unsubToken = onBearerTokenChange(token => {
     hasOperatorToken.value = Boolean(token)
+    authTokenInput.value = ''
+    authModalOpen.value = false
+    commandQuery.value = ''
+    commandOpen.value = false
+    authGeneration.value++
   })
 })
 onUnmounted(() => {
@@ -217,7 +223,9 @@ onUnmounted(() => {
       </header>
 
       <main class="studio-content">
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <component :is="Component" :key="authGeneration" />
+        </router-view>
       </main>
     </div>
 

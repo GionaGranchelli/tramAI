@@ -5,6 +5,7 @@ package dev.tramai.orchestration
 import dev.tramai.core.coroutines.rethrowIfCancellation
 import dev.tramai.core.identity.GovernedRunIdentity
 import dev.tramai.core.identity.GovernedRunScope
+import dev.tramai.core.identity.GovernedRunSuppressionScope
 import dev.tramai.core.identity.WorkflowCheckpointBinding
 import dev.tramai.core.identity.WorkflowCheckpointBindingScope
 import dev.tramai.core.observation.event.RuntimeAttributes
@@ -74,6 +75,21 @@ internal class WorkflowRunner<S, R>(
         observer: WorkflowObserver,
         persistence: WorkflowPersistence<S>?,
         governedRunIdentity: GovernedRunIdentity? = null,
+    ): R =
+        withContext(
+            if (governedRunIdentity == null) {
+                GovernedRunSuppressionScope(true)
+            } else {
+                GovernedRunScope(governedRunIdentity) + GovernedRunSuppressionScope(false)
+            },
+        ) { runInternal(initialState, context, observer, persistence, governedRunIdentity) }
+
+    private suspend fun runInternal(
+        initialState: S,
+        context: WorkflowContext,
+        observer: WorkflowObserver,
+        persistence: WorkflowPersistence<S>?,
+        governedRunIdentity: GovernedRunIdentity?,
     ): R {
         // Epic 5.3: the isolated observer is the single failure boundary for
         // every workflow telemetry callback. A throwing observer can never
@@ -121,7 +137,7 @@ internal class WorkflowRunner<S, R>(
                 }
             completeWorkflowRun(completionTarget, finalState, persistenceSession, isolatedObserver, context)
         } catch (suspended: WorkflowSuspendedException) {
-            failSuspended(suspended, persistenceSession, isolatedObserver, context)
+            failSuspended(name, suspended, persistenceSession, isolatedObserver, context)
         } catch (error: CancellationException) {
             withContext(NonCancellable) {
                 persistenceSession?.runCatchingAbort(error)
@@ -138,6 +154,20 @@ internal class WorkflowRunner<S, R>(
         observer: WorkflowObserver,
         persistence: WorkflowPersistence<S>,
         governedRunIdentity: GovernedRunIdentity? = null,
+    ): R =
+        withContext(
+            if (governedRunIdentity == null) {
+                GovernedRunSuppressionScope(true)
+            } else {
+                GovernedRunScope(governedRunIdentity) + GovernedRunSuppressionScope(false)
+            },
+        ) { resumeInternal(context, observer, persistence, governedRunIdentity) }
+
+    private suspend fun resumeInternal(
+        context: WorkflowContext,
+        observer: WorkflowObserver,
+        persistence: WorkflowPersistence<S>,
+        governedRunIdentity: GovernedRunIdentity?,
     ): R {
         val isolatedObserver = FailureIsolatingWorkflowObserver(observer)
         // Phases 1-2: load the run's own checkpoint and validate every continuity
@@ -188,7 +218,7 @@ internal class WorkflowRunner<S, R>(
                 }
             completeWorkflowRun(completionTarget, finalState, session, isolatedObserver, context)
         } catch (suspended: WorkflowSuspendedException) {
-            failSuspended(suspended, session, isolatedObserver, context)
+            failSuspended(name, suspended, session, isolatedObserver, context)
         } catch (error: CancellationException) {
             withContext(NonCancellable) {
                 session.runCatchingAbort(error)
@@ -198,28 +228,6 @@ internal class WorkflowRunner<S, R>(
             error.rethrowIfCancellation()
             failRun(error, session, isolatedObserver, context)
         }
-    }
-
-    /**
-     * A suspended resume aborts the session and reports the suspension, then propagates it:
-     * suspension is an outcome, not a failure, so the session is not failed.
-     */
-    private suspend fun failSuspended(
-        suspended: WorkflowSuspendedException,
-        persistenceSession: WorkflowPersistenceSession<S>?,
-        observer: FailureIsolatingWorkflowObserver,
-        context: WorkflowContext,
-    ): Nothing {
-        persistenceSession?.abort()
-        observer.emitWorkflowEvent(
-            workflowName = name,
-            context = context,
-            event =
-                RuntimeEvent.of(RuntimeEvents.WORKFLOW_SUSPENDED) {
-                    set(RuntimeAttributes.WORKFLOW_ID_BARE, context.workflowId)
-                },
-        )
-        throw suspended
     }
 
     /**
@@ -602,4 +610,23 @@ private suspend fun <S, R> completeWorkflowRun(
     persistenceSession?.complete(workflowName = target.workflowName, context = context)
     observer.onWorkflowCompleted(target.workflowName, context)
     return target.resultSelector(state)
+}
+
+private suspend fun <S> failSuspended(
+    name: String,
+    suspended: WorkflowSuspendedException,
+    persistenceSession: WorkflowPersistenceSession<S>?,
+    observer: FailureIsolatingWorkflowObserver,
+    context: WorkflowContext,
+): Nothing {
+    persistenceSession?.abort()
+    observer.emitWorkflowEvent(
+        workflowName = name,
+        context = context,
+        event =
+            RuntimeEvent.of(RuntimeEvents.WORKFLOW_SUSPENDED) {
+                set(RuntimeAttributes.WORKFLOW_ID_BARE, context.workflowId)
+            },
+    )
+    throw suspended
 }
