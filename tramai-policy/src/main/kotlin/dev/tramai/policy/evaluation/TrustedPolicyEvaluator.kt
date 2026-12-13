@@ -158,16 +158,25 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
                         constraint.obligations
                             .sortedWith(compareByUtf8 { it.id.value })
                             .joinToString(";") { obligation ->
-                                obligation.id.value +
-                                    ":" +
-                                    obligation.capability.id.value +
-                                    ":" +
+                                signatureText(obligation.id.value) +
+                                    signatureText(obligation.capability.id.value) +
                                     obligation.parameters.entries
                                         .sortedWith(compareByUtf8 { it.key.value })
-                                        .joinToString(",") { "${it.key.value}=${it.value.value}" }
+                                        .joinToString(",") { "${signatureText(it.key.value)}${signatureValue(it.value)}" }
                             }
                 }
             }
+
+        /**
+         * Length-prefixed UTF-8 text so a delimiter character (`;`, `,`, `:`, `=`) inside an
+         * identifier or value cannot shift the boundary between components. Two constraints with
+         * different structure therefore always produce different signatures.
+         */
+        private fun signatureText(value: String): String =
+            value.toByteArray(java.nio.charset.StandardCharsets.UTF_8).size.toString() + ":" + value
+
+        private fun signatureValue(value: dev.tramai.policy.evaluation.ResolvedPolicyValue): String =
+            signatureText(value.type.toString()) + signatureText(value.value.toString())
     }
 }
 
