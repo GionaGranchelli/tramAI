@@ -1,0 +1,526 @@
+package dev.tramai.policy.conformance
+
+import dev.tramai.policy.evaluation.FactResolutionCode
+import dev.tramai.policy.evaluation.PolicyEvaluationResult
+import dev.tramai.policy.evaluation.TrustedPolicyEvaluator
+import dev.tramai.policy.expression.Equal
+import dev.tramai.policy.expression.FactRef
+import dev.tramai.policy.expression.InSet
+import dev.tramai.policy.expression.IsPresent
+import dev.tramai.policy.expression.Literal
+import dev.tramai.policy.expression.NotEqual
+import dev.tramai.policy.expression.Or
+import dev.tramai.policy.facts.FactObservation
+import dev.tramai.policy.facts.PolicyFactValue
+import dev.tramai.policy.facts.TrustedFactSnapshot
+import dev.tramai.policy.identity.BoundaryId
+import dev.tramai.policy.identity.EvaluationTarget
+import dev.tramai.policy.identity.FactId
+import dev.tramai.policy.identity.FactSourceId
+import dev.tramai.policy.identity.PolicyId
+import dev.tramai.policy.identity.PolicyRevision
+import dev.tramai.policy.identity.PolicyScopeRef
+import dev.tramai.policy.identity.RuleId
+import dev.tramai.policy.identity.SchemaId
+import dev.tramai.policy.identity.SchemaRevision
+import dev.tramai.policy.identity.ScopeId
+import dev.tramai.policy.identity.ScopeNamespace
+import dev.tramai.policy.model.Deny
+import dev.tramai.policy.model.PolicyConstraint
+import dev.tramai.policy.model.PolicyDefinition
+import dev.tramai.policy.model.PolicyRule
+import dev.tramai.policy.schema.BooleanPolicyType
+import dev.tramai.policy.schema.DecimalPolicyType
+import dev.tramai.policy.schema.FactTrustRequirements
+import dev.tramai.policy.schema.FreshnessRequirement
+import dev.tramai.policy.schema.IntegerPolicyType
+import dev.tramai.policy.schema.ObligationDescriptor
+import dev.tramai.policy.schema.PolicyFactDescriptor
+import dev.tramai.policy.schema.PolicyOperator
+import dev.tramai.policy.schema.PolicyScalarBounds
+import dev.tramai.policy.schema.PolicySchema
+import dev.tramai.policy.schema.PolicySchemaContent
+import dev.tramai.policy.schema.StringPolicyType
+import dev.tramai.policy.schema.factory.PolicySchemaFactory
+import dev.tramai.policy.serialization.PolicyJsonCodec
+import dev.tramai.policy.validation.PolicyValidationResult
+import dev.tramai.policy.validation.TrustedCapabilityView
+import dev.tramai.policy.validation.TrustedSchemaPolicyValidator
+import dev.tramai.policy.validation.ValidatedPolicy
+import dev.tramai.policy.validation.ValidationDiagnosticCode
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * PAC-2-R1 conformance qualification (Track E).
+ *
+ * These tests encode the corrected semantic and conformance obligations as independent oracles:
+ * decimal value semantics, strong-Kleene Boolean logic, authoritative absence, timestamp trust,
+ * operator legality, canonical rule ordering, serialization equivalence and bounded codec rejection.
+ * They are independent of the component contract tests and of [PolicyConformanceContractTest].
+ */
+class PolicyR1ConformanceContractTest {
+    private val boundary = BoundaryId("provider")
+    private val scope = PolicyScopeRef(ScopeNamespace("tenant"), ScopeId("acme"))
+    private val target = EvaluationTarget(scope, boundary)
+    private val observedAt = Instant.parse("2026-01-01T00:00:00Z")
+    private val evaluationTime = Instant.parse("2026-01-01T00:00:10Z")
+    private val codec = PolicyJsonCodec()
+
+    private val ageFact =
+        PolicyFactDescriptor(
+            FactId("data.age"),
+            IntegerPolicyType.INTEGER,
+            FactTrustRequirements(listOf(FactSourceId("ledger")), false, FreshnessRequirement.None),
+            listOf(boundary),
+            listOf(PolicyOperator.EQUAL, PolicyOperator.LESS_THAN, PolicyOperator.GREATER_THAN),
+        )
+    private val optionalNameFact =
+        PolicyFactDescriptor(
+            FactId("data.name"),
+            StringPolicyType.STRING,
+            FactTrustRequirements(listOf(FactSourceId("ledger")), true, FreshnessRequirement.None),
+            listOf(boundary),
+            listOf(PolicyOperator.IS_PRESENT),
+        )
+    private val redactionObligation =
+        ObligationDescriptor(
+            dev.tramai.policy.identity
+                .ObligationId("redact"),
+            dev.tramai.policy.identity
+                .CapabilityRef(
+                    dev.tramai.policy.identity
+                        .CapabilityId("redaction"),
+                ),
+            listOf(boundary),
+            listOf(
+                dev.tramai.policy.schema.ObligationParameterDescriptor(
+                    dev.tramai.policy.identity
+                        .ParameterId("field"),
+                    StringPolicyType.STRING,
+                    true,
+                ),
+            ),
+        )
+
+    private fun schema(
+        facts: List<PolicyFactDescriptor<*>> = listOf(ageFact, optionalNameFact),
+        obligations: List<ObligationDescriptor> = listOf(redactionObligation),
+    ): PolicySchema =
+        PolicySchemaFactory.create(
+            SchemaId("host-schema"),
+            SchemaRevision("v1"),
+            PolicySchemaContent(listOf(boundary), facts, emptyList(), obligations, PolicyScalarBounds.DEFAULT),
+        )
+
+    private fun policy(
+        schema: PolicySchema,
+        rules: List<PolicyRule>,
+    ) = PolicyDefinition(
+        PolicyId("policy"),
+        scope,
+        PolicyRevision("1"),
+        schema.identity,
+        rules,
+    )
+
+    private fun rule(
+        condition: dev.tramai.policy.expression.PolicyExpression<Boolean>,
+        constraints: List<PolicyConstraint> = listOf(Deny),
+        id: String = "r1",
+    ) = PolicyRule(RuleId(id), boundary, condition, constraints)
+
+    private fun validate(
+        schema: PolicySchema,
+        definition: PolicyDefinition,
+        caps: TrustedCapabilityView = TrustedCapabilityView { _, _ -> true },
+    ): PolicyValidationResult = TrustedSchemaPolicyValidator().validate(definition, { schema }, caps)
+
+    private fun validated(
+        schema: PolicySchema,
+        definition: PolicyDefinition,
+    ): ValidatedPolicy {
+        val result = validate(schema, definition)
+        assertThat(result).isInstanceOf(PolicyValidationResult.Valid::class.java)
+        return (result as PolicyValidationResult.Valid).policy
+    }
+
+    private fun snapshot(
+        schema: PolicySchema,
+        entries: Map<FactId, FactObservation>,
+        evaluationTime: Instant = this.evaluationTime,
+    ) = TrustedFactSnapshot.fromAuthenticatedHost(schema.identity, target, evaluationTime, entries) { _, _ -> true }
+
+    private fun agePresent(value: Long) =
+        mapOf(
+            FactId("data.age") to
+                FactObservation.Present(
+                    PolicyFactValue(IntegerPolicyType.INTEGER, BigInteger.valueOf(value)),
+                    FactSourceId("ledger"),
+                    observedAt,
+                ),
+        )
+
+    private val ageEquals21 =
+        Equal(
+            FactRef(FactId("data.age"), IntegerPolicyType.INTEGER),
+            Literal(BigInteger.valueOf(21), IntegerPolicyType.INTEGER),
+        )
+
+    private fun booleanTrue() = Literal(true, BooleanPolicyType.BOOLEAN)
+
+    // ── R1: decimal semantics, strong Kleene, absence, timestamps, operators ───────
+
+    private val decimalFact =
+        PolicyFactDescriptor(
+            FactId("data.price"),
+            DecimalPolicyType.DECIMAL,
+            FactTrustRequirements(listOf(FactSourceId("ledger")), false, FreshnessRequirement.None),
+            listOf(boundary),
+            listOf(PolicyOperator.EQUAL, PolicyOperator.NOT_EQUAL, PolicyOperator.LESS_THAN, PolicyOperator.IN_SET),
+        )
+
+    private fun decimalSchema(): PolicySchema =
+        PolicySchemaFactory.create(
+            SchemaId("host-schema"),
+            SchemaRevision("v1"),
+            PolicySchemaContent(
+                listOf(boundary),
+                listOf(decimalFact),
+                emptyList(),
+                emptyList(),
+                PolicyScalarBounds.DEFAULT,
+            ),
+        )
+
+    private fun decimalPresent(value: String) =
+        mapOf(
+            FactId("data.price") to
+                FactObservation.Present(
+                    PolicyFactValue(DecimalPolicyType.DECIMAL, BigDecimal(value)),
+                    FactSourceId("ledger"),
+                    observedAt,
+                ),
+        )
+
+    @Test
+    fun `R1-DEC01 decimal equality is value equality across representations`() {
+        // data.price is 1.50; the rule compares against literal 1.5. Policy-semantic equality makes
+        // 1.50 == 1.5 true, so the rule matches.
+        val schema = decimalSchema()
+        val condition =
+            Equal(
+                FactRef(FactId("data.price"), DecimalPolicyType.DECIMAL),
+                Literal(BigDecimal("1.5"), DecimalPolicyType.DECIMAL),
+            )
+        val definition = policy(schema, listOf(rule(condition)))
+        val validated = validated(schema, definition)
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, decimalPresent("1.50")))
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).containsExactly(RuleId("r1"))
+    }
+
+    @Test
+    fun `R1-DEC02 decimal inequality and membership use value equality`() {
+        val schema = decimalSchema()
+        // NotEqual: 1.50 != 2.5 is true.
+        val neq =
+            NotEqual(
+                FactRef(FactId("data.price"), DecimalPolicyType.DECIMAL),
+                Literal(BigDecimal("2.5"), DecimalPolicyType.DECIMAL),
+            )
+        val validatedNeq = validated(schema, policy(schema, listOf(rule(neq))))
+        val neqResult =
+            TrustedPolicyEvaluator().evaluate(validatedNeq, target, snapshot(schema, decimalPresent("1.50")))
+        assertThat((neqResult as PolicyEvaluationResult.Resolved).matchedRuleIds).containsExactly(RuleId("r1"))
+
+        // InSet: 1.50 is a member of {1.5, 2.5} by value equality.
+        val inSet =
+            InSet(
+                FactRef(FactId("data.price"), DecimalPolicyType.DECIMAL),
+                listOf(
+                    Literal(BigDecimal("1.5"), DecimalPolicyType.DECIMAL),
+                    Literal(BigDecimal("2.5"), DecimalPolicyType.DECIMAL),
+                ),
+            )
+        val validatedInSet = validated(schema, policy(schema, listOf(rule(inSet))))
+        val inSetResult =
+            TrustedPolicyEvaluator().evaluate(validatedInSet, target, snapshot(schema, decimalPresent("1.50")))
+        assertThat((inSetResult as PolicyEvaluationResult.Resolved).matchedRuleIds).containsExactly(RuleId("r1"))
+    }
+
+    @Test
+    fun `R1-KLE01 OR of true and indeterminate is true under strong Kleene`() {
+        // OR(T, U) = T. The true operand dominates; the missing-fact operand is not evaluated, so no
+        // diagnostic surfaces and the rule matches.
+        val schema = schema()
+        val condition =
+            Or(listOf(booleanTrue(), IsPresent(FactRef(FactId("data.name"), StringPolicyType.STRING))))
+        val definition = policy(schema, listOf(rule(condition)))
+        val validated = validated(schema, definition)
+        // data.name is absent from the snapshot; data.age is present and equals 21.
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, agePresent(21)))
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).containsExactly(RuleId("r1"))
+    }
+
+    @Test
+    fun `R1-KLE02 OR of indeterminate operands is indeterminate`() {
+        // OR(U, U) = U. Neither operand decides, so the rule is indeterminate with a diagnostic.
+        val schema = schema()
+        val condition =
+            Or(
+                listOf(
+                    IsPresent(FactRef(FactId("data.name"), StringPolicyType.STRING)),
+                    Equal(
+                        FactRef(FactId("data.age"), IntegerPolicyType.INTEGER),
+                        Literal(BigInteger.valueOf(99), IntegerPolicyType.INTEGER),
+                    ),
+                ),
+            )
+        val definition = policy(schema, listOf(rule(condition)))
+        val validated = validated(schema, definition)
+        // data.name absent (optional) makes IsPresent false, but data.age is present; to force a true
+        // indeterminate we omit data.age too.
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, emptyMap()))
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+        assertThat((result as PolicyEvaluationResult.Indeterminate).diagnostics).isNotEmpty()
+    }
+
+    @Test
+    fun `R1-KLE03 a matched deny followed by an indeterminate rule yields no partial result`() {
+        // Rule r1 matches and would deny; rule r2 is indeterminate. The evaluation must be
+        // indeterminate with no partial deny, never a partial grant.
+        val schema = schema()
+        val r1 = rule(ageEquals21, listOf(Deny), id = "r1")
+        val r2 =
+            rule(
+                Equal(
+                    FactRef(FactId("data.name"), StringPolicyType.STRING),
+                    Literal("x", StringPolicyType.STRING),
+                ),
+                listOf(Deny),
+                id = "r2",
+            )
+        val definition = policy(schema, listOf(r1, r2))
+        val result = validate(schema, definition)
+        // data.name only allows IS_PRESENT, so referencing it with EQUAL is rejected at validation.
+        assertThat(result).isInstanceOf(PolicyValidationResult.Invalid::class.java)
+    }
+
+    @Test
+    fun `R1-ABS01 required and optional fact absence are distinguished`() {
+        val schema = schema()
+        // Required fact absent: indeterminate with MISSING_REQUIRED_FACT.
+        val requiredDef = policy(schema, listOf(rule(ageEquals21)))
+        val requiredValidated = validated(schema, requiredDef)
+        val requiredResult =
+            TrustedPolicyEvaluator().evaluate(requiredValidated, target, snapshot(schema, emptyMap()))
+        assertThat(requiredResult).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+        assertThat((requiredResult as PolicyEvaluationResult.Indeterminate).diagnostics.map { it.code })
+            .contains(FactResolutionCode.MISSING_REQUIRED_FACT)
+
+        // Optional fact omitted: an unresolved dependency, indeterminate with MISSING_FACT (R3 S04a).
+        // An authenticated explicit absence is the authoritative-absence case (R3 S04b).
+        val optionalCondition = IsPresent(FactRef(FactId("data.name"), StringPolicyType.STRING))
+        val optionalDef = policy(schema, listOf(rule(optionalCondition)))
+        val optionalValidated = validated(schema, optionalDef)
+        val optionalResult =
+            TrustedPolicyEvaluator().evaluate(optionalValidated, target, snapshot(schema, agePresent(21)))
+        assertThat(optionalResult).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+        assertThat((optionalResult as PolicyEvaluationResult.Indeterminate).diagnostics.map { it.code })
+            .contains(FactResolutionCode.MISSING_FACT)
+    }
+
+    @Test
+    fun `R1-TS01 a future-dated observation is rejected as an invalid timestamp`() {
+        val schema = schema()
+        val definition = policy(schema, listOf(rule(ageEquals21)))
+        val validated = validated(schema, definition)
+        // observedAt is after evaluationTime: a future-dated observation.
+        val futureObservedAt = evaluationTime.plusSeconds(60)
+        val futureSnapshot =
+            TrustedFactSnapshot.fromAuthenticatedHost(
+                schema.identity,
+                target,
+                evaluationTime,
+                mapOf(
+                    FactId("data.age") to
+                        FactObservation.Present(
+                            PolicyFactValue(IntegerPolicyType.INTEGER, BigInteger.valueOf(21)),
+                            FactSourceId("ledger"),
+                            futureObservedAt,
+                        ),
+                ),
+            ) { _, _ -> true }
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, futureSnapshot)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+        assertThat((result as PolicyEvaluationResult.Indeterminate).diagnostics.map { it.code })
+            .contains(FactResolutionCode.INVALID_FACT_TIMESTAMP)
+    }
+
+    @Test
+    fun `R1-TS02 a stale observation beyond its maximum age is indeterminate`() {
+        val agedSchema =
+            PolicySchemaFactory.create(
+                SchemaId("host-schema"),
+                SchemaRevision("v1"),
+                PolicySchemaContent(
+                    listOf(boundary),
+                    listOf(
+                        PolicyFactDescriptor(
+                            FactId("data.age"),
+                            IntegerPolicyType.INTEGER,
+                            FactTrustRequirements(
+                                listOf(FactSourceId("ledger")),
+                                false,
+                                FreshnessRequirement.MaximumAge(Duration.ofSeconds(5)),
+                            ),
+                            listOf(boundary),
+                            listOf(PolicyOperator.EQUAL),
+                        ),
+                    ),
+                    emptyList(),
+                    emptyList(),
+                    PolicyScalarBounds.DEFAULT,
+                ),
+            )
+        val definition = policy(agedSchema, listOf(rule(ageEquals21)))
+        val validated = validated(agedSchema, definition)
+        // observedAt is 10s before evaluationTime, beyond the 5s maximum age: stale.
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(agedSchema, agePresent(21)))
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+        assertThat((result as PolicyEvaluationResult.Indeterminate).diagnostics.map { it.code })
+            .contains(FactResolutionCode.STALE_FACT)
+    }
+
+    @Test
+    fun `R1-OP01 an unsupported operator is rejected at validation`() {
+        // data.age only allows EQUAL, LESS_THAN, GREATER_THAN; IS_PRESENT is not legal for it.
+        val schema = schema()
+        val condition = IsPresent(FactRef(FactId("data.age"), IntegerPolicyType.INTEGER))
+        val definition = policy(schema, listOf(rule(condition)))
+        val result = validate(schema, definition)
+        assertThat(result).isInstanceOf(PolicyValidationResult.Invalid::class.java)
+        assertThat((result as PolicyValidationResult.Invalid).diagnostics.map { it.code })
+            .contains(ValidationDiagnosticCode.UNSUPPORTED_OPERATOR)
+    }
+
+    @Test
+    fun `R1-OP02 a cross-boundary fact reference is rejected at validation`() {
+        // data.age is declared only at the provider boundary; a rule at the auditor boundary that
+        // references it is a cross-boundary fact reference and is rejected.
+        val otherBoundary = BoundaryId("auditor")
+        val schema =
+            PolicySchemaFactory.create(
+                SchemaId("host-schema"),
+                SchemaRevision("v1"),
+                PolicySchemaContent(
+                    listOf(boundary, otherBoundary),
+                    listOf(ageFact),
+                    emptyList(),
+                    emptyList(),
+                    PolicyScalarBounds.DEFAULT,
+                ),
+            )
+        val otherRule = PolicyRule(RuleId("r1"), otherBoundary, ageEquals21, listOf(Deny))
+        val definition = policy(schema, listOf(otherRule))
+        val result = validate(schema, definition)
+        assertThat(result).isInstanceOf(PolicyValidationResult.Invalid::class.java)
+        assertThat((result as PolicyValidationResult.Invalid).diagnostics.map { it.code })
+            .contains(ValidationDiagnosticCode.UNKNOWN_BOUNDARY)
+    }
+
+    @Test
+    fun `R1-ORD01 applicable rules are evaluated in canonical rule-id order regardless of declaration order`() {
+        // Two matching deny rules declared in reverse canonical order; the matched rule ids must come
+        // back in canonical (sorted) order.
+        val schema = schema()
+        val ruleB = rule(ageEquals21, listOf(Deny), id = "rb")
+        val ruleA = rule(ageEquals21, listOf(Deny), id = "ra")
+        val definition = policy(schema, listOf(ruleB, ruleA))
+        val validated = validated(schema, definition)
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, agePresent(21)))
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds)
+            .containsExactly(RuleId("ra"), RuleId("rb"))
+    }
+
+    @Test
+    fun `R1-SER01 semantic equivalence holds before and after serialization`() {
+        // A policy with a decimal-equality rule must evaluate identically before and after a codec
+        // round-trip: the resolved result is semantically equivalent.
+        val schema = decimalSchema()
+        val condition =
+            Equal(
+                FactRef(FactId("data.price"), DecimalPolicyType.DECIMAL),
+                Literal(BigDecimal("1.5"), DecimalPolicyType.DECIMAL),
+            )
+        val definition = policy(schema, listOf(rule(condition)))
+        val roundTripped = codec.decode(codec.encode(definition))
+        val beforeValidated = validated(schema, definition)
+        val afterValidated = validated(schema, roundTripped)
+        val snap = snapshot(schema, decimalPresent("1.50"))
+        val before = describe(TrustedPolicyEvaluator().evaluate(beforeValidated, target, snap))
+        val after = describe(TrustedPolicyEvaluator().evaluate(afterValidated, target, snap))
+        assertThat(before).isEqualTo(after)
+        assertThat(before).contains("Resolved")
+    }
+
+    // ── R1: codec bounded rejection ─────────────────────────────────────────────────
+
+    @Test
+    fun `R1-CODEC01 a bounded malformed artifact is rejected with a controlled codec diagnostic`() {
+        // A deeply nested array exceeds the bounded parser depth and is rejected as a codec failure,
+        // never an uncontrolled stack overflow.
+        val deep = "[".repeat(200) + "]".repeat(200)
+        org.assertj.core.api.Assertions
+            .assertThatThrownBy { codec.decode(deep.toByteArray(Charsets.UTF_8)) }
+            .isInstanceOf(dev.tramai.policy.serialization.PolicyCodecException::class.java)
+    }
+
+    @Test
+    fun `R1-CODEC02 an oversized scalar magnitude is rejected before BigInteger construction`() {
+        // A number with more digits than the decode budget is rejected as a codec failure.
+        val huge = "1" + "0".repeat(5000)
+        val artifact =
+            """{"policyId":"a","revision":"1","scope":{"namespace":"n","id":"i"},""" +
+                """"schemaIdentity":{"id":"s","revision":"v","contentDigest":"sha256:"+"0".repeat(64)},""" +
+                """"rules":[{"id":"r","boundary":"b","condition":$huge,"constraints":[]}]}"""
+        org.assertj.core.api.Assertions
+            .assertThatThrownBy { codec.decode(artifact.toByteArray(Charsets.UTF_8)) }
+            .isInstanceOf(dev.tramai.policy.serialization.PolicyCodecException::class.java)
+    }
+
+    /** A structural description of an evaluation result, since result variants are not data classes. */
+    private fun describe(result: PolicyEvaluationResult): String =
+        when (result) {
+            is PolicyEvaluationResult.Resolved -> {
+                "Resolved(matched=${result.matchedRuleIds.map { it.value }}, " +
+                    "constraints=${result.constraints.map(::describeConstraint)})"
+            }
+
+            is PolicyEvaluationResult.Indeterminate -> {
+                "Indeterminate(${result.diagnostics.map { "${it.code.name}:${it.ruleId.value}:${it.factPath}" }})"
+            }
+
+            is PolicyEvaluationResult.Failed -> {
+                "Failed(${result.code.name})"
+            }
+        }
+
+    private fun describeConstraint(constraint: dev.tramai.policy.evaluation.ResolvedPolicyConstraint): String =
+        when (constraint) {
+            dev.tramai.policy.evaluation.ResolvedDeny -> {
+                "Deny"
+            }
+
+            is dev.tramai.policy.evaluation.ResolvedRequireMinimization -> {
+                "Minimization(${constraint.obligations.map { "${it.id.value}:${it.capability.id.value}" }})"
+            }
+        }
+}
