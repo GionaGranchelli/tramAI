@@ -1,5 +1,65 @@
 # Sovereign Runtime Release Readiness
 
+## Studio 3.0 post-merge status (PR #634)
+
+Studio 3.0 was merged to `master` at `2c2be7f9b5a77417e5dd8e7b433b1f9affb7c435`.
+That merge establishes the feature baseline; it does not by itself establish
+external consumer installation or final public-release readiness.
+
+The dashboard module remains classified `internal` in
+`config/quality/module-catalog.yml` and is not published as a Maven artifact.
+The existing consumer wiring guide now states that boundary explicitly.
+Before describing Studio as externally installable, the release owner must
+decide whether the dashboard distribution boundary changes. No public artifacts
+are published by this qualification campaign.
+
+The source-based release proof is
+`examples:spring-sovereign-starter:e2eTest`;
+`DashboardControlPlaneReleaseProofE2ETest` covers secured dashboard bootstrap,
+governed workflow execution, persisted attempt observation, scoped timeline and
+reconstruction reads, and authorization failures. It does not substitute for
+the required published-style external consumer qualification: it uses project
+dependencies, its governance query is a test stub, and it does not exercise the
+browser's graph/waterfall views against staged release artifacts. Qualification
+results and remaining consumer gaps must be recorded against the exact final
+master commit before release approval.
+
+### Consumer qualification coverage
+
+| Required behavior | Existing evidence | Campaign result |
+|---|---|---|
+| Clean external installation | No staged dashboard artifact or public coordinate; `tramai-dashboard` is internal | **UNMET** — owner distribution decision required |
+| Start with the secured dashboard enabled | `DashboardControlPlaneReleaseProofE2ETest` starts the Spring dashboard under operator security and checks the bootstrap; uses project dependencies | **PARTIAL** — startup path exists, external install is unavailable |
+| Upgrade the prior supported database schema | Release proof applies the current migration set to an embedded database; it does not start from a populated prior-release schema | **UNMET** — no 0.6.0-to-0.7.0 dashboard upgrade smoke |
+| Execute a representative governed workflow | `KtconfReimbursementObservabilityIntegrationTest` runs the governed reimbursement workflow with attributed attempts | **PARTIAL** — source integration test, not staged consumer artifacts |
+| Inspect Runs Explorer, graph, and waterfall | KTConf integration covers run discovery and the `/spans` projection; frontend graph/waterfall tests cover rendering semantics separately | **PARTIAL** — no external consumer or browser-to-staged-artifact run |
+| Perform scoped forensic reconstruction | `DashboardControlPlaneReleaseProofE2ETest` reads reconstruction with the full governed scope and asserts withheld historical configuration provenance | **PARTIAL** — source project dependencies and a test governance read model |
+| Reject unauthorized payload access | KTConf integration requests payload with a governance-only reader and expects `403` | **PARTIAL** — denial path exists; staged consumer qualification absent |
+| Permit explicit authorized payload inspection | Controller tests exercise policy and scoped-store behavior, but the host integration test has no authorized payload role/policy path | **UNMET** — no end-to-end authorized host capture integration |
+| Clear access after sign-out and capability downgrade | `authenticationInvalidation.spec.ts` mounts the app and asserts sensitive view state is cleared on both events | **PARTIAL** — frontend integration spec with stubbed HTTP, not an external app |
+| Handle legacy unscoped observations safely | `RunExplorerAndSpanProjectionControllerTest` excludes legacy and foreign spans; JDBC attempt-store tests omit legacy rows from governed reads | **PARTIAL** — component and persistence tests, no external consumer run |
+
+The current release-verification repository is generated from modules marked
+publishable and intentionally excludes the internal dashboard. The existing
+`sovereign-runtime-consumer-smoke` therefore proves resolution and startup for
+the publishable sovereign-runtime closure only; it cannot establish that an
+external application can install Studio 3.0. No result from that smoke should be
+reported as dashboard consumer qualification.
+
+### Campaign execution snapshot
+
+These commands were run from the Track B worktree at the `2c2be7f9` source
+baseline. The Java-agent and temporary-directory options are local environment
+overrides for the workstation's `/tmp` inode exhaustion and Mockito attachment
+failure; they do not change project code or test assertions.
+
+| Claim | Command and result |
+|---|---|
+| **VERIFIED** — staged consumer smoke passes | `JAVA_TOOL_OPTIONS='-javaagent:/home/gionag/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.15.11/a38b16385e867f59a641330f0362ebe742788ed8/byte-buddy-agent-1.15.11.jar -Djava.io.tmpdir=/home/gionag/.cache/tramai-studio3-track-b-tmp' ./gradlew verifySovereignRuntimeConsumerSmoke -PtramaiPublishReleaseUrl= --no-daemon --no-configuration-cache` — exit 0; staged and resolved 21 publishable modules locally, remote publish false, tag false. Dashboard is absent from the staged set. |
+| **VERIFIED** — KTConf runtime integration passes | `JAVA_TOOL_OPTIONS='-javaagent:/home/gionag/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.15.11/a38b16385e867f59a641330f0362ebe742788ed8/byte-buddy-agent-1.15.11.jar -Djava.io.tmpdir=/home/gionag/.cache/tramai-studio3-track-b-tmp' ./gradlew :examples:spring-sovereign-starter:test --tests '*KtconfReimbursementObservabilityIntegrationTest*' --no-daemon` — exit 0; this is a source-project integration test. |
+| **OBSERVED** — release-proof E2E is blocked before assertions | `JAVA_TOOL_OPTIONS='-javaagent:/home/gionag/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.15.11/a38b16385e867f59a641330f0362ebe742788ed8/byte-buddy-agent-1.15.11.jar -Djava.io.tmpdir=/home/gionag/.cache/tramai-studio3-track-b-tmp' ./gradlew :examples:spring-sovereign-starter:e2eTest --tests '*DashboardControlPlaneReleaseProofE2ETest*' --no-daemon` — exit 1 during embedded PostgreSQL startup: `/tmp/.s.PGSQL.43393.lock` could not be created because `/tmp` has no free inodes. Report: `examples/spring-sovereign-starter/build/reports/tests/e2eTest/classes/dev.tramai.examples.spring.DashboardControlPlaneReleaseProofE2ETest.html`. |
+| **UNRESOLVED** — full PR qualification | `verifyPr` was attempted with `-PchangeClass=documentation -PchangePolicyBase=2c2be7f9b5a77417e5dd8e7b433b1f9affb7c435` and the local Java-agent/temp overrides, then interrupted after about 14 minutes (exit 130) while build-logic nested tests continued. Before interruption it reported embedded PostgreSQL `/tmp/.s.PGSQL.*` socket failures, Docker `/tmp/containerd-mount*` inode failures, and multiple build-logic TestKit failures. This is not a completed gate result. **VERIFIED** — `verify060Architecture --no-daemon -PchangePolicyBase=2c2be7f9b5a77417e5dd8e7b433b1f9affb7c435` passed with JDK 21. `verifySovereignRuntimeReleaseCandidate` was not run in this Track B worktree. |
+
 ## Purpose
 
 This document tracks readiness evidence for the declared Sovereign Runtime Release Candidate boundary on `master`.
@@ -48,11 +108,11 @@ These capabilities were not included in the original 0.4.0 Sovereign Runtime RC,
 | Regulated claim triage JDBC E2E proof | ✅ Implemented on master |
 | Approved-resume lifecycle JDBC E2E proof | ✅ Implemented on master |
 
-## Preview Capabilities on `epic/0.7.8-dashboard-integration`
+## Studio 3.0 on `master`
 
 | Capability | Current Status |
 |---|---|
-| Headless sovereign control plane & Dashboard 2.0 HTTP bootstrap E2E proof (`examples:spring-sovereign-starter` `DashboardControlPlaneReleaseProofE2ETest`) | ✅ Implemented on `epic/0.7.8-dashboard-integration` (preview; Spring MockMvc HTTP E2E with fake model provider & test governance-read-model stub, Vue 3 SPA verified via Vitest) |
+| Secured dashboard bootstrap, sovereign control-plane integration, and Studio 3.0 browser application | ✅ Merged by PR #634 at `2c2be7f9`; external consumer installation remains unqualified because `tramai-dashboard` is internal and unpublished. See the post-merge consumer coverage matrix above. |
 
 ## Not Included — Explicitly Deferred
 
@@ -62,7 +122,7 @@ These capabilities remain intentionally deferred and are not claimed as complete
 - Maven Central release of sovereign runtime modules (not verified)
 - Broad REST/Actuator operational control endpoints beyond the scoped sovereign approval, workflow-cancellation, and governance-inspection control plane
 - Production monitoring runbook
-- GA dashboard distribution (`tramai-dashboard` remains an internal non-Maven-Central module; preview Dashboard 2.0 HTTP bootstrap + headless sovereign control-plane integration is verified via MockMvc in `DashboardControlPlaneReleaseProofE2ETest` and Vitest)
+- GA dashboard distribution (`tramai-dashboard` remains an internal, unpublished module; source-based HTTP bootstrap and frontend tests do not qualify an external published-artifact consumer)
 - Key rotation
 - Complete API reference documentation
 
@@ -91,7 +151,7 @@ For debugging or rapid iteration, use individual commands:
 # Sovereign starter E2E release proof (embedded PostgreSQL + MockMvc)
 ./gradlew :examples:spring-sovereign-starter:e2eTest --rerun-tasks
 
-# Dashboard 2.0 module tests (Kotlin + Vue 3 Vitest suite)
+# Studio 3.0 dashboard module tests (Kotlin + Vue 3 Vitest suite)
 ./gradlew :tramai-dashboard:check --rerun-tasks
 
 # Release metadata and artifact validation
