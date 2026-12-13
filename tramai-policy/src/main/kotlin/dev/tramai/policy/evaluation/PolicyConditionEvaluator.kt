@@ -58,7 +58,9 @@ internal class PolicyConditionEvaluator(
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue =
         when (val resolution = facts.resolveObservation(factRef.id, context, path, diagnostics)) {
-            is ObservationResolution.Present -> truthOf(resolution.value)
+            is ObservationResolution.Present -> {
+                truthOf(resolution.value)
+            }
 
             // A direct Boolean value read of an explicitly-absent optional fact is an unresolved
             // dependency, not a silent false: record OPTIONAL_VALUE_ABSENT so the condition is
@@ -74,7 +76,9 @@ internal class PolicyConditionEvaluator(
                 PolicyTruthValue.INDETERMINATE
             }
 
-            is ObservationResolution.Unresolved -> PolicyTruthValue.INDETERMINATE
+            is ObservationResolution.Unresolved -> {
+                PolicyTruthValue.INDETERMINATE
+            }
         }
 
     private fun evaluateAnd(
@@ -93,8 +97,14 @@ internal class PolicyConditionEvaluator(
         var sawIndeterminate = false
         and.expressions.forEachIndexed { index, operand ->
             when (evaluate(operand, context, "$path.expressions[$index]", accumulated)) {
-                PolicyTruthValue.FALSE -> return PolicyTruthValue.FALSE
-                PolicyTruthValue.INDETERMINATE -> sawIndeterminate = true
+                PolicyTruthValue.FALSE -> {
+                    return PolicyTruthValue.FALSE
+                }
+
+                PolicyTruthValue.INDETERMINATE -> {
+                    sawIndeterminate = true
+                }
+
                 PolicyTruthValue.TRUE -> {}
             }
         }
@@ -117,8 +127,14 @@ internal class PolicyConditionEvaluator(
         var sawIndeterminate = false
         or.expressions.forEachIndexed { index, operand ->
             when (evaluate(operand, context, "$path.expressions[$index]", accumulated)) {
-                PolicyTruthValue.TRUE -> return PolicyTruthValue.TRUE
-                PolicyTruthValue.INDETERMINATE -> sawIndeterminate = true
+                PolicyTruthValue.TRUE -> {
+                    return PolicyTruthValue.TRUE
+                }
+
+                PolicyTruthValue.INDETERMINATE -> {
+                    sawIndeterminate = true
+                }
+
                 PolicyTruthValue.FALSE -> {}
             }
         }

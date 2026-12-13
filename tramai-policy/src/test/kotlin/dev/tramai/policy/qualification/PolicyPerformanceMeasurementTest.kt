@@ -63,28 +63,41 @@ class PolicyPerformanceMeasurementTest {
     private val observedAt = Instant.parse("2026-06-01T12:00:00Z")
     private val evaluationTime = Instant.parse("2026-06-01T12:00:05Z")
 
-    private val ageFact = PolicyFactDescriptor<BigInteger>(
-        FactId("data.age"), IntegerPolicyType.INTEGER,
-        FactTrustRequirements(listOf(FactSourceId("ledger")), false, FreshnessRequirement.None),
-        listOf(boundary), listOf(PolicyOperator.EQUAL, PolicyOperator.GREATER_THAN))
+    private val ageFact =
+        PolicyFactDescriptor<BigInteger>(
+            FactId("data.age"),
+            IntegerPolicyType.INTEGER,
+            FactTrustRequirements(listOf(FactSourceId("ledger")), false, FreshnessRequirement.None),
+            listOf(boundary),
+            listOf(PolicyOperator.EQUAL, PolicyOperator.GREATER_THAN),
+        )
 
     private fun obligation(id: String) =
         ObligationDescriptor(
-            ObligationId(id), CapabilityRef(CapabilityId("cap")), listOf(boundary),
+            ObligationId(id),
+            CapabilityRef(CapabilityId("cap")),
+            listOf(boundary),
             listOf(ObligationParameterDescriptor(ParameterId("field"), StringPolicyType.STRING, true)),
         )
 
-    private fun schema(ruleCount: Int, obligationCount: Int) =
+    private fun schema(obligationCount: Int) =
         PolicySchemaFactory.create(
-            SchemaId("perf-schema"), SchemaRevision("v1"),
+            SchemaId("perf-schema"),
+            SchemaRevision("v1"),
             PolicySchemaContent(
-                listOf(boundary), listOf(ageFact), emptyList(),
+                listOf(boundary),
+                listOf(ageFact),
+                emptyList(),
                 (0 until obligationCount).map { obligation("ob-$it") },
                 PolicyScalarBounds.DEFAULT,
             ),
         )
 
-    private fun definition(schema: dev.tramai.policy.schema.PolicySchema, ruleCount: Int, obligationCount: Int): PolicyDefinition {
+    private fun definition(
+        schema: dev.tramai.policy.schema.PolicySchema,
+        ruleCount: Int,
+        obligationCount: Int,
+    ): PolicyDefinition {
         val rules =
             (0 until ruleCount).map { r ->
                 val condition =
@@ -98,8 +111,17 @@ class PolicyPerformanceMeasurementTest {
                             RequireMinimization(
                                 (0 until obligationCount).map {
                                     ObligationSpec(
-                                        ObligationId("ob-$it"), CapabilityRef(CapabilityId("cap")),
-                                        mapOf(ParameterId("field") to (Literal("v$it", StringPolicyType.STRING) as dev.tramai.policy.expression.PolicyExpression<*>)),
+                                        ObligationId("ob-$it"),
+                                        CapabilityRef(CapabilityId("cap")),
+                                        mapOf(
+                                            ParameterId("field") to
+                                                (
+                                                    Literal(
+                                                        "v$it",
+                                                        StringPolicyType.STRING,
+                                                    ) as dev.tramai.policy.expression.PolicyExpression<*>
+                                                ),
+                                        ),
                                     )
                                 },
                             ),
@@ -115,12 +137,15 @@ class PolicyPerformanceMeasurementTest {
 
     private fun snapshot(schema: dev.tramai.policy.schema.PolicySchema) =
         TrustedFactSnapshot.fromAuthenticatedHost(
-            schema.identity, target, evaluationTime,
+            schema.identity,
+            target,
+            evaluationTime,
             mapOf(
                 FactId("data.age") to
                     FactObservation.Present(
                         PolicyFactValue(IntegerPolicyType.INTEGER, BigInteger.valueOf(21)),
-                        FactSourceId("ledger"), observedAt,
+                        FactSourceId("ledger"),
+                        observedAt,
                     ),
             ),
         ) { _, _ -> true }
@@ -136,7 +161,7 @@ class PolicyPerformanceMeasurementTest {
         val sizes = listOf(Triple(1, 1, "small"), Triple(8, 4, "medium"), Triple(64, 16, "large"))
         val report = StringBuilder("PAC-3 artifact-size and lifecycle measurements\n")
         for ((ruleCount, obligationCount, label) in sizes) {
-            val schema = schema(ruleCount, obligationCount)
+            val schema = schema(obligationCount)
             val definition = definition(schema, ruleCount, obligationCount)
             val validated =
                 (validator.validate(definition, { schema }, capabilities) as PolicyValidationResult.Valid).policy
@@ -173,8 +198,10 @@ class PolicyPerformanceMeasurementTest {
         println(report.toString())
 
         // Sanity assertions: the lifecycle completes and the large artifact stays within the limit.
-        val largeSchema = schema(64, 16)
+        val largeSchema = schema(16)
         val largeBytes = codec.encode(definition(largeSchema, 64, 16)).size
-        org.assertj.core.api.Assertions.assertThat(largeBytes).isLessThan(4_194_304)
+        org.assertj.core.api.Assertions
+            .assertThat(largeBytes)
+            .isLessThan(4_194_304)
     }
 }

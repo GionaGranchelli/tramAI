@@ -32,9 +32,9 @@ import dev.tramai.policy.identity.ScopeId
 import dev.tramai.policy.identity.ScopeNamespace
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
 import dev.tramai.policy.internal.canonical.canonicalOrderKey
-import dev.tramai.policy.internal.canonical.constraintValue
 import dev.tramai.policy.internal.canonical.compareByUtf8
 import dev.tramai.policy.internal.canonical.compareUtf8
+import dev.tramai.policy.internal.canonical.constraintValue
 import dev.tramai.policy.model.Deny
 import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyConstraint
@@ -130,7 +130,8 @@ public class PolicyJsonCodec {
                         rule.boundary,
                         rule.condition,
                         rule.constraints.sortedWith { left, right ->
-                            canonicalOrderKey(constraintValue(left)).compareTo(canonicalOrderKey(constraintValue(right)))
+                            canonicalOrderKey(constraintValue(left))
+                                .compareTo(canonicalOrderKey(constraintValue(right)))
                         },
                     )
                 },

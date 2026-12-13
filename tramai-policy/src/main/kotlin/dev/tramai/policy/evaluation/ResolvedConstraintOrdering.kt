@@ -1,7 +1,7 @@
 package dev.tramai.policy.evaluation
 
-import dev.tramai.policy.internal.canonical.CanonicalOrderKey
 import dev.tramai.policy.internal.canonical.CanonicalJsonValue
+import dev.tramai.policy.internal.canonical.CanonicalOrderKey
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
 import dev.tramai.policy.internal.canonical.canonicalArray
 import dev.tramai.policy.internal.canonical.canonicalObject
@@ -21,21 +21,24 @@ import dev.tramai.policy.internal.canonical.typeValue
  * construction because the key is derived from canonical JSON bytes rather than a delimiter scheme.
  */
 internal object ResolvedConstraintOrdering {
-    fun orderKey(constraint: ResolvedPolicyConstraint): CanonicalOrderKey =
-        canonicalOrderKey(canonicalValue(constraint))
+    fun orderKey(constraint: ResolvedPolicyConstraint): CanonicalOrderKey = canonicalOrderKey(canonicalValue(constraint))
 
     fun sort(constraints: List<ResolvedPolicyConstraint>): List<ResolvedPolicyConstraint> =
         constraints.sortedWith(compareBy { orderKey(it) })
 
     private fun canonicalValue(constraint: ResolvedPolicyConstraint): CanonicalJsonValue =
         when (constraint) {
-            ResolvedDeny -> canonicalObject("kind" to canonicalText("DENY"))
-            is ResolvedRequireMinimization ->
+            ResolvedDeny -> {
+                canonicalObject("kind" to canonicalText("DENY"))
+            }
+
+            is ResolvedRequireMinimization -> {
                 canonicalObject(
                     "kind" to canonicalText("REQUIRE_MINIMIZATION"),
                     "obligations" to
                         canonicalArray(sortCanonicalValues(constraint.obligations.map(::obligationValue))),
                 )
+            }
         }
 
     private fun obligationValue(obligation: ResolvedObligation): CanonicalJsonValue =
