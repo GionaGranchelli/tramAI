@@ -1,5 +1,6 @@
 package dev.tramai.build.quality
 
+import dev.tramai.build.TestRepositoryRoot
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.io.TempDir
@@ -23,11 +24,7 @@ class ResidualQualityVerifierTasksTest {
     lateinit var tempDir: File
 
     private val repoRoot: File by lazy {
-        var dir = File(System.getProperty("user.dir")).absoluteFile
-        while (!File(dir, ".git").isDirectory) {
-            dir = dir.parentFile ?: error("repo root not found from ${System.getProperty("user.dir")}")
-        }
-        dir
+        TestRepositoryRoot.findFrom(File(System.getProperty("user.dir")))
     }
 
     private fun copyFromRepo(

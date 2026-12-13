@@ -1,5 +1,6 @@
 package dev.tramai.build.sovereign
 
+import dev.tramai.build.TestRepositoryRoot
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import kotlin.test.Test
@@ -22,23 +23,21 @@ import kotlin.test.assertTrue
  * templates via git ls-files (same copyFromRepo pattern as the a3b2a tests).
  */
 class SovereignLabEvidenceBundleTest {
-
     @TempDir
     lateinit var tempDir: File
 
     private val repoRoot: File by lazy {
-        var dir = File(System.getProperty("user.dir")).absoluteFile
-        while (!File(dir, ".git").isDirectory) {
-            dir = dir.parentFile ?: error("repo root not found from ${System.getProperty("user.dir")}")
-        }
-        dir
+        TestRepositoryRoot.findFrom(File(System.getProperty("user.dir")))
     }
 
-
-    private fun copyFromRepo(dir: File, vararg relativePaths: String) {
-        val git = ProcessBuilder("git", "-C", repoRoot.absolutePath, "ls-files", *relativePaths)
-            .redirectErrorStream(true)
-            .start()
+    private fun copyFromRepo(
+        dir: File,
+        vararg relativePaths: String,
+    ) {
+        val git =
+            ProcessBuilder("git", "-C", repoRoot.absolutePath, "ls-files", *relativePaths)
+                .redirectErrorStream(true)
+                .start()
         val listing = git.inputStream.bufferedReader().readText()
         check(git.waitFor() == 0) { "git ls-files failed: $listing" }
         listing.lineSequence().filter { it.isNotBlank() }.forEach { rel ->
@@ -59,14 +58,15 @@ class SovereignLabEvidenceBundleTest {
         // is NOT needed here — the runner only drives evidence scripts.
     }
 
-    private fun scriptsAt(root: File): EvidenceScripts = EvidenceScripts(
-        create = File(root, "examples/sovereign-lab/create-evidence-bundle.sh"),
-        verifier = File(root, "examples/sovereign-lab/verify-evidence-bundle.sh"),
-        finalizer = File(root, "examples/sovereign-lab/finalize-evidence-bundle.sh"),
-        packager = File(root, "examples/sovereign-lab/package-evidence-bundle.sh"),
-        archiveVerifier = File(root, "examples/sovereign-lab/verify-evidence-archive.sh"),
-        signatureVerifier = File(root, "examples/sovereign-lab/verify-evidence-archive-signature.sh"),
-    )
+    private fun scriptsAt(root: File): EvidenceScripts =
+        EvidenceScripts(
+            create = File(root, "examples/sovereign-lab/create-evidence-bundle.sh"),
+            verifier = File(root, "examples/sovereign-lab/verify-evidence-bundle.sh"),
+            finalizer = File(root, "examples/sovereign-lab/finalize-evidence-bundle.sh"),
+            packager = File(root, "examples/sovereign-lab/package-evidence-bundle.sh"),
+            archiveVerifier = File(root, "examples/sovereign-lab/verify-evidence-archive.sh"),
+            signatureVerifier = File(root, "examples/sovereign-lab/verify-evidence-archive-signature.sh"),
+        )
 
     /**
      * The scripts write bundles relative to THEIR OWN location
@@ -75,11 +75,12 @@ class SovereignLabEvidenceBundleTest {
      * real-repo contract where task workingDirectory and script location
      * coincide.
      */
-    private fun freshWorkDir(root: File): File =
-        File(root, "examples/sovereign-lab/build").apply { mkdirs() }
+    private fun freshWorkDir(root: File): File = File(root, "examples/sovereign-lab/build").apply { mkdirs() }
 
-    private fun fullScenario(root: File, workDir: File): EvidenceBundleScenarioRunner =
-        EvidenceBundleScenarioRunner(scriptsAt(root), workDir, ProcessBuilderProcessAdapter()) {}
+    private fun fullScenario(
+        root: File,
+        workDir: File,
+    ): EvidenceBundleScenarioRunner = EvidenceBundleScenarioRunner(scriptsAt(root), workDir, ProcessBuilderProcessAdapter()) {}
 
     // ------------------------------------------------------------------
     // 9. Output-mode routing discriminator (P2-1): historical inheritIO vs
@@ -94,21 +95,22 @@ class SovereignLabEvidenceBundleTest {
         // The expect-fail runner (historical redirectErrorStream) must request
         // CAPTURE: output feeds the require() diagnostics.
         val expectFailModes = mutableListOf<ProcessOutputMode>()
-        val recording = object : EvidenceBundleProcessAdapter {
-            override fun run(
-                executable: File,
-                arguments: List<String>,
-                environment: Map<String, String>,
-                workingDirectory: File,
-                mode: ProcessOutputMode,
-            ): ProcessResult {
-                expectFailModes += mode
-                // Simulate the historical failing verifier with matching
-                // diagnostic output so runExpectFail's requires pass and the
-                // mode assertion below is reached.
-                return ProcessResult(1, "anything")
+        val recording =
+            object : EvidenceBundleProcessAdapter {
+                override fun run(
+                    executable: File,
+                    arguments: List<String>,
+                    environment: Map<String, String>,
+                    workingDirectory: File,
+                    mode: ProcessOutputMode,
+                ): ProcessResult {
+                    expectFailModes += mode
+                    // Simulate the historical failing verifier with matching
+                    // diagnostic output so runExpectFail's requires pass and the
+                    // mode assertion below is reached.
+                    return ProcessResult(1, "anything")
+                }
             }
-        }
         // Drive a negative fixture through the fixture builder's expect-fail
         // helper: it must request CAPTURE (the historical redirectErrorStream).
         val fixture = EvidenceBundleFixtureBuilder(scriptsAt(root), recording, workDir)
@@ -127,18 +129,19 @@ class SovereignLabEvidenceBundleTest {
         copyLabTree(root)
         val workDir = freshWorkDir(root)
         val firstModes = mutableListOf<ProcessOutputMode>()
-        val recording = object : EvidenceBundleProcessAdapter {
-            override fun run(
-                executable: File,
-                arguments: List<String>,
-                environment: Map<String, String>,
-                workingDirectory: File,
-                mode: ProcessOutputMode,
-            ): ProcessResult {
-                firstModes += mode
-                return ProcessResult(0, "")
+        val recording =
+            object : EvidenceBundleProcessAdapter {
+                override fun run(
+                    executable: File,
+                    arguments: List<String>,
+                    environment: Map<String, String>,
+                    workingDirectory: File,
+                    mode: ProcessOutputMode,
+                ): ProcessResult {
+                    firstModes += mode
+                    return ProcessResult(0, "")
+                }
             }
-        }
         // Drive only the create step via the runner: first invocation must be
         // INHERIT. The runner will fail on the bundle-exists require after the
         // fake adapter, but the FIRST recorded mode is what we assert.
@@ -163,19 +166,21 @@ class SovereignLabEvidenceBundleTest {
         copyLabTree(root)
         val workDir = freshWorkDir(root)
         // No-op adapter: reports success but never creates the bundle.
-        val noopAdapter = object : EvidenceBundleProcessAdapter {
-            override fun run(
-                executable: File,
-                arguments: List<String>,
-                environment: Map<String, String>,
-                workingDirectory: File,
-                mode: ProcessOutputMode,
-            ): ProcessResult = ProcessResult(0, "")
-        }
+        val noopAdapter =
+            object : EvidenceBundleProcessAdapter {
+                override fun run(
+                    executable: File,
+                    arguments: List<String>,
+                    environment: Map<String, String>,
+                    workingDirectory: File,
+                    mode: ProcessOutputMode,
+                ): ProcessResult = ProcessResult(0, "")
+            }
         val runner = EvidenceBundleScenarioRunner(scriptsAt(root), workDir, noopAdapter) {}
-        val e = assertFailsWith<IllegalArgumentException> {
-            runner.run()
-        }
+        val e =
+            assertFailsWith<IllegalArgumentException> {
+                runner.run()
+            }
         // The runner consumed the process result; the missing-bundle require fires.
         assertContains(e.message!!, "Evidence bundle was not created")
     }
@@ -189,19 +194,21 @@ class SovereignLabEvidenceBundleTest {
         val root = File(tempDir, "repo-exit").apply { mkdirs() }
         copyLabTree(root)
         val workDir = freshWorkDir(root)
-        val failingAdapter = object : EvidenceBundleProcessAdapter {
-            override fun run(
-                executable: File,
-                arguments: List<String>,
-                environment: Map<String, String>,
-                workingDirectory: File,
-                mode: ProcessOutputMode,
-            ): ProcessResult = ProcessResult(7, "")
-        }
+        val failingAdapter =
+            object : EvidenceBundleProcessAdapter {
+                override fun run(
+                    executable: File,
+                    arguments: List<String>,
+                    environment: Map<String, String>,
+                    workingDirectory: File,
+                    mode: ProcessOutputMode,
+                ): ProcessResult = ProcessResult(7, "")
+            }
         val runner = EvidenceBundleScenarioRunner(scriptsAt(root), workDir, failingAdapter) {}
-        val e = assertFailsWith<IllegalArgumentException> {
-            runner.run()
-        }
+        val e =
+            assertFailsWith<IllegalArgumentException> {
+                runner.run()
+            }
         assertContains(e.message!!, "Evidence bundle script exited with code 7")
     }
 
@@ -222,9 +229,18 @@ class SovereignLabEvidenceBundleTest {
         val bundle = File(workDir, "evidence-bundles/test-bundle")
         assertTrue(bundle.isDirectory, "scenario must physically create the bundle at ${bundle.absolutePath}")
         for (required in listOf(
-            "README.md", "manifest.json", "MANIFEST.md", "command-log.md", "environment.md",
-            "run-log.md", "approval-flow.md", "restart-proof.md", "jdbc-persistence.md",
-            "no-cloud-proof.md", "benchmark.md", "reports/.gitkeep",
+            "README.md",
+            "manifest.json",
+            "MANIFEST.md",
+            "command-log.md",
+            "environment.md",
+            "run-log.md",
+            "approval-flow.md",
+            "restart-proof.md",
+            "jdbc-persistence.md",
+            "no-cloud-proof.md",
+            "benchmark.md",
+            "reports/.gitkeep",
         )) {
             assertTrue(File(bundle, required).isFile, "required file missing: $required")
         }
@@ -245,9 +261,10 @@ class SovereignLabEvidenceBundleTest {
         val evidence = File(bundle, "command-log.md")
         evidence.appendText("\nTampered after finalization.\n")
 
-        val result = ProcessBuilder("bash", scriptsAt(root).verifier.absolutePath, bundle.absolutePath)
-            .redirectErrorStream(true)
-            .start()
+        val result =
+            ProcessBuilder("bash", scriptsAt(root).verifier.absolutePath, bundle.absolutePath)
+                .redirectErrorStream(true)
+                .start()
         val output = result.inputStream.bufferedReader().readText()
         val exit = result.waitFor()
         assertTrue(exit != 0, "verifier must reject a tampered file")
@@ -271,9 +288,10 @@ class SovereignLabEvidenceBundleTest {
         val bundle = File(workDir, "evidence-bundles/test-bundle")
         File(bundle, "command-log.md").delete()
 
-        val result = ProcessBuilder("bash", scriptsAt(root).verifier.absolutePath, bundle.absolutePath)
-            .redirectErrorStream(true)
-            .start()
+        val result =
+            ProcessBuilder("bash", scriptsAt(root).verifier.absolutePath, bundle.absolutePath)
+                .redirectErrorStream(true)
+                .start()
         val output = result.inputStream.bufferedReader().readText()
         val exit = result.waitFor()
         assertTrue(exit != 0, "verifier must reject a missing required file")
@@ -332,9 +350,10 @@ class SovereignLabEvidenceBundleTest {
             "m[\"claimBoundary\"][\"certifiesProductionReadiness\"] = True",
         )
 
-        val result = ProcessBuilder("bash", scriptsAt(root).verifier.absolutePath, copy.absolutePath)
-            .redirectErrorStream(true)
-            .start()
+        val result =
+            ProcessBuilder("bash", scriptsAt(root).verifier.absolutePath, copy.absolutePath)
+                .redirectErrorStream(true)
+                .start()
         val output = result.inputStream.bufferedReader().readText()
         val exit = result.waitFor()
         assertTrue(exit != 0, "verifier must reject a weakened claim boundary")
@@ -363,9 +382,10 @@ class SovereignLabEvidenceBundleTest {
         fullScenario(root, workDir).run()
         // After B the bundle must verify clean — re-run the verifier to prove
         // the final state is clean (not the stale tampered state).
-        val result = ProcessBuilder("bash", scriptsAt(root).verifier.absolutePath, bundle.absolutePath)
-            .redirectErrorStream(true)
-            .start()
+        val result =
+            ProcessBuilder("bash", scriptsAt(root).verifier.absolutePath, bundle.absolutePath)
+                .redirectErrorStream(true)
+                .start()
         val output = result.inputStream.bufferedReader().readText()
         val exit = result.waitFor()
         assertTrue(exit == 0, "scenario B must restore a clean verifiable bundle. Output: $output")

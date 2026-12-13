@@ -105,6 +105,38 @@ Documentation changes: run `./gradlew verifyPr` and manually verify that referen
 
 ## Build and Test
 
+The source and published runtime target Java 21. Match the repository's CI
+runtime when running local gates: the architecture authority and build-logic
+tests use JDK 21, while production CI lanes and the sovereign release-candidate
+workflow use JDK 25. In particular, run `verify060Architecture` on JDK 21; its
+ABI tooling does not read Java 25 class files yet.
+
+Keep enough free inodes in `/tmp`, even when its byte capacity is available:
+HotSpot's attach socket and the Docker Desktop Linux backend use `/tmp`
+independently of Java's `java.io.tmpdir`. Check both capacity measures before a
+long qualification run:
+
+```bash
+df -h /tmp
+df -i /tmp
+docker info --format '{{.DockerRootDir}}'
+docker system df -v
+```
+
+For builds whose test workers create temporary files, a user-owned location on
+a filesystem with available inodes can be selected with `TMPDIR` and
+`-Djava.io.tmpdir`. Embedded PostgreSQL tests use that Java temporary directory
+for their Unix socket as well. If Mockito reports that Byte Buddy could not
+self-attach and the error names `/tmp/.java_pid...`, preload the cached
+`byte-buddy-agent` jar for the test JVM with `-javaagent:<path>`; setting
+`-Djdk.attach.allowAttachSelf=true` alone does not move HotSpot's attach socket.
+
+Docker/Testcontainers startup still requires a healthy Docker daemon and
+available capacity inside its Linux backend. A Ryuk startup error mentioning
+`containerd-mount` points to that backend's temporary storage. Inspect the
+daemon and storage before changing Docker state; do not disable Ryuk to bypass
+the failure.
+
 Run:
 
 ```bash
