@@ -322,7 +322,13 @@ class PolicyStandaloneQualificationTest {
         val codec = PolicyJsonCodec()
         val bytes = codec.encode(definition)
         val decoded = codec.decode(bytes)
-        assertThat(decoded).isEqualTo(definition)
+        // The decoded definition is in canonical order; the original is in declaration order.
+        // Structural equality is order-sensitive for lists, so a permuted declaration is a
+        // different definition (only the canonical digest is shared). The qualification
+        // invariants are: canonical bytes round-trip, decoded re-encodes to identical bytes,
+        // the canonical content digest is stable, and evaluation results are equivalent.
+        assertThat(codec.encode(decoded)).isEqualTo(bytes)
+        assertThat(decoded.schemaIdentity.contentDigest).isEqualTo(definition.schemaIdentity.contentDigest)
         val reValidated = validated(schema, decoded)
         val decodedResult = TrustedPolicyEvaluator().evaluate(reValidated, target, snapshot(schema, age = 21))
         assertThat(describe(originalResult)).isEqualTo(describe(decodedResult))

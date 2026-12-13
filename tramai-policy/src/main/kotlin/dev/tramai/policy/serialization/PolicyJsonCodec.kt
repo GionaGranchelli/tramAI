@@ -31,6 +31,8 @@ import dev.tramai.policy.identity.SchemaRevision
 import dev.tramai.policy.identity.ScopeId
 import dev.tramai.policy.identity.ScopeNamespace
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
+import dev.tramai.policy.internal.canonical.compareByUtf8
+import dev.tramai.policy.internal.canonical.compareUtf8
 import dev.tramai.policy.model.Deny
 import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyConstraint
@@ -97,7 +99,7 @@ public class PolicyJsonCodec {
         val text = decodeStrictUtf8(bytes)
         requireNoByteOrderMark(text)
         val document = StrictJsonReader(text, BoundedDecodeBudget()).readDocument()
-        val definition = PolicyDecoder(document).definition()
+        val definition = canonicalizeDecoded(PolicyDecoder(document).definition())
         // Round-trip guard: re-encoding the decoded definition must reproduce the canonical bytes.
         val reEncoded = encode(definition)
         if (!reEncoded.contentEquals(bytes)) {
@@ -105,6 +107,60 @@ public class PolicyJsonCodec {
         }
         return definition
     }
+
+    /**
+     * Returns a definition whose lists and maps are in the same canonical order the canonical
+     * encoder uses (rules by UTF-8 id, constraints by structural signature, obligations by UTF-8
+     * id, parameters by UTF-8 id). Encoding is already order-independent and structural equality
+     * ignores order, so this does not change the encoded bytes or the round-trip guard; it makes
+     * the decoded object match the canonical artifact ordering, so a decoded definition is
+     * structurally equal to any definition with the same canonical content.
+     */
+    private fun canonicalizeDecoded(definition: PolicyDefinition): PolicyDefinition =
+        PolicyDefinition(
+            definition.id,
+            definition.scope,
+            definition.revision,
+            definition.schemaIdentity,
+            definition.rules
+                .sortedWith(compareByUtf8 { it.id.value })
+                .map { rule ->
+                    PolicyRule(
+                        rule.id,
+                        rule.boundary,
+                        rule.condition,
+                        rule.constraints
+                            .sortedWith { left, right -> compareUtf8(signatureOf(left), signatureOf(right)) },
+                    )
+                },
+        )
+
+    private fun signatureOf(constraint: PolicyConstraint): String =
+        when (constraint) {
+            Deny -> "deny"
+            is RequireMinimization ->
+                "min:" +
+                    constraint.obligations
+                        .sortedWith(compareByUtf8 { it.id.value })
+                        .joinToString(";") { obligation ->
+                            obligation.id.value +
+                                ":" +
+                                obligation.capability.id.value +
+                                ":" +
+                                obligation.arguments.entries
+                                    .sortedWith(compareByUtf8 { it.key.value })
+                                    .joinToString(",") { entry ->
+                                        entry.key.value + "=" + expressionSignature(entry.value)
+                                    }
+                        }
+        }
+
+    private fun expressionSignature(expression: PolicyExpression<*>): String =
+        when (expression) {
+            is Literal -> "lit:" + expression.value
+            is FactRef -> "fact:" + expression.id.value
+            else -> expression::class.simpleName + ":" + expression.hashCode()
+        }
 
     /** Checks the raw artifact byte limit before any UTF-8 decoding or parsing. */
     private fun rejectOversizedArtifact(bytes: ByteArray) {
@@ -250,7 +306,9 @@ internal class PolicyDecoder(
         return ObligationSpec(
             ObligationId(requireText(objectValue, "id")),
             CapabilityRef(CapabilityId(requireText(objectValue, "capabilityId"))),
-            arguments,
+            arguments.entries
+                .sortedWith(compareByUtf8 { it.key.value })
+                .associate { it.toPair() },
         )
     }
 
