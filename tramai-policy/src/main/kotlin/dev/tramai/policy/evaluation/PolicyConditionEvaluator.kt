@@ -188,7 +188,9 @@ internal class PolicyConditionEvaluator(
         path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
-        val subject = facts.resolve(inSet.value, context, "$path.value", diagnostics)
+        // The subject may be a compound Boolean expression; resolveOperand evaluates it under strong
+        // Kleene so a compound subject is never silently treated as undecidable.
+        val subject = resolveOperand(inSet.value, context, "$path.value", diagnostics)
         if (subject == null) {
             return PolicyTruthValue.INDETERMINATE
         }

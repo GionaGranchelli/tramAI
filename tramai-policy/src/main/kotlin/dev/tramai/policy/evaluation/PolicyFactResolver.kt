@@ -12,6 +12,7 @@ import dev.tramai.policy.schema.EnumPolicyType
 import dev.tramai.policy.schema.FreshnessRequirement
 import dev.tramai.policy.schema.PolicyEnumValue
 import dev.tramai.policy.schema.PolicyFactDescriptor
+import java.time.DateTimeException
 import java.time.Instant
 
 /** The outcome of resolving one fact reference against the trusted snapshot. */
@@ -117,7 +118,11 @@ internal class PolicyFactResolver {
         }
     }
 
-    /** The resolution for an omitted fact: authoritative absence when optional, a failure when required. */
+    /**
+     * The resolution for an omitted fact. An omitted optional fact is an unresolved dependency
+     * (MISSING_FACT), distinct from an authenticated explicit absence; an omitted required fact is
+     * MISSING_REQUIRED_FACT.
+     */
     private fun omittedFactResolution(
         descriptor: PolicyFactDescriptor<*>,
         diagnostics: ArrayList<EvaluationDiagnostic>,
@@ -125,7 +130,7 @@ internal class PolicyFactResolver {
         path: String,
     ): ObservationResolution =
         if (descriptor.optional) {
-            ObservationResolution.Absent
+            unresolved(diagnostics, context, path, FactResolutionCode.MISSING_FACT)
         } else {
             unresolved(diagnostics, context, path, FactResolutionCode.MISSING_REQUIRED_FACT)
         }
@@ -169,11 +174,13 @@ internal class PolicyFactResolver {
     ): ObservationResolution =
         when (observation) {
             is FactObservation.Absent -> {
-                // A non-optional fact observed as absent is an invalid value.
+                // An authenticated explicit absence of a required fact cannot resolve to a value:
+                // MISSING_REQUIRED_FACT. An explicit absence of an optional fact is authoritative
+                // absence (Absent), which IsPresent reads as false.
                 if (descriptor.optional) {
                     ObservationResolution.Absent
                 } else {
-                    unresolved(diagnostics, context, path, FactResolutionCode.INVALID_FACT_VALUE)
+                    unresolved(diagnostics, context, path, FactResolutionCode.MISSING_REQUIRED_FACT)
                 }
             }
 
@@ -232,9 +239,15 @@ internal class PolicyFactResolver {
 
             is FreshnessRequirement.MaximumAge -> {
                 // Fresh while evaluation time has not passed the observation's expiry instant.
-                // observedAt.plus(maxAge) is total on Instant (never overflows), so extreme
-                // timestamps are handled safely and deterministically.
-                val expiry = observation.observedAt.plus(freshness.maxAge)
+                // observedAt.plus(maxAge) can overflow near Instant.MAX/MIN, so the expiry is computed
+                // with an overflow guard: an overflowing expiry means the observation is fresh for any
+                // representable evaluation time.
+                val expiry =
+                    try {
+                        observation.observedAt.plus(freshness.maxAge)
+                    } catch (_: DateTimeException) {
+                        return true
+                    }
                 !context.snapshot.evaluationTime.isAfter(expiry)
             }
         }

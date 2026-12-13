@@ -161,7 +161,13 @@ internal class BoundedDecodeBudget {
     }
 
     companion object {
-        const val MAX_PARSE_DEPTH = 64
+        /**
+         * The canonical JSON of a maximum-depth (64) policy AST nests to roughly 130 levels (about two
+         * JSON levels per AST level plus the policy/rule/condition wrappers), so the parser depth must
+         * exceed that to round-trip a valid policy, while remaining far below pathological input such as
+         * a 200-level nested array, which the policy AST depth limit rejects at validation anyway.
+         */
+        const val MAX_PARSE_DEPTH = 160
         const val MAX_SCALAR_DIGITS = 4_096
     }
 }

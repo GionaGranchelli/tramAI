@@ -324,14 +324,16 @@ class PolicyR1ConformanceContractTest {
         assertThat((requiredResult as PolicyEvaluationResult.Indeterminate).diagnostics.map { it.code })
             .contains(FactResolutionCode.MISSING_REQUIRED_FACT)
 
-        // Optional fact omitted: IsPresent is false (authoritative absence), not indeterminate.
+        // Optional fact omitted: an unresolved dependency, indeterminate with MISSING_FACT (R3 S04a).
+        // An authenticated explicit absence is the authoritative-absence case (R3 S04b).
         val optionalCondition = IsPresent(FactRef(FactId("data.name"), StringPolicyType.STRING))
         val optionalDef = policy(schema, listOf(rule(optionalCondition)))
         val optionalValidated = validated(schema, optionalDef)
         val optionalResult =
             TrustedPolicyEvaluator().evaluate(optionalValidated, target, snapshot(schema, agePresent(21)))
-        assertThat(optionalResult).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
-        assertThat((optionalResult as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
+        assertThat(optionalResult).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+        assertThat((optionalResult as PolicyEvaluationResult.Indeterminate).diagnostics.map { it.code })
+            .contains(FactResolutionCode.MISSING_FACT)
     }
 
     @Test

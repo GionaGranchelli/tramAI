@@ -277,11 +277,11 @@ internal class PolicyExpressionValidation(
             }
 
             is Equal<*> -> {
-                validateBinaryBoolean(expression.left, expression.right, path)
+                validateBinaryBoolean(expression.left, expression.right, PolicyOperator.EQUAL, path)
             }
 
             is NotEqual<*> -> {
-                validateBinaryBoolean(expression.left, expression.right, path)
+                validateBinaryBoolean(expression.left, expression.right, PolicyOperator.NOT_EQUAL, path)
             }
 
             is OrderedComparison<*> -> {
@@ -354,6 +354,7 @@ internal class PolicyExpressionValidation(
     private fun validateBinaryBoolean(
         left: PolicyExpression<*>,
         right: PolicyExpression<*>,
+        operator: PolicyOperator,
         path: String,
     ) {
         val leftType = inferType(left)
@@ -364,8 +365,10 @@ internal class PolicyExpressionValidation(
         }
         validate(left, "$path.left")
         validate(right, "$path.right")
-        requireOperator(PolicyOperator.EQUAL, left, path)
-        requireOperator(PolicyOperator.EQUAL, right, path)
+        // The schema-declared legal-operator set must admit the expression's own operator for every
+        // fact operand, so a NOT_EQUAL policy is rejected by an EQUAL-only schema.
+        requireOperator(operator, left, path)
+        requireOperator(operator, right, path)
     }
 
     /** The schema-declared legal-operator set must admit [operator] for every fact operand. */
@@ -391,7 +394,7 @@ internal class PolicyExpressionValidation(
             state.diagnostics += state.diagnostic(UNSUPPORTED_OPERATOR, path)
             return
         }
-        validateBinaryBoolean(comparison.left, comparison.right, path)
+        validateBinaryBoolean(comparison.left, comparison.right, comparison.operator, path)
         requireOperator(comparison.operator, comparison.left, path)
         requireOperator(comparison.operator, comparison.right, path)
     }
@@ -403,9 +406,9 @@ internal class PolicyExpressionValidation(
         val subjectType = inferType(inSet.value)
         val seen = ArrayList<Any>()
         for ((index, member) in inSet.members.withIndex()) {
-            if (!member.type.accepts(member.value)) {
-                state.diagnostics += state.diagnostic(INVALID_POLICY_LITERAL, "$path.members[$index]")
-            }
+            // Members are literals: validate them as such so an undeclared enum member in a membership
+            // set is rejected (UNKNOWN_ENUM_VALUE), not silently accepted.
+            validateLiteral(member, "$path.members[$index]")
             if (subjectType != null && member.type != subjectType) {
                 state.diagnostics += state.diagnostic(FACT_TYPE_MISMATCH, path)
             }
