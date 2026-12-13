@@ -68,19 +68,27 @@ internal class PolicyConditionEvaluator(
         path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
-        var result = PolicyTruthValue.TRUE
+        // Strong Kleene: evaluate every operand into its own diagnostic sink, then apply dominance.
+        // A false operand decides the conjunction FALSE and every recorded diagnostic is discarded,
+        // because a dominated operand's unresolved dependency does not make the conjunction
+        // indeterminate. Only when no operand decides does the conjunction inherit the operands'
+        // diagnostics and resolve to the weakest operand value.
+        val operandValues = ArrayList<PolicyTruthValue>()
+        val operandDiagnostics = ArrayList<ArrayList<EvaluationDiagnostic>>()
         and.expressions.forEachIndexed { index, operand ->
-            // Strong Kleene: a false operand dominates and decides the conjunction; stop so the
-            // dominated operands contribute no diagnostics.
-            val value = evaluate(operand, context, "$path.expressions[$index]", diagnostics)
-            if (value == PolicyTruthValue.FALSE) {
-                return PolicyTruthValue.FALSE
-            }
-            if (value == PolicyTruthValue.INDETERMINATE) {
-                result = PolicyTruthValue.INDETERMINATE
-            }
+            val sink = ArrayList<EvaluationDiagnostic>()
+            operandValues += evaluate(operand, context, "$path.expressions[$index]", sink)
+            operandDiagnostics += sink
         }
-        return result
+        if (PolicyTruthValue.FALSE in operandValues) {
+            return PolicyTruthValue.FALSE
+        }
+        operandDiagnostics.forEach { diagnostics += it }
+        return if (PolicyTruthValue.INDETERMINATE in operandValues) {
+            PolicyTruthValue.INDETERMINATE
+        } else {
+            PolicyTruthValue.TRUE
+        }
     }
 
     private fun evaluateOr(
@@ -89,19 +97,25 @@ internal class PolicyConditionEvaluator(
         path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
-        var result = PolicyTruthValue.FALSE
+        // Strong Kleene: evaluate every operand into its own diagnostic sink, then apply dominance.
+        // A true operand decides the disjunction TRUE and every recorded diagnostic is discarded;
+        // only when no operand decides does the disjunction inherit the operands' diagnostics.
+        val operandValues = ArrayList<PolicyTruthValue>()
+        val operandDiagnostics = ArrayList<ArrayList<EvaluationDiagnostic>>()
         or.expressions.forEachIndexed { index, operand ->
-            // Strong Kleene: a true operand dominates and decides the disjunction; stop so the
-            // dominated operands contribute no diagnostics.
-            val value = evaluate(operand, context, "$path.expressions[$index]", diagnostics)
-            if (value == PolicyTruthValue.TRUE) {
-                return PolicyTruthValue.TRUE
-            }
-            if (value == PolicyTruthValue.INDETERMINATE) {
-                result = PolicyTruthValue.INDETERMINATE
-            }
+            val sink = ArrayList<EvaluationDiagnostic>()
+            operandValues += evaluate(operand, context, "$path.expressions[$index]", sink)
+            operandDiagnostics += sink
         }
-        return result
+        if (PolicyTruthValue.TRUE in operandValues) {
+            return PolicyTruthValue.TRUE
+        }
+        operandDiagnostics.forEach { diagnostics += it }
+        return if (PolicyTruthValue.INDETERMINATE in operandValues) {
+            PolicyTruthValue.INDETERMINATE
+        } else {
+            PolicyTruthValue.FALSE
+        }
     }
 
     private fun negate(value: PolicyTruthValue): PolicyTruthValue =

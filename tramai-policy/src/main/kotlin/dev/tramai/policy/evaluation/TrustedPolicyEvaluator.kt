@@ -6,6 +6,8 @@ import dev.tramai.policy.identity.EvaluationTarget
 import dev.tramai.policy.identity.FactId
 import dev.tramai.policy.identity.RuleId
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
+import dev.tramai.policy.internal.canonical.compareByUtf8
+import dev.tramai.policy.internal.canonical.compareUtf8
 import dev.tramai.policy.internal.resource.PolicyResourceAccounting
 import dev.tramai.policy.internal.resource.PolicyResourceLimitException
 import dev.tramai.policy.model.PolicyDefinition
@@ -43,7 +45,7 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
         // deterministic and independent of declaration order. Only rules at the target boundary apply.
         val applicableRules =
             policy.definition.rules
-                .sortedBy { it.id.value }
+                .sortedWith(compareByUtf8 { it.id.value })
                 .filter { it.boundary == target.boundary }
         // Agreement checks and the deterministic evaluation-cost / snapshot-size protections run
         // before any rule is evaluated.
@@ -122,7 +124,7 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
         constraints.sortedWith(CONSTRAINT_ORDER)
 
     /** Canonical rule ordering: matched rule IDs are sorted into a deterministic order. */
-    private fun canonicalRuleIds(ruleIds: List<RuleId>): List<RuleId> = ruleIds.sortedBy { it.value }
+    private fun canonicalRuleIds(ruleIds: List<RuleId>): List<RuleId> = ruleIds.sortedWith(compareByUtf8 { it.value })
 
     private companion object {
         /** Deterministic diagnostic ordering. */
@@ -137,9 +139,13 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
                 )
             }
 
-        /** Deterministic resolved-constraint ordering by a stable structural signature. */
+        /**
+         * Deterministic resolved-constraint ordering by a stable structural signature, compared in
+         * canonical UTF-8 byte order so identifiers that order differently under JVM UTF-16 string
+         * comparison (for example U+E000 versus a supplementary code point) sort canonically.
+         */
         val CONSTRAINT_ORDER: Comparator<ResolvedPolicyConstraint> =
-            Comparator { left, right -> compareValuesBy(left, right, ::constraintSignature) }
+            Comparator { left, right -> compareUtf8(constraintSignature(left), constraintSignature(right)) }
 
         fun constraintSignature(constraint: ResolvedPolicyConstraint): String =
             when (constraint) {
@@ -150,14 +156,14 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
                 is ResolvedRequireMinimization -> {
                     "min:" +
                         constraint.obligations
-                            .sortedBy { it.id.value }
+                            .sortedWith(compareByUtf8 { it.id.value })
                             .joinToString(";") { obligation ->
                                 obligation.id.value +
                                     ":" +
                                     obligation.capability.id.value +
                                     ":" +
                                     obligation.parameters.entries
-                                        .sortedBy { it.key.value }
+                                        .sortedWith(compareByUtf8 { it.key.value })
                                         .joinToString(",") { "${it.key.value}=${it.value.value}" }
                             }
                 }

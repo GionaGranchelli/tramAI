@@ -215,7 +215,7 @@ class PolicyR3AcceptanceContractTest {
         val condition = And(listOf(unknownFactDependency, Literal(false, BooleanPolicyType.BOOLEAN)))
         val definition = policy(schema, listOf(rule(condition)))
         val validated = validated(schema, definition)
-        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, agePresent(21)))
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, emptyMap()))
         assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
         val resolved = result as PolicyEvaluationResult.Resolved
         assertThat(resolved.matchedRuleIds).isEmpty()
@@ -229,7 +229,7 @@ class PolicyR3AcceptanceContractTest {
         val condition = And(listOf(Literal(false, BooleanPolicyType.BOOLEAN), unknownFactDependency))
         val definition = policy(schema, listOf(rule(condition)))
         val validated = validated(schema, definition)
-        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, agePresent(21)))
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, emptyMap()))
         assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
         val resolved = result as PolicyEvaluationResult.Resolved
         assertThat(resolved.matchedRuleIds).isEmpty()
@@ -243,7 +243,7 @@ class PolicyR3AcceptanceContractTest {
         val condition = Or(listOf(unknownFactDependency, Literal(true, BooleanPolicyType.BOOLEAN)))
         val definition = policy(schema, listOf(rule(condition)))
         val validated = validated(schema, definition)
-        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, agePresent(21)))
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, emptyMap()))
         assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
         val resolved = result as PolicyEvaluationResult.Resolved
         assertThat(resolved.matchedRuleIds).containsExactly(RuleId("r1"))
@@ -257,7 +257,7 @@ class PolicyR3AcceptanceContractTest {
         val condition = Or(listOf(Literal(true, BooleanPolicyType.BOOLEAN), unknownFactDependency))
         val definition = policy(schema, listOf(rule(condition)))
         val validated = validated(schema, definition)
-        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, agePresent(21)))
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, emptyMap()))
         assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
         val resolved = result as PolicyEvaluationResult.Resolved
         assertThat(resolved.matchedRuleIds).containsExactly(RuleId("r1"))
@@ -510,30 +510,55 @@ class PolicyR3AcceptanceContractTest {
         assertThat(result).isInstanceOf(PolicyValidationResult.Invalid::class.java)
     }
 
+    // ── S10: evaluation cost above the limit via the public evaluator (restored from R2) ──
+
+    @Test
+    fun `S10 evaluation cost above the approved limit fails through the public evaluator`() {
+        // Build a policy whose expanded evaluation cost exceeds MAX_EVALUATION_COST (100,000). Each
+        // integer comparison charges 1 + (maxIntegerBits + 31) / 32 per node; 900 comparisons of the
+        // default 4096-bit integer bound exceed the limit while staying under the occurrence cap.
+        val schema = schema()
+        val comparisons =
+            (0 until 900).map {
+                Equal(
+                    FactRef(FactId("data.age"), IntegerPolicyType.INTEGER),
+                    Literal(BigInteger.valueOf(it.toLong()), IntegerPolicyType.INTEGER),
+                )
+            }
+        val condition = And(comparisons)
+        val definition = policy(schema, listOf(rule(condition)))
+        val validated = validated(schema, definition)
+        val result = TrustedPolicyEvaluator().evaluate(validated, target, snapshot(schema, agePresent(21)))
+        // The cost limit must surface as a controlled failure through the public evaluator.
+        assertThat(result).isEqualTo(PolicyEvaluationResult.Failed(EvaluationFailureCode.EVALUATION_LIMIT))
+    }
+
     // ── S12: declaration-order permutation with non-ASCII identifiers ────────────────
 
     @Test
     fun `S12 permuted rules constraints and obligations with non-ASCII identifiers preserve canonical results`() {
-        // The non-ASCII obligation is declared in the trusted schema so the policy validates; the
-        // distinguishing input is declaration-order permutation, not an undeclared obligation.
-        val nonAsciiObligation =
-            ObligationDescriptor(
-                ObligationId("обязательство-α"),
-                CapabilityRef(CapabilityId("redaction")),
-                listOf(boundary),
-                listOf(ObligationParameterDescriptor(ParameterId("поле-β"), StringPolicyType.STRING, true)),
+        // Two obligations whose identifiers differ only in a code point that orders differently under
+        // UTF-8 bytes than under JVM UTF-16 string comparison: U+E000 (UTF-8 EE 80 80) sorts before
+        // U+10000 (UTF-8 F0 90 80 80; JVM surrogate D800 DC00) in UTF-8 byte order, but after it in
+        // JVM string order. The canonical ordering authority is UTF-8, so the canonical result must
+        // place the U+E000 obligation first regardless of declaration order. Two rules each carry a
+        // minimization constraint with one obligation, and the rules are declared in opposite orders
+        // in the two permutations.
+        val schema =
+            schema(
+                obligations =
+                    listOf(
+                        s12ObligationDescriptor("obligation-\uE000"),
+                        s12ObligationDescriptor("obligation-\uD83C\uDF00"),
+                    ),
             )
-        val schema = schema(obligations = listOf(nonAsciiObligation))
-        val obligationA =
-            ObligationSpec(
-                ObligationId("обязательство-α"),
-                CapabilityRef(CapabilityId("redaction")),
-                mapOf(ParameterId("поле-β") to Literal("значение-γ", StringPolicyType.STRING)),
-            )
-        val ruleA = rule(ageEquals21, listOf(RequireMinimization(listOf(obligationA))), id = "правило-α")
-        val ruleB = rule(ageEquals21, listOf(Deny), id = "правило-β")
-        val forward = policy(schema, listOf(ruleA, ruleB))
-        val reverse = policy(schema, listOf(ruleB, ruleA))
+        val specUe000 = s12ObligationSpec("obligation-\uE000", "value-\uE000")
+        val specSupplementary = s12ObligationSpec("obligation-\uD83C\uDF00", "value-\uD83C\uDF00")
+        val ruleUe000 = rule(ageEquals21, listOf(RequireMinimization(listOf(specUe000))), id = "rule-\uE000")
+        val ruleSupplementary =
+            rule(ageEquals21, listOf(RequireMinimization(listOf(specSupplementary))), id = "rule-\uD83C\uDF00")
+        val forward = policy(schema, listOf(ruleUe000, ruleSupplementary))
+        val reverse = policy(schema, listOf(ruleSupplementary, ruleUe000))
         val forwardResult =
             TrustedPolicyEvaluator().evaluate(validated(schema, forward), target, snapshot(schema, agePresent(21)))
         val reverseResult =
@@ -541,14 +566,48 @@ class PolicyR3AcceptanceContractTest {
         assertThat(describe(forwardResult)).isEqualTo(describe(reverseResult))
         assertThat(forwardResult).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
         val resolved = forwardResult as PolicyEvaluationResult.Resolved
-        // Canonical rule order: "правило-α" sorts before "правило-β" by UTF-8 byte order.
-        assertThat(resolved.matchedRuleIds.map { it.value }).containsExactly("правило-α", "правило-β")
-        // The minimization constraint carries the complete obligation parameter payload.
-        val minimization = resolved.constraints.filterIsInstance<ResolvedRequireMinimization>().single()
-        val obligation = minimization.obligations.single()
-        assertThat(obligation.parameters[ParameterId("поле-β")]?.value).isEqualTo("значение-γ")
-        assertThat(obligation.parameters[ParameterId("поле-β")]?.type).isEqualTo(StringPolicyType.STRING)
+        // Canonical (UTF-8) rule order: "rule-\uE000" (EE 80 80) sorts before "rule-\uD83C\uDF00"
+        // (F0 90 80 80), which JVM string order would reverse.
+        assertThat(resolved.matchedRuleIds.map { it.value })
+            .containsExactly("rule-\uE000", "rule-\uD83C\uDF00")
+        // Each minimization constraint carries its complete obligation parameter payload, and the
+        // obligation identifiers follow the same canonical UTF-8 order.
+        val minimizations = resolved.constraints.filterIsInstance<ResolvedRequireMinimization>()
+        assertThat(minimizations).hasSize(2)
+        val obligationIds = minimizations.flatMap { m -> m.obligations.map { it.id.value } }
+        assertThat(obligationIds).containsExactly("obligation-\uE000", "obligation-\uD83C\uDF00")
+        assertThat(
+            minimizations[0]
+                .obligations
+                .single()
+                .parameters[ParameterId("field")]
+                ?.value,
+        ).isEqualTo("value-\uE000")
+        assertThat(
+            minimizations[1]
+                .obligations
+                .single()
+                .parameters[ParameterId("field")]
+                ?.value,
+        ).isEqualTo("value-\uD83C\uDF00")
     }
+
+    private fun s12ObligationDescriptor(id: String) =
+        ObligationDescriptor(
+            ObligationId(id),
+            CapabilityRef(CapabilityId("redaction")),
+            listOf(boundary),
+            listOf(ObligationParameterDescriptor(ParameterId("field"), StringPolicyType.STRING, true)),
+        )
+
+    private fun s12ObligationSpec(
+        id: String,
+        value: String,
+    ) = ObligationSpec(
+        ObligationId(id),
+        CapabilityRef(CapabilityId("redaction")),
+        mapOf(ParameterId("field") to Literal(value, StringPolicyType.STRING)),
+    )
 
     /** A structural description of an evaluation result, since result variants are not data classes. */
     private fun describe(result: PolicyEvaluationResult): String =
