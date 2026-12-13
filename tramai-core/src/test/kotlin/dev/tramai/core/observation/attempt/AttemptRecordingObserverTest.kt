@@ -7,6 +7,11 @@ import dev.tramai.core.observation.NoOpOperationObservation
 import dev.tramai.core.observation.OperationCallContext
 import dev.tramai.core.observation.OperationObservation
 import dev.tramai.core.observation.OperationObserver
+import dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi
+import dev.tramai.core.observation.workflow.WorkflowStepExecutionIdentity
+import dev.tramai.core.observation.workflow.WorkflowStepExecutionScope
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Clock
@@ -102,7 +107,7 @@ class AttemptRecordingObserverTest {
         return observer.recording(callContext, observer.onCallStarted(callContext), identity(invocationId))
     }
 
-    private fun recorded(store: InMemoryAttemptObservationStore): List<ModelAttemptObservation> =
+    private fun recorded(store: AttemptObservationStore): List<ModelAttemptObservation> =
         when (val history = store.findByInvocation("inv-1")) {
             is AttemptHistory.Available -> history.attempts
             AttemptHistory.Uninstrumented -> error("expected observed history")
@@ -138,6 +143,35 @@ class AttemptRecordingObserverTest {
         assertThat(attempt.thinkingTokens).isEqualTo(3)
         assertThat(attempt.durationMillis).isEqualTo(100L)
     }
+
+    @OptIn(ExperimentalTramaiInternalApi::class)
+    @Test
+    fun `attempt recording retains the active step execution identity`() =
+        runBlocking<Unit> {
+            val store = InMemoryStepAttributedAttemptObservationStore()
+            val observer = AttemptRecordingObserver(store, clock = FixedClock())
+            val step = WorkflowStepExecutionIdentity("run-1", "step-execution-7")
+            val observation = withContext(WorkflowStepExecutionScope(step)) { observe(observer) }
+            observation.onProviderResponse(ModelResponse(content = "answer"))
+            observation.onCallCompleted(parseSuccess = true)
+
+            assertThat(store.findStepExecutionId("inv-1", 0)).isEqualTo("step-execution-7")
+        }
+
+    @OptIn(ExperimentalTramaiInternalApi::class)
+    @Test
+    fun `attempt recording drops a step association from another run`() =
+        runBlocking<Unit> {
+            val store = InMemoryStepAttributedAttemptObservationStore()
+            val observer = AttemptRecordingObserver(store, clock = FixedClock())
+            val step = WorkflowStepExecutionIdentity("different-run", "step-execution-7")
+            val observation = withContext(WorkflowStepExecutionScope(step)) { observe(observer) }
+            observation.onProviderResponse(ModelResponse(content = "answer"))
+            observation.onCallCompleted(parseSuccess = true)
+
+            assertThat(store.findStepExecutionId("inv-1", 0)).isNull()
+            assertThat(recorded(store)).hasSize(1)
+        }
 
     @Test
     fun `missing usage stays null and a STOP default is never reported as a provider claim`() {

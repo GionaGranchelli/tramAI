@@ -1,4 +1,4 @@
-import { getBearerToken } from './authContext'
+import { authenticationAccessAllowed, authenticationAccessDenied, authenticationRequest, getBearerToken } from './authContext'
 import type { ControlPlaneError, ControlPlaneResult } from './types/common'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT'
@@ -38,12 +38,13 @@ export function createHttpTransport(options: TransportOptions = {}): ControlPlan
       const token = tokenProvider()
       if (token) headers.set('Authorization', `Bearer ${token}`)
 
+      const authRequest = authenticationRequest(request.signal)
       try {
         const response = await fetcher(`${baseUrl}${path}`, {
           method: request.method ?? 'GET',
           headers,
           body: request.body === undefined ? undefined : JSON.stringify(request.body),
-          signal: request.signal,
+          signal: authRequest.signal,
         })
         let payload: unknown
         try {
@@ -51,13 +52,18 @@ export function createHttpTransport(options: TransportOptions = {}): ControlPlan
         } catch {
           return { ok: false, error: { kind: 'TRANSPORT_ERROR', status: response.status, message: 'response-was-not-valid-json' } }
         }
-        if (!response.ok) return { ok: false, error: normalizeError(response.status, payload) }
+        if (authRequest.signal.aborted) throw new DOMException('Request cancelled', 'AbortError')
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) authenticationAccessDenied(path)
+          return { ok: false, error: normalizeError(response.status, payload) }
+        }
         let data: T
         try {
           data = request.decode ? request.decode(payload) as T : payload as T
         } catch (error) {
           return { ok: false, error: { kind: 'TRANSPORT_ERROR', status: response.status, message: error instanceof Error ? error.message : 'response-has-invalid-shape' } }
         }
+        authenticationAccessAllowed(path)
         return {
           ok: true,
           data,
@@ -72,6 +78,8 @@ export function createHttpTransport(options: TransportOptions = {}): ControlPlan
             message: error instanceof Error ? error.message : 'network-request-failed',
           },
         }
+      } finally {
+        authRequest.dispose()
       }
     },
   }

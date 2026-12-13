@@ -254,6 +254,14 @@ public fun interface SemanticTimelineQuery {
     }
 }
 
+/** A timeline source that only reads attempts captured under the full governed identity. */
+public interface GovernedSemanticTimelineQuery : SemanticTimelineQuery {
+    public fun governedTimeline(
+        request: TimelineRequest,
+        identity: dev.tramai.core.identity.GovernedRunIdentity,
+    ): SemanticTimeline
+}
+
 /** Maps a governance query result onto the section it belongs in; carried here so both stay in step. */
 internal fun GovernanceQueryResult.toGovernanceSection(): GovernanceSection =
     when (this) {

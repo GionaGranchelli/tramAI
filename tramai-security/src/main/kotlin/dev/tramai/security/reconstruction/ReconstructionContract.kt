@@ -33,16 +33,18 @@ import dev.tramai.security.timeline.TimelineRequest
  * observation) remains the boundary that keeps secrets out.
  *
  * Historical identity is *cited*, never substituted: [HistoricalConfigurationReference.NotRecorded]
- * means the run recorded no configuration identity, and no current configuration may be filled in
- * its place.
+ * means a completed lookup found no configuration identity; [HistoricalConfigurationReference.Unavailable]
+ * means the lookup could not establish provenance for the governed identity. Neither is filled in
+ * from current configuration.
  */
 public data class ReconstructionRequest(
     /** Which run, and which governance scope, the reconstruction is about. */
     public val timeline: TimelineRequest,
     /**
      * The historical configuration/policy identity the reconstruction may cite, or
-     * [HistoricalConfigurationReference.NotRecorded]. Required, so a caller cannot silently omit it
-     * and let something else stand in for it.
+     * [HistoricalConfigurationReference.NotRecorded], or
+     * [HistoricalConfigurationReference.Unavailable] when governed scope provenance cannot be
+     * established. Required, so a caller cannot silently omit it and let something else stand in.
      */
     public val historicalConfiguration: HistoricalConfigurationReference,
 )
@@ -98,6 +100,12 @@ public sealed interface HistoricalConfigurationReference {
 
     /** The run recorded no configuration identity. Unknown, never "the current configuration". */
     public data object NotRecorded : HistoricalConfigurationReference
+
+    /** A governed read could not establish configuration provenance for the requested identity. */
+    public data object Unavailable : HistoricalConfigurationReference {
+        /** Stable serialization marker distinguishing unavailable provenance from a completed empty lookup. */
+        public val status: String get() = "UNAVAILABLE"
+    }
 }
 
 /**
@@ -145,6 +153,9 @@ public enum class ReconstructionLimitation {
     /** The run recorded no configuration identity, and no current configuration substitutes for it. */
     HISTORICAL_CONFIGURATION_NOT_RECORDED,
 
+    /** The available source is not scoped to the governed identity, so its reference was withheld. */
+    HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE,
+
     /**
      * A configuration reference was supplied, but nothing in this contract authenticated its origin.
      *
@@ -190,7 +201,9 @@ public enum class ReconstructionLimitation {
  *
  * 1. **The evidence source read persisted historical evidence, not current configuration.** Nothing
  *    here can distinguish the two; a result never substitutes current values itself, and
- *    [HistoricalConfigurationReference.NotRecorded] stays unknown rather than being filled in.
+ *    [HistoricalConfigurationReference.NotRecorded] stays unknown rather than being filled in;
+ *    [HistoricalConfigurationReference.Unavailable] means the governed source could not establish
+ *    its provenance.
  * 2. **[HistoricalConfigurationReference.NotRecorded] means the lookup completed and found none.** A
  *    source that could not complete must fail instead — a failure is propagated, never converted into
  *    absence.
@@ -280,10 +293,18 @@ public data class ReconstructionResult(
                 if (timeline.history == AttemptHistoryState.UNINSTRUMENTED) {
                     add(ReconstructionLimitation.ATTEMPTS_UNINSTRUMENTED)
                 }
-                if (historicalConfiguration is HistoricalConfigurationReference.Recorded) {
-                    add(ReconstructionLimitation.HISTORICAL_CONFIGURATION_UNVERIFIED)
-                } else {
-                    add(ReconstructionLimitation.HISTORICAL_CONFIGURATION_NOT_RECORDED)
+                when (historicalConfiguration) {
+                    is HistoricalConfigurationReference.Recorded -> {
+                        add(ReconstructionLimitation.HISTORICAL_CONFIGURATION_UNVERIFIED)
+                    }
+
+                    HistoricalConfigurationReference.NotRecorded -> {
+                        add(ReconstructionLimitation.HISTORICAL_CONFIGURATION_NOT_RECORDED)
+                    }
+
+                    HistoricalConfigurationReference.Unavailable -> {
+                        add(ReconstructionLimitation.HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE)
+                    }
                 }
                 if (timeline.history != AttemptHistoryState.RECORDED) {
                     // No observation, so execution is unknown - whatever governance did or did not say.

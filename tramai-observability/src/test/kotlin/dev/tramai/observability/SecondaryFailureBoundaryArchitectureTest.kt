@@ -114,7 +114,7 @@ class SecondaryFailureBoundaryArchitectureTest {
             "tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/WorkflowStepFailures.kt",
             "tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/ParallelBranchExecution.kt",
             "tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/WorkflowParallelExecutor.kt",
-            "tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/WorkflowDelayCoordinator.kt",
+            "tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/DelayWorkflowStep.kt",
             "tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/WorkflowPersistenceSession.kt",
             // Step components receive the wrapped observer through the step request.
             "tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/AgentCliSupport.kt",

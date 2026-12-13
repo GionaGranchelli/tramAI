@@ -6,6 +6,7 @@ export type ReconstructionLimitation =
   | 'GOVERNANCE_SOURCE_REFUSED'
   | 'ATTEMPTS_UNINSTRUMENTED'
   | 'HISTORICAL_CONFIGURATION_NOT_RECORDED'
+  | 'HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE'
   | 'HISTORICAL_CONFIGURATION_UNVERIFIED'
   | 'EXECUTION_NOT_ESTABLISHED'
   | 'USAGE_UNKNOWN'
@@ -13,6 +14,7 @@ export type ReconstructionLimitation =
 
 export type HistoricalConfigurationReference =
   | { readonly type: 'NotRecorded' }
+  | { readonly type: 'Unavailable' }
   | {
       readonly type: 'Recorded'
       readonly configuration: { readonly id: string; readonly version: string } | null

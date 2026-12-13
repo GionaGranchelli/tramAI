@@ -87,6 +87,7 @@ class OperatorAuthenticationConfigurationTest {
                 GOVERNANCE_INSPECTION_ROUTE_PATTERN,
                 WORKFLOW_CANCELLATION_ROUTE_PATTERN,
                 CONTROL_PLANE_WORKLOAD_ROUTE_PATTERN,
+                "/tramai/sovereign/runs/**",
             )
         assertThat(effectiveProtectedPaths(approvalOnly))
             .containsExactly(
@@ -94,6 +95,7 @@ class OperatorAuthenticationConfigurationTest {
                 GOVERNANCE_INSPECTION_ROUTE_PATTERN,
                 WORKFLOW_CANCELLATION_ROUTE_PATTERN,
                 CONTROL_PLANE_WORKLOAD_ROUTE_PATTERN,
+                "/tramai/sovereign/runs/**",
             )
         assertThat(effectiveProtectedPaths(narrowProbe))
             .containsExactly(
@@ -101,6 +103,7 @@ class OperatorAuthenticationConfigurationTest {
                 GOVERNANCE_INSPECTION_ROUTE_PATTERN,
                 WORKFLOW_CANCELLATION_ROUTE_PATTERN,
                 CONTROL_PLANE_WORKLOAD_ROUTE_PATTERN,
+                "/tramai/sovereign/runs/**",
             )
     }
 

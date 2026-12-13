@@ -1,0 +1,230 @@
+@import "tailwindcss";
+@import "@vue-flow/core/dist/style.css";
+@import "@vue-flow/core/dist/theme-default.css";
+
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #09090b;
+  --bg-surface: #111114;
+  --bg-elevated: #18181b;
+  --bg-subtle: #1f1f24;
+  --border-subtle: #27272a;
+  --border-strong: #3f3f46;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent-primary: #6366f1;
+  --accent-hover: #818cf8;
+  --accent-soft: rgba(99, 102, 241, 0.14);
+  --sem-llm: #a855f7;
+  --sem-llm-soft: rgba(168, 85, 247, 0.14);
+  --sem-tool: #06b6d4;
+  --sem-tool-soft: rgba(6, 182, 212, 0.14);
+  --sem-allow: #10b981;
+  --sem-allow-soft: rgba(16, 185, 129, 0.14);
+  --sem-warn: #f59e0b;
+  --sem-warn-soft: rgba(245, 158, 11, 0.14);
+  --sem-deny: #ef4444;
+  --sem-deny-soft: rgba(239, 68, 68, 0.14);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #fafafa;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f4f4f5;
+  --bg-subtle: #e4e4e7;
+  --border-subtle: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --accent-primary: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: rgba(79, 70, 229, 0.1);
+  --sem-llm: #9333ea;
+  --sem-llm-soft: rgba(147, 51, 234, 0.1);
+  --sem-tool: #0891b2;
+  --sem-tool-soft: rgba(8, 145, 178, 0.1);
+  --sem-allow: #059669;
+  --sem-allow-soft: rgba(5, 150, 105, 0.1);
+  --sem-warn: #d97706;
+  --sem-warn-soft: rgba(217, 119, 6, 0.1);
+  --sem-deny: #dc2626;
+  --sem-deny-soft: rgba(220, 38, 38, 0.1);
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.studio-input {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.studio-input:focus {
+  border-color: var(--accent-primary);
+}
+
+.studio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.studio-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.studio-btn:disabled,
+.studio-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.studio-btn-primary {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.studio-btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.studio-btn-allow {
+  background: var(--sem-allow-soft);
+  border-color: var(--sem-allow);
+  color: var(--sem-allow);
+}
+
+.studio-btn-deny {
+  background: var(--sem-deny-soft);
+  border-color: var(--sem-deny);
+  color: var(--sem-deny);
+}
+
+.studio-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+}
+
+.studio-badge-allow {
+  background: var(--sem-allow-soft);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: var(--sem-allow);
+}
+
+.studio-badge-warn {
+  background: var(--sem-warn-soft);
+  border-color: rgba(245, 158, 11, 0.3);
+  color: var(--sem-warn);
+}
+
+.studio-badge-deny {
+  background: var(--sem-deny-soft);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: var(--sem-deny);
+}
+
+.studio-badge-llm {
+  background: var(--sem-llm-soft);
+  border-color: rgba(168, 85, 247, 0.3);
+  color: var(--sem-llm);
+}
+
+.studio-badge-tool {
+  background: var(--sem-tool-soft);
+  border-color: rgba(6, 182, 212, 0.3);
+  color: var(--sem-tool);
+}
+
+.studio-badge-accent {
+  background: var(--accent-soft);
+  border-color: rgba(99, 102, 241, 0.35);
+  color: var(--accent-hover);
+}
+
+.studio-alert {
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: var(--sem-deny-soft);
+  color: var(--sem-deny);
+  font-size: 12.5px;
+}
+
+/* Vue Flow dark/light theme overrides */
+.vue-flow__background {
+  background-color: var(--bg-canvas);
+}
+
+.vue-flow__controls {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.vue-flow__controls-button {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  fill: var(--text-secondary);
+}
+
+.vue-flow__controls-button:hover {
+  background: var(--bg-elevated);
+  fill: var(--text-primary);
+}

@@ -72,11 +72,14 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
 
     // Test
+    testImplementation(project(":tramai-orchestration"))
+    testImplementation(project(":tramai-control-plane"))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-web")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$kotlinxCoroutinesVersion")
     testImplementation("io.zonky.test:embedded-postgres:2.0.7")
     testImplementation(testFixtures(project(":tramai-engine")))
+    testImplementation(testFixtures(project(":tramai-testing")))
     testImplementation("com.fasterxml.jackson.module:jackson-module-kotlin")
     testImplementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
 }

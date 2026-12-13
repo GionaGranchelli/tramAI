@@ -1,10 +1,15 @@
 package dev.tramai.spring.sovereign.ops.rest
 
+import dev.tramai.controlplane.QueryConsistency
 import dev.tramai.controlplane.WorkloadControlPlaneQueries
 import dev.tramai.core.identity.ConfigurationId
 import dev.tramai.core.identity.ConfigurationVersion
 import dev.tramai.core.identity.DeploymentId
 import dev.tramai.core.identity.EnvironmentId
+import dev.tramai.core.identity.GovernedRunIdentity
+import dev.tramai.core.identity.RunId
+import dev.tramai.core.identity.WorkloadConfigurationIdentity
+import dev.tramai.core.identity.WorkloadDeploymentIdentity
 import dev.tramai.core.identity.WorkloadId
 import dev.tramai.core.operator.OperatorCapability
 import dev.tramai.security.governance.query.GovernanceProjectionView
@@ -13,7 +18,10 @@ import dev.tramai.security.governance.query.GovernanceQueryResult
 import dev.tramai.security.governance.query.GovernanceQueryService
 import dev.tramai.security.reconstruction.EvidenceBackedReconstructor
 import dev.tramai.security.reconstruction.ReconstructionResult
+import dev.tramai.security.timeline.AttemptHistoryState
+import dev.tramai.security.timeline.CorrelationEvidence
 import dev.tramai.security.timeline.GovernanceSection
+import dev.tramai.security.timeline.GovernedSemanticTimelineQuery
 import dev.tramai.security.timeline.SemanticTimeline
 import dev.tramai.security.timeline.SemanticTimelineQuery
 import dev.tramai.security.timeline.TimelineRequest
@@ -173,7 +181,18 @@ class GovernanceInspectionRestController(
             ScopeMatch.MATCH -> Unit
         }
         val service = timelineQueries ?: return unavailable(workflowRunId)
-        val result = service.timeline(TimelineRequest(workflowRunId, scope.toQuery(workflowRunId)))
+        val request = TimelineRequest(workflowRunId, scope.toQuery(workflowRunId))
+        val result =
+            if (service is GovernedSemanticTimelineQuery) {
+                service.governedTimeline(request, scope.governedRun(workflowRunId))
+            } else {
+                service.timeline(request).copy(
+                    history = AttemptHistoryState.UNINSTRUMENTED,
+                    invocations = emptyList(),
+                    usage = null,
+                    correlation = CorrelationEvidence.NONE,
+                )
+            }
         if (result.workflowRunId != workflowRunId) return scopeMismatch(workflowRunId)
         val snapshot = result.governance as? GovernanceSection.Snapshot
         if (snapshot != null &&
@@ -210,7 +229,9 @@ class GovernanceInspectionRestController(
             ScopeMatch.MATCH -> Unit
         }
         val service = reconstructors ?: return unavailable(workflowRunId)
-        val result = service.reconstruct(workflowRunId, scope.toQuery(workflowRunId))
+        val result =
+            service.reconstruct(scope.governedRun(workflowRunId), scope.toQuery(workflowRunId))
+                ?: return unavailable(workflowRunId)
         return when (val governance = result.governance) {
             is GovernanceSection.Snapshot -> {
                 if (!scope.matchesProjection(governance.view, workflowRunId, scopeBinding.registrationVersion)) {
@@ -250,7 +271,7 @@ class GovernanceInspectionRestController(
             ForensicReconstructionResponse(status, runId, reasonCode = status),
         )
 
-    private fun validateScope(
+    internal fun validateScope(
         workflowRunId: String,
         scope: ValidatedGovernedScope,
     ): ValidatedGovernedScope? =
@@ -266,28 +287,28 @@ class GovernanceInspectionRestController(
             scope
         }.getOrNull()
 
-    private fun invalidScope(runId: String): ResponseEntity<Any> =
+    internal fun invalidScope(runId: String): ResponseEntity<Any> =
         ResponseEntity.badRequest().body<Any>(
             GovernanceInspectionError("BAD_REQUEST", runId, "invalid-governance-query-scope"),
         )
 
-    private fun denied(runId: String): ResponseEntity<Any> =
+    internal fun denied(runId: String): ResponseEntity<Any> =
         ResponseEntity.status(HttpStatus.FORBIDDEN).body<Any>(
             GovernanceInspectionError("UNAUTHORIZED", runId, "missing-capability"),
         )
 
-    private fun unavailable(runId: String): ResponseEntity<Any> =
+    internal fun unavailable(runId: String): ResponseEntity<Any> =
         ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body<Any>(
             GovernanceInspectionError("UNAVAILABLE", runId, "governance-query-service-unavailable"),
         )
 
-    private fun scopeMismatch(runId: String): ResponseEntity<Any> =
+    internal fun scopeMismatch(runId: String): ResponseEntity<Any> =
         ResponseEntity.status(HttpStatus.CONFLICT).body<Any>(
             GovernanceInspectionError("SCOPE_MISMATCH", runId, "governance-query-scope-mismatch"),
         )
 }
 
-private data class ValidatedGovernedScope(
+internal data class ValidatedGovernedScope(
     val workloadId: String,
     val environmentId: String,
     val deploymentId: String,
@@ -306,8 +327,8 @@ private data class ValidatedGovernedScope(
             val identity = read?.exposure?.identity
             if (identity == null) {
                 WorkloadScopeBinding(ScopeMatch.MISMATCH)
-            } else if (identity.configuration.id == ConfigurationId(configurationId) &&
-                identity.configuration.version == ConfigurationVersion(configurationVersion)
+            } else if (read.consistency == QueryConsistency.AUTHORITATIVE &&
+                sameDeployment(identity) && sameConfiguration(identity)
             ) {
                 WorkloadScopeBinding(ScopeMatch.MATCH, read.observedVersion.value)
             } else {
@@ -316,7 +337,30 @@ private data class ValidatedGovernedScope(
         }
     }
 
+    private fun sameDeployment(identity: dev.tramai.core.identity.WorkloadDeploymentIdentity): Boolean =
+        identity.workloadId == WorkloadId(workloadId) &&
+            identity.environmentId == EnvironmentId(environmentId) &&
+            identity.deploymentId == DeploymentId(deploymentId)
+
+    private fun sameConfiguration(identity: dev.tramai.core.identity.WorkloadDeploymentIdentity): Boolean =
+        identity.configuration.id == ConfigurationId(configurationId) &&
+            identity.configuration.version == ConfigurationVersion(configurationVersion)
+
     fun toQuery(runId: String) = GovernanceQueryRequest(workloadId, environmentId, deploymentId, runId)
+
+    fun governedRun(runId: String) =
+        GovernedRunIdentity(
+            WorkloadDeploymentIdentity(
+                WorkloadId(workloadId),
+                WorkloadConfigurationIdentity(
+                    id = ConfigurationId(configurationId),
+                    version = ConfigurationVersion(configurationVersion),
+                ),
+                EnvironmentId(environmentId),
+                DeploymentId(deploymentId),
+            ),
+            RunId(runId),
+        )
 
     fun matchesProjection(
         view: GovernanceProjectionView,
@@ -331,12 +375,12 @@ private data class ValidatedGovernedScope(
             view.provenance.registrationVersion == registrationVersion
 }
 
-private data class WorkloadScopeBinding(
+internal data class WorkloadScopeBinding(
     val match: ScopeMatch,
     val registrationVersion: Long? = null,
 )
 
-private enum class ScopeMatch {
+internal enum class ScopeMatch {
     MATCH,
     MISMATCH,
     UNAVAILABLE,

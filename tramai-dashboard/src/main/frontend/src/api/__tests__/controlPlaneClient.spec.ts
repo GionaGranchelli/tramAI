@@ -189,6 +189,18 @@ describe('typed control-plane client', () => {
     expect(governance.ok && governance.data.projection?.decisions[0]?.rawCoverage.verifiedRange).toBeNull()
   })
 
+  it('preserves unavailable historical configuration provenance distinctly from not recorded', async () => {
+    const body = structuredClone(reconstructionFixture)
+    Object.assign(body.reconstruction, { historicalConfiguration: { status: 'UNAVAILABLE' } })
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200 }))
+    const client = createControlPlaneClient({ fetcher })
+
+    const reconstruction = await client.timeline.getForensicReconstruction('run-1', scope)
+
+    expect(reconstruction.ok && reconstruction.data.reconstruction?.historicalConfiguration)
+      .toEqual({ type: 'Unavailable' })
+  })
+
   it('preserves UnsupportedFormat vs InvalidStoredProjection in timeline governance sections', async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({
@@ -273,14 +285,20 @@ describe('typed control-plane client', () => {
     }
   })
 
-  it('passes AbortSignal through to fetch', async () => {
-    const fetcher = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }))
+  it('propagates caller cancellation to the request', async () => {
+    let signal: AbortSignal | undefined
+    let resolveRequest!: (response: Response) => void
+    const fetcher = vi.fn<typeof fetch>((_url, init) => {
+      signal = init?.signal as AbortSignal
+      return new Promise(resolve => { resolveRequest = resolve })
+    })
     const controller = new AbortController()
-    const client = createControlPlaneClient({ baseUrl: '/api', fetcher: fetcher as typeof fetch })
-
-    await client.workloads.listWorkloads(controller.signal)
-
-    expect(fetcher.mock.calls[0]?.[1]?.signal).toBe(controller.signal)
+    const client = createControlPlaneClient({ baseUrl: '/api', fetcher })
+    const pending = client.workloads.listWorkloads(controller.signal)
+    controller.abort()
+    expect(signal?.aborted).toBe(true)
+    resolveRequest(new Response('[]', { status: 200 }))
+    expect((await pending).ok).toBe(false)
   })
 
   it('keeps approval fixtures free of protected continuation and tool payload fields', () => {

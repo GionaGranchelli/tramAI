@@ -1,4 +1,5 @@
 import { ref, onUnmounted } from 'vue'
+import { onBearerTokenChange } from '../api/authContext'
 
 /**
  * EventSource wrapper with named event support and automatic reconnection.
@@ -14,8 +15,21 @@ export function useSSE(url: string) {
 
   let eventSource: EventSource | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let closed = false
+
+  function close() {
+    closed = true
+    if (reconnectTimer) clearTimeout(reconnectTimer)
+    eventSource?.close()
+    eventSource = null
+    data.value = null
+    lastEvent.value = null
+    connected.value = false
+  }
+  const unsubscribe = onBearerTokenChange(close)
 
   function connect() {
+    if (closed) return
     if (eventSource) {
       eventSource.close()
     }
@@ -24,12 +38,14 @@ export function useSSE(url: string) {
     eventSource = new EventSource(fullUrl)
 
     eventSource.onopen = () => {
+      if (closed) return
       connected.value = true
       error.value = null
     }
 
     // Default handler for unnamed events
     eventSource.onmessage = (event) => {
+      if (closed) return
       lastEvent.value = null
       try {
         data.value = JSON.parse(event.data)
@@ -45,6 +61,7 @@ export function useSSE(url: string) {
     ]
     namedEvents.forEach((eventName) => {
       eventSource!.addEventListener(eventName, (event: MessageEvent) => {
+        if (closed) return
         lastEvent.value = eventName
         try {
           data.value = JSON.parse(event.data)
@@ -55,6 +72,7 @@ export function useSSE(url: string) {
     })
 
     eventSource.onerror = () => {
+      if (closed) return
       connected.value = false
       error.value = 'SSE connection error'
       eventSource?.close()
@@ -67,9 +85,8 @@ export function useSSE(url: string) {
   connect()
 
   onUnmounted(() => {
-    if (reconnectTimer) clearTimeout(reconnectTimer)
-    eventSource?.close()
-    eventSource = null
+    unsubscribe()
+    close()
   })
 
   return { data, lastEvent, connected, error }

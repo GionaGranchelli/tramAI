@@ -1380,6 +1380,8 @@ public final class dev/tramai/security/governance/query/GovernanceQueryResult$Un
 
 public abstract interface class dev/tramai/security/governance/query/GovernanceQueryService {
 	public static final field Companion Ldev/tramai/security/governance/query/GovernanceQueryService$Companion;
+	public static fun fromAuditStore (Ldev/tramai/security/audit/AuditStore;)Ldev/tramai/security/governance/query/GovernanceQueryService;
+	public static fun fromAuditStore (Ldev/tramai/security/audit/AuditStore;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public static fun jdbc (Ljavax/sql/DataSource;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public static fun jdbc (Ljavax/sql/DataSource;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public static fun jdbc (Ljavax/sql/DataSource;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;Ldev/tramai/security/audit/AuditStore;)Ldev/tramai/security/governance/query/GovernanceQueryService;
@@ -1387,6 +1389,9 @@ public abstract interface class dev/tramai/security/governance/query/GovernanceQ
 }
 
 public final class dev/tramai/security/governance/query/GovernanceQueryService$Companion {
+	public final fun fromAuditStore (Ldev/tramai/security/audit/AuditStore;)Ldev/tramai/security/governance/query/GovernanceQueryService;
+	public final fun fromAuditStore (Ldev/tramai/security/audit/AuditStore;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;)Ldev/tramai/security/governance/query/GovernanceQueryService;
+	public static synthetic fun fromAuditStore$default (Ldev/tramai/security/governance/query/GovernanceQueryService$Companion;Ldev/tramai/security/audit/AuditStore;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;ILjava/lang/Object;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public final fun jdbc (Ljavax/sql/DataSource;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public final fun jdbc (Ljavax/sql/DataSource;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;)Ldev/tramai/security/governance/query/GovernanceQueryService;
 	public final fun jdbc (Ljavax/sql/DataSource;Ldev/tramai/controlplane/WorkloadControlPlaneQueries;Ldev/tramai/security/audit/AuditStore;)Ldev/tramai/security/governance/query/GovernanceQueryService;
@@ -1488,6 +1493,7 @@ public final class dev/tramai/security/model/InMemoryModelRegistry$Companion {
 
 public final class dev/tramai/security/reconstruction/EvidenceBackedReconstructor {
 	public fun <init> (Ldev/tramai/security/timeline/SemanticTimelineQuery;Ldev/tramai/security/reconstruction/HistoricalConfigurationSource;)V
+	public final fun reconstruct (Ldev/tramai/core/identity/GovernedRunIdentity;Ldev/tramai/security/governance/query/GovernanceQueryRequest;)Ldev/tramai/security/reconstruction/ReconstructionResult;
 	public final fun reconstruct (Ljava/lang/String;Ldev/tramai/security/governance/query/GovernanceQueryRequest;)Ldev/tramai/security/reconstruction/ReconstructionResult;
 	public static synthetic fun reconstruct$default (Ldev/tramai/security/reconstruction/EvidenceBackedReconstructor;Ljava/lang/String;Ldev/tramai/security/governance/query/GovernanceQueryRequest;ILjava/lang/Object;)Ldev/tramai/security/reconstruction/ReconstructionResult;
 }
@@ -1521,6 +1527,14 @@ public final class dev/tramai/security/reconstruction/HistoricalConfigurationRef
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/tramai/security/reconstruction/HistoricalConfigurationReference$Unavailable : dev/tramai/security/reconstruction/HistoricalConfigurationReference {
+	public static final field INSTANCE Ldev/tramai/security/reconstruction/HistoricalConfigurationReference$Unavailable;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStatus ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class dev/tramai/security/reconstruction/HistoricalConfigurationSource {
 	public abstract fun referenceFor (Ljava/lang/String;)Ldev/tramai/security/reconstruction/HistoricalConfigurationReference;
 }
@@ -1532,6 +1546,7 @@ public final class dev/tramai/security/reconstruction/ReconstructionLimitation :
 	public static final field GOVERNANCE_NOT_OBSERVED Ldev/tramai/security/reconstruction/ReconstructionLimitation;
 	public static final field GOVERNANCE_SOURCE_REFUSED Ldev/tramai/security/reconstruction/ReconstructionLimitation;
 	public static final field HISTORICAL_CONFIGURATION_NOT_RECORDED Ldev/tramai/security/reconstruction/ReconstructionLimitation;
+	public static final field HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE Ldev/tramai/security/reconstruction/ReconstructionLimitation;
 	public static final field HISTORICAL_CONFIGURATION_UNVERIFIED Ldev/tramai/security/reconstruction/ReconstructionLimitation;
 	public static final field USAGE_UNKNOWN Ldev/tramai/security/reconstruction/ReconstructionLimitation;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
@@ -1659,6 +1674,10 @@ public final class dev/tramai/security/timeline/GovernanceSection$UnsupportedFor
 	public final fun getReason ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/tramai/security/timeline/GovernedSemanticTimelineQuery : dev/tramai/security/timeline/SemanticTimelineQuery {
+	public abstract fun governedTimeline (Ldev/tramai/security/timeline/TimelineRequest;Ldev/tramai/core/identity/GovernedRunIdentity;)Ldev/tramai/security/timeline/SemanticTimeline;
 }
 
 public final class dev/tramai/security/timeline/InvocationTimeline {

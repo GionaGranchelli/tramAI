@@ -38,6 +38,7 @@ public final class dev/tramai/observability/OpenTelemetryWorkflowObserver : dev/
 	public synthetic fun <init> (Lio/opentelemetry/api/OpenTelemetry;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lio/opentelemetry/api/trace/Tracer;Lio/opentelemetry/api/metrics/Meter;)V
 	public synthetic fun <init> (Lio/opentelemetry/api/trace/Tracer;Lio/opentelemetry/api/metrics/Meter;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun onBranchEvaluated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onMissedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onScheduledTick (Ljava/lang/String;Ljava/time/Instant;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onSkippedTick (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
@@ -49,6 +50,12 @@ public final class dev/tramai/observability/OpenTelemetryWorkflowObserver : dev/
 	public fun onWorkflowEvent (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onWorkflowFailed (Ljava/lang/String;Ljava/lang/Throwable;Ldev/tramai/orchestration/WorkflowContext;)V
 	public fun onWorkflowStarted (Ljava/lang/String;Ldev/tramai/orchestration/WorkflowContext;)V
+}
+
+public final class dev/tramai/observability/OpenTelemetryWorkflowTraceEventStore : dev/tramai/core/observation/workflow/WorkflowTraceEventStore {
+	public fun <init> (Ldev/tramai/core/observation/workflow/WorkflowTraceEventStore;Ldev/tramai/observability/OpenTelemetryWorkflowObserver;)V
+	public fun append (Ldev/tramai/core/observation/workflow/WorkflowTraceEvent;)V
+	public fun findByWorkflowRun (Ljava/lang/String;)Ljava/util/List;
 }
 
 public abstract interface class dev/tramai/observability/governance/GovernanceDecisionExposure {

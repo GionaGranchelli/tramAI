@@ -4,6 +4,7 @@ import dev.tramai.core.approval.ApprovalContinuationStore
 import dev.tramai.core.approval.ApprovalStore
 import dev.tramai.core.approval.gateway.ApprovalResumeCredentialStore
 import dev.tramai.core.observation.attempt.AttemptObservationStore
+import dev.tramai.core.observation.workflow.WorkflowTraceEventStore
 import dev.tramai.engine.SuspendedInvocationStore
 import dev.tramai.orchestration.JdbcWorkflowCheckpointStore
 import dev.tramai.orchestration.WorkflowCheckpointStore
@@ -16,6 +17,7 @@ import dev.tramai.persistence.jdbc.JdbcContinuationArgumentsCodec
 import dev.tramai.persistence.jdbc.JdbcModelAttemptObservationStore
 import dev.tramai.persistence.jdbc.JdbcReplayEnvelopeCodec
 import dev.tramai.persistence.jdbc.JdbcSuspendedInvocationStore
+import dev.tramai.persistence.jdbc.JdbcWorkflowTraceEventStore
 import dev.tramai.security.audit.AuditStore
 import dev.tramai.spring.sovereign.ops.ApprovedContinuationResumeQueue
 import dev.tramai.spring.sovereign.ops.ApprovedContinuationResumeQueueStatusStore
@@ -210,6 +212,11 @@ class SovereignJdbcPersistenceAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(DataSource::class)
+    fun workflowTraceEventStore(dataSource: DataSource) = newWorkflowTraceEventStore(dataSource)
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean(DataSource::class)
     fun sovereignOpsAuditOutboxStore(
         dataSource: DataSource,
         payloadCodec: JdbcOpsAuditOutboxPayloadCodec,
@@ -303,7 +310,10 @@ class SovereignJdbcPersistenceAutoConfiguration {
     @ConditionalOnMissingBean(WorkflowCheckpointStore::class)
     @ConditionalOnBean(DataSource::class)
     @Suppress("MaxLineLength")
-    fun workflowCheckpointStore(dataSource: DataSource): JdbcWorkflowCheckpointStore = JdbcWorkflowCheckpointStore(dataSource)
+    fun workflowCheckpointStore(dataSource: DataSource): JdbcWorkflowCheckpointStore {
+        val store = JdbcWorkflowCheckpointStore(dataSource)
+        return store
+    }
 
     @Bean
     @ConditionalOnMissingBean
@@ -345,4 +355,9 @@ private tailrec fun unwrapDataSource(current: DataSource): DataSource {
     if (current !is org.springframework.jdbc.datasource.DelegatingDataSource) return current
     val target = current.targetDataSource
     return if (target == null || target === current) current else unwrapDataSource(target)
+}
+
+private fun newWorkflowTraceEventStore(dataSource: DataSource): WorkflowTraceEventStore {
+    val store: WorkflowTraceEventStore = JdbcWorkflowTraceEventStore(dataSource)
+    return store
 }

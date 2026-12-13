@@ -16,6 +16,7 @@ internal data class PersistedStepAttempt(
     val stepName: String,
     val attemptId: String,
     val startedAtEpochMillis: Long = 1L,
+    val retryOfAttemptId: String? = null,
 )
 
 /**

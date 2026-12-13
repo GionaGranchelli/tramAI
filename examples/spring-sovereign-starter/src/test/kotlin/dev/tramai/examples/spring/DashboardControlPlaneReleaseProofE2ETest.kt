@@ -204,6 +204,9 @@ class DashboardControlPlaneReleaseProofE2ETest {
                     "tramai/persistence/jdbc/postgres/V7__approval_continuations_resume_retry.sql",
                     "tramai/persistence/jdbc/postgres/V8__control_plane_workload_registration.sql",
                     "tramai/persistence/jdbc/postgres/V9__model_attempt_observations.sql",
+                    "tramai/persistence/jdbc/postgres/V11__model_attempt_step_attribution.sql",
+                    "tramai/persistence/jdbc/postgres/V12__workflow_trace_events.sql",
+                    "tramai/persistence/jdbc/postgres/V13__model_attempt_governed_scope.sql",
                 )
             dataSource.connection.use { conn ->
                 conn.createStatement().use { stmt ->
@@ -333,7 +336,7 @@ class DashboardControlPlaneReleaseProofE2ETest {
         assertThat(localCounter.get()).isEqualTo(1)
 
         val observationStore = ctx.getBean(AttemptObservationStore::class.java)
-        observationStore.append(
+        (observationStore as dev.tramai.core.observation.attempt.GovernedAttemptObservationStore).appendGoverned(
             ModelAttemptObservation(
                 invocationId = "inv-1",
                 attempt = 0,
@@ -355,6 +358,8 @@ class DashboardControlPlaneReleaseProofE2ETest {
                 thinkingTokens = null,
                 provenance = AttemptProvenance.OBSERVED_IN_PROCESS,
             ),
+            null,
+            GovernedRunIdentity(deploymentIdentity(), RunId(governedRunId)),
         )
     }
 
@@ -393,20 +398,21 @@ class DashboardControlPlaneReleaseProofE2ETest {
         val auditBefore = countRows(dataSource, "SELECT COUNT(*) FROM audit_events")
         val outboxBefore = countRows(dataSource, "SELECT COUNT(*) FROM audit_outbox")
         val reconPath = "/tramai/sovereign/governance/runs/$governedRunId/reconstruction?$scopeQuery"
-        val expectedCfgJson = "$.reconstruction.historicalConfiguration.configuration.id.value"
         val reconBodies =
             (1..2).map {
                 mockMvc
                     .perform(get(reconPath).header("Authorization", "Bearer $readerToken"))
                     .andExpect(status().isOk)
                     .andExpect(jsonPath("$.status").value("RECONSTRUCTED"))
-                    .andExpect(jsonPath(expectedCfgJson).value(CONFIG_ID))
-                    .andExpect(jsonPath("$.reconstruction.historicalConfiguration.policyVersion").value(POLICY_VERSION))
+                    .andExpect(jsonPath("$.reconstruction.historicalConfiguration.status").value("UNAVAILABLE"))
+                    .andExpect(jsonPath("$.reconstruction.historicalConfiguration.configuration").doesNotExist())
+                    .andExpect(jsonPath("$.reconstruction.historicalConfiguration.policyVersion").doesNotExist())
                     .andExpect(jsonPath("$.reconstruction.timeline.invocations[0].invocationId").value("inv-1"))
                     .andReturn()
                     .response.contentAsString
             }
         assertThat(reconBodies[1]).isEqualTo(reconBodies[0])
+        assertThat(reconBodies[0]).contains("HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE")
         assertThat(localCounter.get()).isEqualTo(1)
         assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_events")).isEqualTo(auditBefore)
         assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_outbox")).isEqualTo(outboxBefore)

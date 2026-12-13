@@ -216,6 +216,15 @@ entries:
   occurrences: 1
   rationale: '8.3b2b step-attempt identity authority — attemptId manufacture; #318 durable chronology identity.'
 - module: tramai-orchestration
+  file: tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/WorkflowObservationIdentitySource.kt
+  source: UUID.randomUUID()
+  category: identity
+  scannerClassification: correlation_identity
+  disposition: COMPOSITION_BOUNDARY
+  authority: WorkflowObservationIdentitySource
+  occurrences: 1
+  rationale: Generates opaque observation identities across recorder instances and restarts; it grants no workflow admission or durable attempt authority.
+- module: tramai-orchestration
   file: tramai-orchestration/src/main/kotlin/dev/tramai/orchestration/WorkflowBuilder.kt
   source: Clock.systemUTC()
   category: clock

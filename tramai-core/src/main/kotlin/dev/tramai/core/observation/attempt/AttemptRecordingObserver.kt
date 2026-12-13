@@ -1,5 +1,7 @@
 package dev.tramai.core.observation.attempt
 
+import dev.tramai.core.identity.GovernedRunIdentity
+import dev.tramai.core.identity.GovernedRunScope
 import dev.tramai.core.model.ModelResponse
 import dev.tramai.core.observation.AttemptIdentity
 import dev.tramai.core.observation.NoOpOperationObservation
@@ -11,6 +13,7 @@ import dev.tramai.core.observation.event.RuntimeEvent
 import dev.tramai.core.observation.secondary.ExperimentalTramaiInternalApi
 import dev.tramai.core.observation.secondary.SecondaryEffectAuthority
 import dev.tramai.core.observation.secondary.SecondaryFailureDiagnostic
+import dev.tramai.core.observation.workflow.WorkflowStepExecutionScope
 import dev.tramai.core.time.defaultRuntimeClock
 import kotlinx.coroutines.CancellationException
 import java.time.Clock
@@ -55,6 +58,11 @@ class AttemptRecordingObserver(
     ): OperationObservation {
         val startedAt = clock.instant()
         val invocationId = identity.invocationId
+        val stepExecutionId =
+            WorkflowStepExecutionScope
+                .currentThreadIdentity()
+                ?.takeIf { identity.workflowRunId == null || it.workflowRunId == identity.workflowRunId }
+                ?.stepExecutionId
         if (invocationId.isNullOrBlank()) {
             SecondaryFailureDiagnostic.report(
                 extensionPoint = "attempt_observation",
@@ -66,23 +74,27 @@ class AttemptRecordingObserver(
             return observation
         }
         return RecordingObservation(
-            store = store,
+            recording =
+                RecordingContext(
+                    store = store,
+                    context = context,
+                    identity = identity,
+                    startedAt = startedAt,
+                    stepExecutionId = stepExecutionId,
+                    governedIdentity =
+                        GovernedRunScope.currentThreadIdentity()?.takeIf {
+                            it.runId.value == identity.workflowRunId
+                        },
+                    clock = clock,
+                ),
             delegate = observation,
-            context = context,
-            identity = identity,
-            startedAt = startedAt,
-            clock = clock,
         )
     }
 
     @OptIn(ExperimentalTramaiInternalApi::class)
     private class RecordingObservation(
-        private val store: AttemptObservationStore,
+        private val recording: RecordingContext,
         private val delegate: OperationObservation,
-        private val context: OperationCallContext,
-        private val identity: AttemptIdentity,
-        private val startedAt: java.time.Instant,
-        private val clock: Clock,
     ) : OperationObservation {
         private var response: ModelResponse? = null
         private var failure: Throwable? = null
@@ -139,23 +151,23 @@ class AttemptRecordingObserver(
         private fun record() {
             if (written) return
             written = true
-            val completedAt = clock.instant()
+            val completedAt = recording.clock.instant()
             val observation =
                 try {
                     ModelAttemptObservation(
-                        invocationId = identity.invocationId.orEmpty(),
-                        attempt = context.attempt,
-                        workflowRunId = identity.workflowRunId,
-                        correlationId = identity.correlationId,
-                        routeIndex = identity.routeIndex,
-                        providerId = context.providerId,
-                        requestedModel = context.requestedModel,
+                        invocationId = recording.identity.invocationId.orEmpty(),
+                        attempt = recording.context.attempt,
+                        workflowRunId = recording.identity.workflowRunId,
+                        correlationId = recording.identity.correlationId,
+                        routeIndex = recording.identity.routeIndex,
+                        providerId = recording.context.providerId,
+                        requestedModel = recording.context.requestedModel,
                         reportedModel = response?.modelUsed,
-                        startedAt = startedAt,
+                        startedAt = recording.startedAt,
                         completedAt = completedAt,
                         durationMillis =
                             java.time.Duration
-                                .between(startedAt, completedAt)
+                                .between(recording.startedAt, completedAt)
                                 .toMillis(),
                         outcome = outcomeOf(),
                         failureCategory = failure?.javaClass?.simpleName,
@@ -171,7 +183,24 @@ class AttemptRecordingObserver(
                     contain("record", error)
                     return
                 }
-            runCatching { store.append(observation) }.onFailure { contain("persist", it) }
+            runCatching {
+                val governedStore = recording.store as? GovernedAttemptObservationStore
+                val governedIdentity = recording.governedIdentity
+                val attributedStore = recording.store as? StepAttributedAttemptObservationStore
+                when {
+                    governedStore != null && governedIdentity != null -> {
+                        governedStore.appendGoverned(observation, recording.stepExecutionId, governedIdentity)
+                    }
+
+                    attributedStore != null -> {
+                        attributedStore.appendAttributed(observation, recording.stepExecutionId)
+                    }
+
+                    else -> {
+                        recording.store.append(observation)
+                    }
+                }
+            }.onFailure { contain("persist", it) }
         }
 
         private fun outcomeOf(): AttemptOutcome =
@@ -182,6 +211,16 @@ class AttemptRecordingObserver(
                 else -> AttemptOutcome.UNKNOWN
             }
     }
+
+    private data class RecordingContext(
+        val store: AttemptObservationStore,
+        val context: OperationCallContext,
+        val identity: AttemptIdentity,
+        val startedAt: java.time.Instant,
+        val stepExecutionId: String?,
+        val governedIdentity: GovernedRunIdentity?,
+        val clock: Clock,
+    )
 }
 
 @OptIn(ExperimentalTramaiInternalApi::class)
