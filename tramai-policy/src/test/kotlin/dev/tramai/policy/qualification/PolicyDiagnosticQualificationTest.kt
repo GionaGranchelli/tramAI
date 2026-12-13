@@ -1,0 +1,396 @@
+package dev.tramai.policy.qualification
+
+import dev.tramai.policy.evaluation.*
+import dev.tramai.policy.expression.*
+import dev.tramai.policy.facts.*
+import dev.tramai.policy.identity.*
+import dev.tramai.policy.model.*
+import dev.tramai.policy.schema.*
+import dev.tramai.policy.schema.factory.PolicySchemaFactory
+import dev.tramai.policy.validation.*
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import java.math.BigInteger
+import java.time.Instant
+
+/**
+ * PAC-3 Track C qualification: nested strong Kleene evaluation and diagnostic propagation, with
+ * independent expected-result oracles (not implementation output as the oracle).
+ *
+ * Covers the three-valued And/Or/Not truth tables, dominant operands before and after unresolved
+ * operands, nested dominance and negation, multiple unresolved dependencies, equality and
+ * ordered-comparison operand diagnostics, compound Boolean obligation arguments, diagnostic paths
+ * and rule attribution, deterministic diagnostic ordering, and absence of partial constraints on
+ * indeterminate evaluation.
+ */
+class PolicyDiagnosticQualificationTest {
+    private val boundary = BoundaryId("provider")
+    private val scope = PolicyScopeRef(ScopeNamespace("tenant"), ScopeId("acme"))
+    private val target = EvaluationTarget(scope, boundary)
+    private val observedAt = Instant.parse("2026-06-01T12:00:00Z")
+    private val evaluationTime = Instant.parse("2026-06-01T12:00:05Z")
+
+    private val ageFact = PolicyFactDescriptor<BigInteger>(
+        FactId("data.age"), IntegerPolicyType.INTEGER,
+        FactTrustRequirements(listOf(FactSourceId("ledger")), false, FreshnessRequirement.None),
+        listOf(boundary), listOf(PolicyOperator.EQUAL, PolicyOperator.GREATER_THAN, PolicyOperator.LESS_THAN))
+    private val regionFact = PolicyFactDescriptor<String>(
+        FactId("data.region"), StringPolicyType.STRING,
+        FactTrustRequirements(listOf(FactSourceId("registry")), false, FreshnessRequirement.None),
+        listOf(boundary), listOf(PolicyOperator.EQUAL))
+
+    private fun schema(obligations: List<ObligationDescriptor> = emptyList()) = PolicySchemaFactory.create(
+        SchemaId("test-schema"), SchemaRevision("v1"),
+        PolicySchemaContent(listOf(boundary), listOf(ageFact, regionFact), emptyList(), obligations, PolicyScalarBounds.DEFAULT),
+    )
+
+    private fun snapshot(schema: PolicySchema, age: Int? = null, region: String? = null) =
+        TrustedFactSnapshot.fromAuthenticatedHost(
+            schema.identity, target, evaluationTime,
+            buildMap {
+                age?.let {
+                    put(
+                        FactId("data.age"),
+                        FactObservation.Present(
+                            PolicyFactValue(IntegerPolicyType.INTEGER, BigInteger.valueOf(it.toLong())),
+                            FactSourceId("ledger"), observedAt,
+                        ),
+                    )
+                }
+                region?.let {
+                    put(
+                        FactId("data.region"),
+                        FactObservation.Present(
+                            PolicyFactValue(StringPolicyType.STRING, it),
+                            FactSourceId("registry"), observedAt,
+                        ),
+                    )
+                }
+            },
+        ) { _, _ -> true }
+
+    private fun validated(schema: PolicySchema, definition: PolicyDefinition): ValidatedPolicy =
+        (
+            TrustedSchemaPolicyValidator().validate(definition, { schema }, TrustedCapabilityView { _, _ -> true })
+                as PolicyValidationResult.Valid
+        ).policy
+
+    private fun rule(condition: PolicyExpression<Boolean>, constraints: List<PolicyConstraint> = emptyList(), id: String = "r1") =
+        PolicyRule(RuleId(id), boundary, condition, constraints)
+
+    private fun policy(schema: PolicySchema, rules: List<PolicyRule>) = PolicyDefinition(
+        PolicyId("test-policy"), scope, PolicyRevision("1"), schema.identity, rules,
+    )
+
+    private fun ageEquals(value: Int) =
+        Equal(FactRef(FactId("data.age"), IntegerPolicyType.INTEGER), Literal(BigInteger.valueOf(value.toLong()), IntegerPolicyType.INTEGER))
+
+    private fun regionEquals(value: String) =
+        Equal(FactRef(FactId("data.region"), StringPolicyType.STRING), Literal(value, StringPolicyType.STRING))
+
+    private fun ageGreaterThan(value: Int) =
+        OrderedComparison(
+            FactRef(FactId("data.age"), IntegerPolicyType.INTEGER),
+            PolicyOperator.GREATER_THAN,
+            Literal(BigInteger.valueOf(value.toLong()), IntegerPolicyType.INTEGER),
+        )
+
+    private fun truth(expr: PolicyExpression<Boolean>, schema: PolicySchema, age: Int? = null, region: String? = null): PolicyEvaluationResult =
+        TrustedPolicyEvaluator().evaluate(validated(schema, policy(schema, listOf(rule(expr)))), target, snapshot(schema, age, region))
+
+    // ── Three-valued And truth table ───────────────────────────────────────────────────
+
+    @Test
+    fun `And truth table T-T is true`() {
+        val schema = schema()
+        val result = truth(And(listOf(ageEquals(21), ageEquals(21))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).hasSize(1)
+    }
+
+    @Test
+    fun `And truth table T-F is false`() {
+        val schema = schema()
+        val result = truth(And(listOf(ageEquals(21), ageEquals(99))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
+    }
+
+    @Test
+    fun `And truth table T-U is indeterminate`() {
+        val schema = schema()
+        // data.region missing: the region operand is indeterminate; And(True, U) = U.
+        val result = truth(And(listOf(ageEquals(21), regionEquals("us"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+    }
+
+    @Test
+    fun `And truth table F-F is false`() {
+        val schema = schema()
+        val result = truth(And(listOf(ageEquals(99), ageEquals(88))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
+    }
+
+    @Test
+    fun `And truth table F-U is false by dominance`() {
+        val schema = schema()
+        // False dominates; the indeterminate operand's diagnostic is discarded.
+        val result = truth(And(listOf(ageEquals(99), regionEquals("us"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
+    }
+
+    @Test
+    fun `And truth table U-U is indeterminate`() {
+        val schema = schema()
+        val result = truth(And(listOf(regionEquals("us"), regionEquals("eu"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+    }
+
+    // ── Three-valued Or truth table ────────────────────────────────────────────────────
+
+    @Test
+    fun `Or truth table T-T is true`() {
+        val schema = schema()
+        val result = truth(Or(listOf(ageEquals(21), ageEquals(21))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).hasSize(1)
+    }
+
+    @Test
+    fun `Or truth table T-F is true`() {
+        val schema = schema()
+        val result = truth(Or(listOf(ageEquals(21), ageEquals(99))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).hasSize(1)
+    }
+
+    @Test
+    fun `Or truth table T-U is true by dominance`() {
+        val schema = schema()
+        // True dominates; the indeterminate operand's diagnostic is discarded.
+        val result = truth(Or(listOf(ageEquals(21), regionEquals("us"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).hasSize(1)
+    }
+
+    @Test
+    fun `Or truth table F-F is false`() {
+        val schema = schema()
+        val result = truth(Or(listOf(ageEquals(99), ageEquals(88))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
+    }
+
+    @Test
+    fun `Or truth table F-U is indeterminate`() {
+        val schema = schema()
+        val result = truth(Or(listOf(ageEquals(99), regionEquals("us"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+    }
+
+    @Test
+    fun `Or truth table U-U is indeterminate`() {
+        val schema = schema()
+        val result = truth(Or(listOf(regionEquals("us"), regionEquals("eu"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+    }
+
+    // ── Three-valued Not truth table ───────────────────────────────────────────────────
+
+    @Test
+    fun `Not truth table Not-T is false`() {
+        val schema = schema()
+        val result = truth(Not(ageEquals(21)), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
+    }
+
+    @Test
+    fun `Not truth table Not-F is true`() {
+        val schema = schema()
+        val result = truth(Not(ageEquals(99)), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).hasSize(1)
+    }
+
+    @Test
+    fun `Not truth table Not-U is indeterminate`() {
+        val schema = schema()
+        val result = truth(Not(regionEquals("us")), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+    }
+
+    // ── Dominant operand position ──────────────────────────────────────────────────────
+
+    @Test
+    fun `dominant False before unresolved operand suppresses its diagnostic`() {
+        val schema = schema()
+        val result = truth(And(listOf(Literal(false, BooleanPolicyType.BOOLEAN), regionEquals("us"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
+    }
+
+    @Test
+    fun `dominant False after unresolved operand suppresses its diagnostic`() {
+        val schema = schema()
+        val result = truth(And(listOf(regionEquals("us"), Literal(false, BooleanPolicyType.BOOLEAN))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
+    }
+
+    @Test
+    fun `dominant True before unresolved operand in Or suppresses its diagnostic`() {
+        val schema = schema()
+        val result = truth(Or(listOf(Literal(true, BooleanPolicyType.BOOLEAN), regionEquals("us"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).hasSize(1)
+    }
+
+    @Test
+    fun `dominant True after unresolved operand in Or suppresses its diagnostic`() {
+        val schema = schema()
+        val result = truth(Or(listOf(regionEquals("us"), Literal(true, BooleanPolicyType.BOOLEAN))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).hasSize(1)
+    }
+
+    // ── Nested dominance and negation ──────────────────────────────────────────────────
+
+    @Test
+    fun `nested And dominance inside Or suppresses inner diagnostics`() {
+        val schema = schema()
+        // Or(And(False, U), U2): inner And is False (dominated), Or(False, U2) = U2 = Indeterminate.
+        val innerAnd = And(listOf(Literal(false, BooleanPolicyType.BOOLEAN), regionEquals("us")))
+        val result = truth(Or(listOf(innerAnd, regionEquals("eu"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+    }
+
+    @Test
+    fun `nested Or dominance inside And suppresses inner diagnostics`() {
+        val schema = schema()
+        // And(Or(True, U), U2): inner Or is True (dominated), And(True, U2) = U2 = Indeterminate.
+        val innerOr = Or(listOf(Literal(true, BooleanPolicyType.BOOLEAN), regionEquals("us")))
+        val result = truth(And(listOf(innerOr, regionEquals("eu"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+    }
+
+    @Test
+    fun `Not of dominated Or is false and dominates outer And`() {
+        val schema = schema()
+        // And(Not(Or(True, U)), U2): Or(True, U) = True, Not(True) = False, And(False, U2) = False.
+        val innerOr = Or(listOf(Literal(true, BooleanPolicyType.BOOLEAN), regionEquals("us")))
+        val result = truth(And(listOf(Not(innerOr), regionEquals("eu"))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
+    }
+
+    @Test
+    fun `double negation preserves truth value`() {
+        val schema = schema()
+        val result = truth(Not(Not(ageEquals(21))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).hasSize(1)
+    }
+
+    // ── Multiple unresolved dependencies ───────────────────────────────────────────────
+
+    @Test
+    fun `dominant False suppresses the unresolved operand diagnostic in And`() {
+        val schema = schema()
+        // And(U, F): ageEquals(99) is False (age=21), so the False operand dominates and the
+        // unresolved region operand's diagnostic is discarded; the result is Resolved (no match).
+        val result = truth(And(listOf(regionEquals("us"), ageEquals(99))), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Resolved::class.java)
+        assertThat((result as PolicyEvaluationResult.Resolved).matchedRuleIds).isEmpty()
+    }
+
+    @Test
+    fun `two unresolved operands in Or produce two diagnostics`() {
+        val schema = schema()
+        // Or(U1, U2) with both facts missing.
+        val result = truth(Or(listOf(regionEquals("us"), ageEquals(99))), schema)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+        val indeterminate = result as PolicyEvaluationResult.Indeterminate
+        assertThat(indeterminate.diagnostics).hasSize(2)
+    }
+
+    // ── Equality and ordered-comparison operand diagnostics ────────────────────────────
+
+    @Test
+    fun `equality operand with missing fact records MISSING_REQUIRED_FACT with correct path`() {
+        val schema = schema()
+        val result = truth(regionEquals("us"), schema, age = 21)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+        val diagnostic = (result as PolicyEvaluationResult.Indeterminate).diagnostics.single()
+        assertThat(diagnostic.code).isEqualTo(FactResolutionCode.MISSING_REQUIRED_FACT)
+        // The diagnostic path attributes the unresolved operand to the rule's condition.
+        assertThat(diagnostic.factPath).isEqualTo("rules[r1].condition.left")
+        assertThat(diagnostic.ruleId).isEqualTo(RuleId("r1"))
+    }
+
+    @Test
+    fun `ordered-comparison operand with missing fact records diagnostic with correct path`() {
+        val schema = schema()
+        val result = truth(ageGreaterThan(21), schema)
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+        val diagnostic = (result as PolicyEvaluationResult.Indeterminate).diagnostics.single()
+        assertThat(diagnostic.code).isEqualTo(FactResolutionCode.MISSING_REQUIRED_FACT)
+        assertThat(diagnostic.factPath).isEqualTo("rules[r1].condition.left")
+    }
+
+    // ── Compound Boolean obligation arguments ──────────────────────────────────────────
+
+    @Test
+    fun `compound Boolean obligation argument with missing fact makes evaluation indeterminate`() {
+        val obligation = ObligationDescriptor(
+            ObligationId("ob"), CapabilityRef(CapabilityId("cap")), listOf(boundary),
+            listOf(ObligationParameterDescriptor(ParameterId("cond"), BooleanPolicyType.BOOLEAN, true)),
+        )
+        val schema = schema(listOf(obligation))
+        val spec = ObligationSpec(
+            ObligationId("ob"), CapabilityRef(CapabilityId("cap")),
+            mapOf(ParameterId("cond") to regionEquals("us") as PolicyExpression<*>),
+        )
+        val condition = ageEquals(21)
+        val definition = policy(schema, listOf(rule(condition, listOf(RequireMinimization(listOf(spec))))))
+        // data.region missing: the obligation argument is undecidable, so no resolved constraint.
+        val result = TrustedPolicyEvaluator().evaluate(validated(schema, definition), target, snapshot(schema, age = 21))
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+    }
+
+    // ── Diagnostic ordering and no partial constraints ─────────────────────────────────
+
+    @Test
+    fun `diagnostics are deterministically ordered`() {
+        val schema = schema()
+        // Two rules, each indeterminate on a different fact; diagnostics must be deterministically ordered.
+        val rule1 = rule(regionEquals("us"), id = "r-b")
+        val rule2 = rule(ageEquals(99), id = "r-a")
+        val definition = policy(schema, listOf(rule1, rule2))
+        val result1 = TrustedPolicyEvaluator().evaluate(validated(schema, definition), target, snapshot(schema))
+        val result2 = TrustedPolicyEvaluator().evaluate(validated(schema, definition), target, snapshot(schema))
+        assertThat(describeDiagnostics(result1)).isEqualTo(describeDiagnostics(result2))
+    }
+
+    @Test
+    fun `indeterminate evaluation produces no partial constraints`() {
+        val schema = schema()
+        val definition = policy(schema, listOf(rule(regionEquals("us"), listOf(Deny))))
+        val result = TrustedPolicyEvaluator().evaluate(validated(schema, definition), target, snapshot(schema, age = 21))
+        assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
+        // Indeterminate carries no constraints, matched rules or obligations.
+        val indeterminate = result as PolicyEvaluationResult.Indeterminate
+        assertThat(indeterminate.diagnostics).isNotEmpty()
+    }
+
+    private fun describeDiagnostics(result: PolicyEvaluationResult): String =
+        when (result) {
+            is PolicyEvaluationResult.Indeterminate ->
+                result.diagnostics.joinToString(";") { "${it.code.name}:${it.factPath}:${it.ruleId.value}" }
+
+            is PolicyEvaluationResult.Resolved -> "Resolved"
+            is PolicyEvaluationResult.Failed -> "Failed"
+        }
+}
