@@ -31,6 +31,8 @@ import dev.tramai.policy.identity.SchemaRevision
 import dev.tramai.policy.identity.ScopeId
 import dev.tramai.policy.identity.ScopeNamespace
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
+import dev.tramai.policy.internal.canonical.canonicalOrderKey
+import dev.tramai.policy.internal.canonical.constraintValue
 import dev.tramai.policy.internal.canonical.compareByUtf8
 import dev.tramai.policy.internal.canonical.compareUtf8
 import dev.tramai.policy.model.Deny
@@ -109,12 +111,10 @@ public class PolicyJsonCodec {
     }
 
     /**
-     * Returns a definition whose lists and maps are in the same canonical order the canonical
-     * encoder uses (rules by UTF-8 id, constraints by structural signature, obligations by UTF-8
-     * id, parameters by UTF-8 id). Encoding is already order-independent and structural equality
-     * ignores order, so this does not change the encoded bytes or the round-trip guard; it makes
-     * the decoded object match the canonical artifact ordering, so a decoded definition is
-     * structurally equal to any definition with the same canonical content.
+     * Returns a definition whose rules and constraints are in the same canonical order the canonical
+     * encoder uses (rules by UTF-8 id; constraints by the shared resolved-constraint canonical
+     * ordering authority). Encoding is order-independent and the round-trip guard is unchanged; this
+     * only makes the decoded object match the canonical artifact ordering.
      */
     private fun canonicalizeDecoded(definition: PolicyDefinition): PolicyDefinition =
         PolicyDefinition(
@@ -129,42 +129,12 @@ public class PolicyJsonCodec {
                         rule.id,
                         rule.boundary,
                         rule.condition,
-                        rule.constraints
-                            .sortedWith { left, right -> compareUtf8(signatureOf(left), signatureOf(right)) },
+                        rule.constraints.sortedWith { left, right ->
+                            canonicalOrderKey(constraintValue(left)).compareTo(canonicalOrderKey(constraintValue(right)))
+                        },
                     )
                 },
         )
-
-    private fun signatureOf(constraint: PolicyConstraint): String =
-        when (constraint) {
-            Deny -> {
-                "deny"
-            }
-
-            is RequireMinimization -> {
-                "min:" +
-                    constraint.obligations
-                        .sortedWith(compareByUtf8 { it.id.value })
-                        .joinToString(";") { obligation ->
-                            obligation.id.value +
-                                ":" +
-                                obligation.capability.id.value +
-                                ":" +
-                                obligation.arguments.entries
-                                    .sortedWith(compareByUtf8 { it.key.value })
-                                    .joinToString(",") { entry ->
-                                        entry.key.value + "=" + expressionSignature(entry.value)
-                                    }
-                        }
-            }
-        }
-
-    private fun expressionSignature(expression: PolicyExpression<*>): String =
-        when (expression) {
-            is Literal -> "lit:" + expression.value
-            is FactRef -> "fact:" + expression.id.value
-            else -> expression::class.simpleName + ":" + expression.hashCode()
-        }
 
     /** Checks the raw artifact byte limit before any UTF-8 decoding or parsing. */
     private fun rejectOversizedArtifact(bytes: ByteArray) {
