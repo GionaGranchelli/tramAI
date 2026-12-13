@@ -13,8 +13,8 @@ stable artifact compatibility or policy-module publication.
 
 | Blocker | Before | After |
 |---|---|---|
-| 1. Short-circuit / nested diagnostic semantics | Qualified only at oracle level; nested propagation and diagnostic completeness unqualified | **CLOSED** — 30 diagnostic qualification tests prove the three-valued truth tables, dominance at depth, diagnostic completeness, paths, attribution and deterministic ordering |
-| 2. Nested canonical ordering | Qualified only for U+E000/U+10000 rule ids; resolved obligations and codec ordering unqualified | **CLOSED** — resolved obligations/parameters and codec decode now use the canonical UTF-8 ordering authority; 11 ordering tests + 8 workload tests prove it |
+| 1. Short-circuit / nested diagnostic semantics | Qualified only at oracle level; nested propagation and diagnostic completeness unqualified | **CLOSED** — deterministic left-to-right short-circuiting under strong Kleene; 30 diagnostic qualification tests prove the three-valued truth tables, dominance at depth, diagnostic completeness, paths, attribution and deterministic ordering; non-visit proven via the internal `PolicyConditionEvaluator` seam |
+| 2. Nested canonical ordering | Qualified only for U+E000/U+10000 rule ids; resolved obligations and codec ordering unqualified | **CLOSED** — resolved obligations/parameters/constraints ordered by the single `ResolvedConstraintOrdering` authority (typed canonicalization + `CanonicalOrderKey`); 11 ordering + 8 workload + 12 final-correction tests prove it |
 
 ## Track A — Canonical evaluation results
 
@@ -23,18 +23,21 @@ parameters in declaration order (JVM `String` order), not canonical UTF-8 order.
 `S12` and the qualification test `multiple constraints with multiple obligations each preserve
 canonical order independently` failed at `d84d36b6` with obligations in reverse order.
 
-**Fix:** the resolver now resolves obligations in canonical UTF-8 identifier order and parameters
-in canonical UTF-8 parameter order, reusing the existing `compareByUtf8`/`compareUtf8` canonical
-ordering authority. No second canonicalization authority was created.
+**Fix:** the resolver now resolves obligations in canonical order — UTF-8 identifier order with the
+full typed canonical order key as a tie-breaker for equal identifiers — and parameters in canonical
+UTF-8 parameter order, reusing the single `ResolvedConstraintOrdering` authority. No second
+canonicalization authority was created.
 
-**Additional hardening:** the constraint signature used for resolved-constraint ordering is now
-**length-prefixed (injective)**, so a delimiter character (`;`, `,`, `:`, `=`) inside an identifier
-or value cannot shift the boundary between components. Adversarial tests prove structurally
-different constraints with delimiter-bearing identifiers/values produce distinct signatures.
+**Additional hardening:** resolved-constraint ordering uses the canonical JSON bytes of the
+constraint's typed canonical form as its order key (`CanonicalOrderKey`), so no delimiter scheme can
+collide. Adversarial tests prove structurally different constraints with delimiter-bearing
+identifiers/values produce distinct order keys.
 
 **Tests:** `PolicyCanonicalOrderingQualificationTest` (11 tests) — canonical obligation order,
 canonical parameter order, multiple rules/constraints independent of declaration order, delimiter
-collisions, Unicode ordering boundary U+E000 vs U+10000.
+collisions, Unicode ordering boundary U+E000 vs U+10000. `PolicyFinalCorrectionQualificationTest`
+(12 tests) — semantically equivalent decimals, equal-identifier obligations with exact ordered
+assertions, duplicate constraints, Unicode identifiers, serialization round-trips.
 
 ## Track B — Artifact and codec equivalence
 
@@ -68,10 +71,10 @@ round-trip guard is unchanged; strict decoding and canonical-byte verification a
 - Compound Boolean obligation arguments with missing facts make evaluation indeterminate.
 - Deterministic diagnostic ordering; no partial constraints on indeterminate evaluation.
 
-**Documentation corrected:** the evaluator applies **strong Kleene semantic dominance** (every
-operand is evaluated; a `FALSE`/`TRUE` operand decides the compound and its diagnostics dominate),
-not execution short-circuiting. `POLICY-AS-CODE-SEMANTICS.md` and `POLICY-AS-CODE-PAC-1-BOUNDARY.md`
-were updated to describe semantic dominance accurately.
+**Documentation:** the evaluator applies deterministic left-to-right short-circuiting under strong
+Kleene semantics — a `FALSE` operand decides `AND` and a `TRUE` operand decides `OR`, and the
+remaining operands are not visited. `POLICY-AS-CODE-SEMANTICS.md` and
+`POLICY-AS-CODE-PAC-1-BOUNDARY.md` describe this consistently with the accepted shared contracts.
 
 ## Track D — Standalone acceptance workload
 
@@ -92,19 +95,26 @@ enforcement connection):
 
 ## Verification
 
-- `:tramai-policy:test` — **200 tests, 0 failures** (57 new qualification tests across 4 suites)
+- `:tramai-policy:test` — **216 tests, 0 failures** (73 new qualification tests across 6 suites)
 - `spotlessCheck`, `verifyStaticAnalysis`, `verify060Architecture`,
   `:tramai-policy:verifyTramaiPolicyDependencyIsolation`, `:tramai-policy:apiCheck` — green
-- `verifyPr` + exact-head CI — see the completion note posted with this report
+- `verifyPr` against the actual PR base — `:tramai-policy` 216/216; `:build-logic` 57 failures are
+  the pre-existing baseline families (identical to pristine master)
+- Exact-head CI — see the checks on PR #640
 
-## Commit chain (since `d84d36b6`)
+## Commit chain (since `d84d36b6`, rebased onto `2c2be7f9`)
 
 - `8a9c575e` PAC-3: standalone qualification tests exposing mandatory blockers (before-fix evidence)
 - `69585374` PAC-3 Track A+B: canonical ordering in resolved constraints and codec decode
-- `8a18b1fc` PAC-3 Track A/B: ordering qualification tests and injective constraint signature
-- `277fe4ef` PAC-3 Track C: diagnostic qualification and short-circuit doc correction
+- `8a18b1fc` PAC-3 Track A/B: ordering qualification tests
+- `277fe4ef` PAC-3 Track C: diagnostic qualification
 - `526ac69f` PAC-3 Track D: standalone provider-input governance acceptance workload
 - `e8168965` PAC-3: formatting, explicit imports and line-length compliance
+- `dd551eb0` PAC-3: qualification report, ADR-022 acceptance records, blockers doc
+- `29560a79`..`fa696865` PAC-3 final correction: short-circuit, optional absence, shared canonical
+  ordering, qualification tests, measurements, lint compliance
+- `ee660f6d` PAC-3 localized correction: obligation tie-breaker, exact ordered tests, FactRef
+  condition, non-visit seam
 
 ## Remaining limitations (explicitly disclosed)
 
@@ -122,7 +132,7 @@ enforcement connection):
 ## Acceptance criteria status
 
 - [x] Both mandatory qualification blockers closed.
-- [x] All existing and new mandatory qualification tests pass (200/200).
+- [x] All existing and new mandatory qualification tests pass (216/216).
 - [x] Canonical artifact and evaluation equivalence established.
 - [x] No unresolved diagnostic semantics within the supported language.
 - [x] Standalone end-to-end workload passes.
