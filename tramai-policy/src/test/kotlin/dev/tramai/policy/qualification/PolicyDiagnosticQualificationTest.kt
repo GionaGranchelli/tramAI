@@ -254,7 +254,8 @@ class PolicyDiagnosticQualificationTest {
                 ),
             )
         val diagnostics = ArrayList<EvaluationDiagnostic>()
-        val outcome = PolicyConditionEvaluator(PolicyFactResolver()).evaluate(condition, context, "condition", diagnostics)
+        val outcome =
+            PolicyConditionEvaluator(PolicyFactResolver()).evaluate(condition, context, "condition", diagnostics)
         assertThat(outcome).isEqualTo(PolicyTruthValue.FALSE)
         assertThat(diagnostics).isEmpty()
     }
@@ -283,7 +284,8 @@ class PolicyDiagnosticQualificationTest {
                 ),
             )
         val diagnostics = ArrayList<EvaluationDiagnostic>()
-        val outcome = PolicyConditionEvaluator(PolicyFactResolver()).evaluate(condition, context, "condition", diagnostics)
+        val outcome =
+            PolicyConditionEvaluator(PolicyFactResolver()).evaluate(condition, context, "condition", diagnostics)
         assertThat(outcome).isEqualTo(PolicyTruthValue.TRUE)
         assertThat(diagnostics).isEmpty()
     }
@@ -314,7 +316,8 @@ class PolicyDiagnosticQualificationTest {
                 ),
             )
         val diagnostics = ArrayList<EvaluationDiagnostic>()
-        val outcome = PolicyConditionEvaluator(PolicyFactResolver()).evaluate(condition, context, "condition", diagnostics)
+        val outcome =
+            PolicyConditionEvaluator(PolicyFactResolver()).evaluate(condition, context, "condition", diagnostics)
         assertThat(outcome).isEqualTo(PolicyTruthValue.INDETERMINATE)
         assertThat(diagnostics).isNotEmpty()
         assertThat(diagnostics.map { it.code }).contains(FactResolutionCode.MISSING_REQUIRED_FACT)
