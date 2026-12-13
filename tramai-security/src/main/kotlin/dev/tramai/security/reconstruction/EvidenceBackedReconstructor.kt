@@ -1,6 +1,8 @@
 package dev.tramai.security.reconstruction
 
+import dev.tramai.core.identity.GovernedRunIdentity
 import dev.tramai.security.governance.query.GovernanceQueryRequest
+import dev.tramai.security.timeline.GovernedSemanticTimelineQuery
 import dev.tramai.security.timeline.SemanticTimeline
 import dev.tramai.security.timeline.SemanticTimelineQuery
 import dev.tramai.security.timeline.TimelineRequest
@@ -85,5 +87,31 @@ public class EvidenceBackedReconstructor(
             )
         val timeline: SemanticTimeline = timelineQuery.timeline(request.timeline)
         return ReconstructionResult.of(request, timeline)
+    }
+
+    /**
+     * Reconstructs evidence for a governed identity through the scoped timeline query.
+     *
+     * Configuration sources in this contract are keyed only by run ID, so their references cannot
+     * be attributed safely when run IDs are shared across governed workloads. The governed result
+     * therefore reports configuration provenance as unavailable. Returns `null` when the configured
+     * timeline query does not implement the governed query contract. The legacy overload remains
+     * unchanged for non-governed consumers.
+     */
+    public fun reconstruct(
+        identity: GovernedRunIdentity,
+        governanceScope: GovernanceQueryRequest,
+    ): ReconstructionResult? {
+        val query = timelineQuery as? GovernedSemanticTimelineQuery ?: return null
+        val workflowRunId = identity.runId.value
+        require(governanceScope.workflowRunId == workflowRunId) {
+            "reconstruction-governed-scope-run-mismatch"
+        }
+        val request = TimelineRequest(workflowRunId, governanceScope)
+        val timeline = query.governedTimeline(request, identity)
+        return ReconstructionResult.of(
+            ReconstructionRequest(request, HistoricalConfigurationReference.Unavailable),
+            timeline,
+        )
     }
 }

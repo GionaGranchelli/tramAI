@@ -2,7 +2,13 @@ package dev.tramai.security.reconstruction
 
 import dev.tramai.core.identity.ConfigurationId
 import dev.tramai.core.identity.ConfigurationVersion
+import dev.tramai.core.identity.DeploymentId
+import dev.tramai.core.identity.EnvironmentId
+import dev.tramai.core.identity.GovernedRunIdentity
+import dev.tramai.core.identity.RunId
 import dev.tramai.core.identity.WorkloadConfigurationIdentity
+import dev.tramai.core.identity.WorkloadDeploymentIdentity
+import dev.tramai.core.identity.WorkloadId
 import dev.tramai.core.observation.attempt.AttemptOutcome
 import dev.tramai.core.observation.attempt.AttemptProvenance
 import dev.tramai.core.observation.attempt.ModelAttemptObservation
@@ -24,6 +30,7 @@ import dev.tramai.security.governance.query.VerifiedStreamRange
 import dev.tramai.security.timeline.AttemptHistoryState
 import dev.tramai.security.timeline.CorrelationEvidence
 import dev.tramai.security.timeline.GovernanceSection
+import dev.tramai.security.timeline.GovernedSemanticTimelineQuery
 import dev.tramai.security.timeline.InvocationTimeline
 import dev.tramai.security.timeline.ObservedUsage
 import dev.tramai.security.timeline.SemanticTimeline
@@ -82,6 +89,31 @@ class EvidenceBackedReconstructorTest {
 
         assertThat(query.lastRequest!!.governanceScope).isSameAs(scope)
         assertThat(query.calls.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `governed reconstruction uses the identity scoped timeline and withholds unscoped configuration`() {
+        val query = CountingGovernedQuery(timeline())
+        val source = FixedSource(recorded())
+        val identity = governedIdentity()
+        val result = reconstructor(query, source).reconstruct(identity, scope(RUN))!!
+
+        assertThat(query.lastIdentity).isEqualTo(identity)
+        assertThat(query.lastRequest!!.workflowRunId).isEqualTo(RUN)
+        assertThat(result.historicalConfiguration).isEqualTo(HistoricalConfigurationReference.Unavailable)
+        assertThat(result.status).isEqualTo(ReconstructionStatus.PARTIAL)
+        assertThat(result.limitations).contains(ReconstructionLimitation.HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE)
+        assertThat(source.calls.get()).isZero()
+    }
+
+    @Test
+    fun `governed reconstruction refuses a legacy unscoped query`() {
+        val query = CountingQuery(timeline())
+        val source = FixedSource(recorded())
+
+        assertThat(reconstructor(query, source).reconstruct(governedIdentity(), scope(RUN))).isNull()
+        assertThat(query.calls.get()).isZero()
+        assertThat(source.calls.get()).isZero()
     }
 
     @Test
@@ -148,7 +180,7 @@ class EvidenceBackedReconstructorTest {
             EvidenceBackedReconstructor::class.java.declaredMethods
                 .map { it.name }
                 .filterNot { it.startsWith("\$") || it.contains("\$default") }
-        assertThat(declared).containsExactly("reconstruct")
+        assertThat(declared).containsExactlyInAnyOrder("reconstruct", "reconstruct")
     }
 
     @Test
@@ -185,6 +217,24 @@ class EvidenceBackedReconstructorTest {
         }
     }
 
+    private class CountingGovernedQuery(
+        private val result: SemanticTimeline,
+    ) : GovernedSemanticTimelineQuery {
+        var lastRequest: TimelineRequest? = null
+        var lastIdentity: GovernedRunIdentity? = null
+
+        override fun timeline(request: TimelineRequest): SemanticTimeline = error("legacy query must not be used")
+
+        override fun governedTimeline(
+            request: TimelineRequest,
+            identity: GovernedRunIdentity,
+        ): SemanticTimeline {
+            lastRequest = request
+            lastIdentity = identity
+            return result
+        }
+    }
+
     private class FixedSource(
         val reference: HistoricalConfigurationReference,
     ) : HistoricalConfigurationSource {
@@ -199,6 +249,17 @@ class EvidenceBackedReconstructorTest {
     }
 
     private fun scope(runId: String) = GovernanceQueryRequest("wl", "env", "dep", runId)
+
+    private fun governedIdentity() =
+        GovernedRunIdentity(
+            WorkloadDeploymentIdentity(
+                WorkloadId("wl"),
+                WorkloadConfigurationIdentity(ConfigurationId("cfg"), ConfigurationVersion("v1")),
+                EnvironmentId("env"),
+                DeploymentId("dep"),
+            ),
+            RunId(RUN),
+        )
 
     private fun recorded(): HistoricalConfigurationReference.Recorded =
         HistoricalConfigurationReference.Recorded(

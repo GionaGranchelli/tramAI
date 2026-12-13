@@ -189,6 +189,18 @@ describe('typed control-plane client', () => {
     expect(governance.ok && governance.data.projection?.decisions[0]?.rawCoverage.verifiedRange).toBeNull()
   })
 
+  it('preserves unavailable historical configuration provenance distinctly from not recorded', async () => {
+    const body = structuredClone(reconstructionFixture)
+    Object.assign(body.reconstruction, { historicalConfiguration: { status: 'UNAVAILABLE' } })
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200 }))
+    const client = createControlPlaneClient({ fetcher })
+
+    const reconstruction = await client.timeline.getForensicReconstruction('run-1', scope)
+
+    expect(reconstruction.ok && reconstruction.data.reconstruction?.historicalConfiguration)
+      .toEqual({ type: 'Unavailable' })
+  })
+
   it('preserves UnsupportedFormat vs InvalidStoredProjection in timeline governance sections', async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({

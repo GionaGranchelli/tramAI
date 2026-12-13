@@ -26,6 +26,7 @@ defineProps<{ reconstruction: ReconstructionResult }>()
       </dd>
       <dt>Historical configuration</dt>
       <dd v-if="reconstruction.historicalConfiguration.type === 'NotRecorded'">Not recorded</dd>
+      <dd v-else-if="reconstruction.historicalConfiguration.type === 'Unavailable'">Unavailable (governed provenance not established)</dd>
       <dd v-else>
         Config:
         {{

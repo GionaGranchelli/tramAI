@@ -229,7 +229,9 @@ class GovernanceInspectionRestController(
             ScopeMatch.MATCH -> Unit
         }
         val service = reconstructors ?: return unavailable(workflowRunId)
-        val result = service.reconstruct(workflowRunId, scope.toQuery(workflowRunId))
+        val result =
+            service.reconstruct(scope.governedRun(workflowRunId), scope.toQuery(workflowRunId))
+                ?: return unavailable(workflowRunId)
         return when (val governance = result.governance) {
             is GovernanceSection.Snapshot -> {
                 if (!scope.matchesProjection(governance.view, workflowRunId, scopeBinding.registrationVersion)) {

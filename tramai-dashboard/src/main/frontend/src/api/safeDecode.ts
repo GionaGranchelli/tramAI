@@ -111,8 +111,10 @@ export function projectReconstruction(value: unknown): unknown {
 }
 
 function projectHistoricalConfiguration(value: unknown): unknown {
-  const source = projectObject(value, ['type', 'configuration', 'policyVersion', 'workflowDigest'])
+  const source = projectObject(value, ['type', 'status', 'configuration', 'policyVersion', 'workflowDigest'])
   if (isRecord(value) && Object.keys(value).length === 0) return { type: 'NotRecorded' }
+  if (source.status === 'UNAVAILABLE') return { type: 'Unavailable' }
+  if ('status' in source) throw new Error('response-has-invalid-historical-configuration')
   if (!('configuration' in source) || !('policyVersion' in source) || !('workflowDigest' in source) ||
       !(source.configuration === null || (isRecord(source.configuration) && typeof source.configuration.id === 'string' && typeof source.configuration.version === 'string')) ||
       !(source.policyVersion === null || typeof source.policyVersion === 'string') ||

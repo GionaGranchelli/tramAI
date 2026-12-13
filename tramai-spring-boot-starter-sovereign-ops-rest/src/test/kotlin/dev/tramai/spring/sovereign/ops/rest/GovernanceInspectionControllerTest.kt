@@ -13,10 +13,13 @@ import dev.tramai.core.identity.ConfigurationId
 import dev.tramai.core.identity.ConfigurationVersion
 import dev.tramai.core.identity.DeploymentId
 import dev.tramai.core.identity.EnvironmentId
+import dev.tramai.core.identity.GovernedRunIdentity
+import dev.tramai.core.identity.RunId
 import dev.tramai.core.identity.WorkloadConfigurationIdentity
 import dev.tramai.core.identity.WorkloadDeploymentIdentity
 import dev.tramai.core.identity.WorkloadId
 import dev.tramai.core.identity.WorkloadMetadata
+import dev.tramai.core.observation.attempt.InMemoryAttemptObservationStore
 import dev.tramai.core.operator.OperatorCapability
 import dev.tramai.core.operator.OperatorPrincipal
 import dev.tramai.security.governance.query.FactAuthority
@@ -37,8 +40,10 @@ import dev.tramai.security.reconstruction.HistoricalConfigurationSource
 import dev.tramai.security.timeline.AttemptHistoryState
 import dev.tramai.security.timeline.CorrelationEvidence
 import dev.tramai.security.timeline.GovernanceSection
+import dev.tramai.security.timeline.GovernedSemanticTimelineQuery
 import dev.tramai.security.timeline.SemanticTimeline
 import dev.tramai.security.timeline.SemanticTimelineQuery
+import dev.tramai.security.timeline.TimelineRequest
 import dev.tramai.spring.sovereign.ops.OperatorAuthority
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -218,7 +223,7 @@ class GovernanceInspectionControllerTest {
         val reads = AtomicInteger()
         val externalEffects = AtomicInteger()
         val timelineQuery =
-            SemanticTimelineQuery { request ->
+            governedTimelineQuery { request ->
                 reads.incrementAndGet()
                 assertThat(request.workflowRunId).isEqualTo("run-1")
                 SemanticTimeline(
@@ -251,6 +256,56 @@ class GovernanceInspectionControllerTest {
     }
 
     @Test
+    fun `reconstruction for one workload excludes another workloads attempts with the same run id`() {
+        val attempts = InMemoryAttemptObservationStore()
+        val workloadA = governedIdentity("claims", "production", "amsterdam-1", "claims-prod")
+        val workloadB = governedIdentity("payroll", "production", "berlin-2", "payroll-prod")
+        val attemptA = unrelatedObservation().copy(invocationId = "workload-a-invocation", providerId = "provider-a")
+        val attemptB =
+            unrelatedObservation().copy(
+                invocationId = "workload-b-invocation",
+                providerId = "secret-workload-b-provider",
+            )
+        attempts.appendGoverned(attemptA, null, workloadA)
+        attempts.appendGoverned(attemptB, null, workloadB)
+        val query = SemanticTimelineQuery.of(attempts, GovernanceQueryService { GovernanceQueryResult.Found(projection()) })
+        val reconstructor =
+            EvidenceBackedReconstructor(
+                query,
+                HistoricalConfigurationSource {
+                    HistoricalConfigurationReference.Recorded(policyVersion = "secret-unscoped-policy")
+                },
+            )
+
+        val response =
+            mvc(controller(timelineQuery = query, reconstructor = reconstructor))
+                .perform(scopedRequest(path = "$requestPath/reconstruction"))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.reconstruction.timeline.invocations[0].attempts[0].providerId").value("provider-a"))
+                .andReturn()
+                .response.contentAsString
+
+        assertThat(response)
+            .contains("\"status\":\"UNAVAILABLE\"", "HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE")
+            .doesNotContain("secret-workload-b-provider", "secret-unscoped-policy")
+    }
+
+    private fun governedIdentity(
+        workloadId: String,
+        environmentId: String,
+        deploymentId: String,
+        configurationId: String,
+    ) = GovernedRunIdentity(
+        WorkloadDeploymentIdentity(
+            WorkloadId(workloadId),
+            WorkloadConfigurationIdentity(ConfigurationId(configurationId), ConfigurationVersion("17")),
+            EnvironmentId(environmentId),
+            DeploymentId(deploymentId),
+        ),
+        RunId("run-1"),
+    )
+
+    @Test
     fun `projection from an earlier registration version cannot be returned under current scope`() {
         val staleProjection =
             projection().copy(
@@ -258,7 +313,7 @@ class GovernanceInspectionControllerTest {
             )
         val governanceService = GovernanceQueryService { GovernanceQueryResult.Found(staleProjection) }
         val timelineQuery =
-            SemanticTimelineQuery {
+            governedTimelineQuery {
                 SemanticTimeline(
                     workflowRunId = "run-1",
                     history = AttemptHistoryState.UNINSTRUMENTED,
@@ -326,13 +381,26 @@ class GovernanceInspectionControllerTest {
             correlation = CorrelationEvidence.NONE,
         )
 
+    private fun governedTimelineQuery(project: (TimelineRequest) -> SemanticTimeline): SemanticTimelineQuery =
+        object : GovernedSemanticTimelineQuery {
+            override fun timeline(request: TimelineRequest): SemanticTimeline = project(request)
+
+            override fun governedTimeline(
+                request: TimelineRequest,
+                identity: GovernedRunIdentity,
+            ): SemanticTimeline {
+                require(request.workflowRunId == identity.runId.value)
+                return project(request)
+            }
+        }
+
     @Test
     fun `unbound reconstruction and timeline outcomes withhold unrelated run evidence`() {
         val observation = unrelatedObservation()
         val outcomes = unboundOutcomes()
         for ((section, expected, code) in outcomes) {
             val query =
-                SemanticTimelineQuery {
+                governedTimelineQuery {
                     SemanticTimeline(
                         "run-1",
                         AttemptHistoryState.RECORDED,
