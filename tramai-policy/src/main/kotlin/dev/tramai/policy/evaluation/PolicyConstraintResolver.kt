@@ -40,15 +40,16 @@ internal class PolicyConstraintResolver(
                     // Resolve every obligation argument first; an undecidable argument records a
                     // diagnostic and suppresses emission so a mandatory obligation is never silently
                     // dropped into a resolved constraint. Resolved obligations are emitted in
-                    // canonical UTF-8 identifier order — the same canonical ordering authority the
-                    // codec and constraint-signature ordering use — so evaluation output is
-                    // declaration-order independent and matches the canonical artifact ordering.
+                    // canonical order — UTF-8 identifier order with the full typed canonical order
+                    // key as a tie-breaker — via the single ResolvedConstraintOrdering authority, so
+                    // evaluation output is declaration-order independent and equal-identifier
+                    // obligations are deterministically ordered by their full canonical form.
                     val resolved =
-                        constraint.obligations
-                            .sortedWith(compareByUtf8 { it.id.value })
-                            .map {
+                        ResolvedConstraintOrdering.sortObligations(
+                            constraint.obligations.map {
                                 resolveObligation(it, context, "obligations[${it.id.value}]", diagnostics)
-                            }
+                            },
+                        )
                     if (diagnostics.isEmpty()) {
                         out += ResolvedRequireMinimization(resolved)
                     }

@@ -189,12 +189,10 @@ class PolicyFinalCorrectionQualificationTest {
     @Test
     fun `direct optional Boolean fact absence is Indeterminate with OPTIONAL_VALUE_ABSENT`() {
         val schema = schema()
-        // A direct Boolean value read of an explicitly-absent optional fact.
-        val condition =
-            Equal(
-                FactRef(FactId("data.flag"), BooleanPolicyType.BOOLEAN),
-                Literal(true, BooleanPolicyType.BOOLEAN),
-            )
+        // A direct Boolean FactRef condition (not wrapped in a comparison) reads the fact value
+        // directly. An explicitly-absent optional fact is an unresolved dependency, not a silent
+        // false: the condition is indeterminate with an OPTIONAL_VALUE_ABSENT diagnostic.
+        val condition = FactRef(FactId("data.flag"), BooleanPolicyType.BOOLEAN)
         val definition = policy(schema, listOf(rule(condition)))
         val result =
             TrustedPolicyEvaluator()
@@ -302,9 +300,12 @@ class PolicyFinalCorrectionQualificationTest {
     }
 
     @Test
-    fun `multiple obligations with equal identifiers but different arguments are preserved`() {
-        // Two obligations sharing an identifier but with different arguments: both must survive and
-        // be canonically ordered by their full canonical form, not collapsed.
+    fun `multiple obligations with equal identifiers are deterministically ordered by canonical form`() {
+        // Two obligations sharing an identifier but with different arguments: both survive (no silent
+        // collapse) and are deterministically ordered by their full typed canonical form, with the
+        // UTF-8 identifier as the primary key and the canonical order key as the tie-breaker. The
+        // expected order is independent of declaration order: the canonical form of "x" sorts before
+        // "y", so the resolved payload is always [x, y].
         val schema =
             schema(
                 listOf(
@@ -323,18 +324,40 @@ class PolicyFinalCorrectionQualificationTest {
                 FactRef(FactId("data.age"), IntegerPolicyType.INTEGER),
                 Literal(BigInteger.valueOf(21), IntegerPolicyType.INTEGER),
             )
-        val definition = policy(schema, listOf(rule(condition, listOf(RequireMinimization(listOf(specY, specX))))))
-        val result =
-            TrustedPolicyEvaluator().evaluate(validated(schema, definition), target, snapshot(schema, age = 21))
-        val min =
-            (result as PolicyEvaluationResult.Resolved)
+        // Declared [y, x] and [x, y]: both must produce the identical ordered payload [x, y].
+        val forward = policy(schema, listOf(rule(condition, listOf(RequireMinimization(listOf(specX, specY))))))
+        val reverse = policy(schema, listOf(rule(condition, listOf(RequireMinimization(listOf(specY, specX))))))
+        val forwardResult =
+            TrustedPolicyEvaluator().evaluate(validated(schema, forward), target, snapshot(schema, age = 21))
+        val reverseResult =
+            TrustedPolicyEvaluator().evaluate(validated(schema, reverse), target, snapshot(schema, age = 21))
+        val forwardMin =
+            (forwardResult as PolicyEvaluationResult.Resolved)
                 .constraints
                 .filterIsInstance<ResolvedRequireMinimization>()
                 .single()
-        // Both obligations survive (no silent collapse); canonical order by full canonical form.
-        assertThat(min.obligations).hasSize(2)
-        val values = min.obligations.map { it.parameters[ParameterId("field")]?.value }
-        assertThat(values).containsExactlyInAnyOrder("x", "y")
+        val reverseMin =
+            (reverseResult as PolicyEvaluationResult.Resolved)
+                .constraints
+                .filterIsInstance<ResolvedRequireMinimization>()
+                .single()
+        // Exact ordered assertion: both declarations resolve to the identical ordered payload.
+        assertThat(forwardMin.obligations.map { it.parameters[ParameterId("field")]?.value })
+            .containsExactly("x", "y")
+        assertThat(reverseMin.obligations.map { it.parameters[ParameterId("field")]?.value })
+            .containsExactly("x", "y")
+        // Encode/decode produces the identical ordered payload.
+        val codec = PolicyJsonCodec()
+        val decoded = codec.decode(codec.encode(forward))
+        val decodedResult =
+            TrustedPolicyEvaluator().evaluate(validated(schema, decoded), target, snapshot(schema, age = 21))
+        val decodedMin =
+            (decodedResult as PolicyEvaluationResult.Resolved)
+                .constraints
+                .filterIsInstance<ResolvedRequireMinimization>()
+                .single()
+        assertThat(decodedMin.obligations.map { it.parameters[ParameterId("field")]?.value })
+            .containsExactly("x", "y")
     }
 
     private fun stringObligation(

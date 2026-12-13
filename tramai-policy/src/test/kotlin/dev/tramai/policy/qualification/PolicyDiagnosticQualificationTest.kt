@@ -226,6 +226,100 @@ class PolicyDiagnosticQualificationTest {
         TrustedPolicyEvaluator()
             .evaluate(validated(schema, policy(schema, listOf(rule(expr)))), target, snapshot(schema, age, region))
 
+    // ── Non-visit evidence via the internal condition-evaluator seam ───────────────────
+
+    @Test
+    fun `condition evaluator does not visit operands after a decisive FALSE`() {
+        // Drive the internal PolicyConditionEvaluator directly: And(False, reads-missing-fact).
+        // The False operand decides FALSE; the missing-fact operand is never visited, so the
+        // diagnostic accumulator stays empty. If the operand were visited it would record a
+        // MISSING_REQUIRED_FACT diagnostic, which this asserts is absent.
+        val schema = schema()
+        val definition = policy(schema, listOf(rule(Literal(false, BooleanPolicyType.BOOLEAN))))
+        val validatedPolicy = validated(schema, definition)
+        val context =
+            EvaluationContext(
+                validatedPolicy.definition,
+                validatedPolicy.schema,
+                snapshot(schema),
+                boundary,
+                validatedPolicy.schema.facts.associateBy { it.id },
+            )
+        context.currentRule = validatedPolicy.definition.rules[0]
+        val condition =
+            And(
+                listOf(
+                    Literal(false, BooleanPolicyType.BOOLEAN),
+                    ageEquals(99),
+                ),
+            )
+        val diagnostics = ArrayList<EvaluationDiagnostic>()
+        val outcome = PolicyConditionEvaluator(PolicyFactResolver()).evaluate(condition, context, "condition", diagnostics)
+        assertThat(outcome).isEqualTo(PolicyTruthValue.FALSE)
+        assertThat(diagnostics).isEmpty()
+    }
+
+    @Test
+    fun `condition evaluator does not visit operands after a decisive TRUE in Or`() {
+        // Or(True, reads-missing-fact): the True operand decides TRUE; the missing-fact operand is
+        // never visited, so the diagnostic accumulator stays empty.
+        val schema = schema()
+        val definition = policy(schema, listOf(rule(Literal(true, BooleanPolicyType.BOOLEAN))))
+        val validatedPolicy = validated(schema, definition)
+        val context =
+            EvaluationContext(
+                validatedPolicy.definition,
+                validatedPolicy.schema,
+                snapshot(schema),
+                boundary,
+                validatedPolicy.schema.facts.associateBy { it.id },
+            )
+        context.currentRule = validatedPolicy.definition.rules[0]
+        val condition =
+            Or(
+                listOf(
+                    Literal(true, BooleanPolicyType.BOOLEAN),
+                    ageEquals(99),
+                ),
+            )
+        val diagnostics = ArrayList<EvaluationDiagnostic>()
+        val outcome = PolicyConditionEvaluator(PolicyFactResolver()).evaluate(condition, context, "condition", diagnostics)
+        assertThat(outcome).isEqualTo(PolicyTruthValue.TRUE)
+        assertThat(diagnostics).isEmpty()
+    }
+
+    @Test
+    fun `condition evaluator visits an indeterminate operand and records its diagnostic`() {
+        // Control: And(U, True) with no decisive operand — the indeterminate operand IS visited and
+        // records its diagnostic, proving the previous two tests' empty accumulators are due to
+        // short-circuiting, not a suppressed diagnostic path.
+        val schema = schema()
+        val definition = policy(schema, listOf(rule(Literal(true, BooleanPolicyType.BOOLEAN))))
+        val validatedPolicy = validated(schema, definition)
+        val context =
+            EvaluationContext(
+                validatedPolicy.definition,
+                validatedPolicy.schema,
+                snapshot(schema),
+                boundary,
+                validatedPolicy.schema.facts.associateBy { it.id },
+            )
+        context.currentRule = validatedPolicy.definition.rules[0]
+        // data.age is absent from the snapshot: ageEquals(99) reads the missing fact.
+        val condition =
+            And(
+                listOf(
+                    ageEquals(99),
+                    Literal(true, BooleanPolicyType.BOOLEAN),
+                ),
+            )
+        val diagnostics = ArrayList<EvaluationDiagnostic>()
+        val outcome = PolicyConditionEvaluator(PolicyFactResolver()).evaluate(condition, context, "condition", diagnostics)
+        assertThat(outcome).isEqualTo(PolicyTruthValue.INDETERMINATE)
+        assertThat(diagnostics).isNotEmpty()
+        assertThat(diagnostics.map { it.code }).contains(FactResolutionCode.MISSING_REQUIRED_FACT)
+    }
+
     // ── Three-valued And truth table ───────────────────────────────────────────────────
 
     @Test

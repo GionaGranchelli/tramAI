@@ -8,6 +8,7 @@ import dev.tramai.policy.internal.canonical.canonicalObject
 import dev.tramai.policy.internal.canonical.canonicalOrderKey
 import dev.tramai.policy.internal.canonical.canonicalText
 import dev.tramai.policy.internal.canonical.compareByUtf8
+import dev.tramai.policy.internal.canonical.compareUtf8
 import dev.tramai.policy.internal.canonical.sortCanonicalValues
 import dev.tramai.policy.internal.canonical.typeValue
 
@@ -25,6 +26,26 @@ internal object ResolvedConstraintOrdering {
 
     fun sort(constraints: List<ResolvedPolicyConstraint>): List<ResolvedPolicyConstraint> =
         constraints.sortedWith(compareBy { orderKey(it) })
+
+    /**
+     * Canonical ordering for resolved obligations: sorted by UTF-8 obligation identifier, with the
+     * full typed canonical order key (capability id and the canonicalized parameter map) as a
+     * tie-breaker for obligations that share an identifier. This is the single obligation ordering
+     * authority reused by the constraint resolver, so resolved obligations are declaration-order
+     * independent and equal-identifier obligations are deterministically ordered by their full
+     * canonical form.
+     */
+    fun sortObligations(obligations: List<ResolvedObligation>): List<ResolvedObligation> =
+        obligations.sortedWith(
+            Comparator { left, right ->
+                val byId = compareUtf8(left.id.value, right.id.value)
+                if (byId != 0) {
+                    byId
+                } else {
+                    canonicalOrderKey(obligationValue(left)).compareTo(canonicalOrderKey(obligationValue(right)))
+                }
+            },
+        )
 
     private fun valueOf(constraint: ResolvedPolicyConstraint): CanonicalJsonValue =
         when (constraint) {
