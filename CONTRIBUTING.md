@@ -105,11 +105,12 @@ Documentation changes: run `./gradlew verifyPr` and manually verify that referen
 
 ## Build and Test
 
-The source and published runtime target Java 21. Match the repository's CI
-runtime when running local gates: the architecture authority and build-logic
-tests use JDK 21, while production CI lanes and the sovereign release-candidate
-workflow use JDK 25. In particular, run `verify060Architecture` on JDK 21; its
-ABI tooling does not read Java 25 class files yet.
+The source and published runtime target Java 21. Match each gate's CI runtime
+when running it locally: `verify060Architecture` and the maintainability
+baseline use JDK 21; the main CI build, its build-logic contract-test matrix,
+and the sovereign release-candidate workflow use JDK 25. Build-logic tests are
+therefore exercised on both JDK versions. Run `verify060Architecture` on JDK
+21; its ABI tooling does not read Java 25 class files yet.
 
 Keep enough free inodes in `/tmp`, even when its byte capacity is available:
 HotSpot's attach socket and the Docker Desktop Linux backend use `/tmp`
