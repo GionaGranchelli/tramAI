@@ -84,4 +84,9 @@ for release-specific source and binary compatibility requirements. In
 particular, Kotlin exhaustive `when` expressions over
 `HistoricalConfigurationReference` must handle `Unavailable`, and exhaustive
 `when` expressions over `ReconstructionLimitation` must handle
-`HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE`.
+both `HISTORICAL_CONFIGURATION_UNVERIFIED` and
+`HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE`. The first says a supplied
+configuration reference has no authenticated provenance. The second says the
+source withheld a reference because it was not scoped to the governed identity.
+Neither condition is equivalent to a completed lookup that found no recorded
+configuration (`NotRecorded`).
