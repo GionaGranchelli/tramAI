@@ -1,13 +1,96 @@
 package dev.tramai.policy.qualification
 
-import dev.tramai.policy.evaluation.*
-import dev.tramai.policy.expression.*
-import dev.tramai.policy.facts.*
-import dev.tramai.policy.identity.*
-import dev.tramai.policy.model.*
-import dev.tramai.policy.schema.*
+import dev.tramai.policy.evaluation.EvaluationContext
+import dev.tramai.policy.evaluation.EvaluationDiagnostic
+import dev.tramai.policy.evaluation.EvaluationFailureCode
+import dev.tramai.policy.evaluation.FactResolutionCode
+import dev.tramai.policy.evaluation.FactValueAcceptance
+import dev.tramai.policy.evaluation.ObservationResolution
+import dev.tramai.policy.evaluation.PolicyConditionEvaluator
+import dev.tramai.policy.evaluation.PolicyConstraintResolver
+import dev.tramai.policy.evaluation.PolicyEvaluationResult
+import dev.tramai.policy.evaluation.PolicyEvaluator
+import dev.tramai.policy.evaluation.PolicyFactResolver
+import dev.tramai.policy.evaluation.PolicyScalarOrdering
+import dev.tramai.policy.evaluation.PolicyTruthValue
+import dev.tramai.policy.evaluation.ResolvedObligation
+import dev.tramai.policy.evaluation.ResolvedPolicyConstraint
+import dev.tramai.policy.evaluation.ResolvedPolicyValue
+import dev.tramai.policy.evaluation.ResolvedRequireMinimization
+import dev.tramai.policy.evaluation.TrustedPolicyEvaluator
+import dev.tramai.policy.expression.And
+import dev.tramai.policy.expression.Equal
+import dev.tramai.policy.expression.FactRef
+import dev.tramai.policy.expression.InSet
+import dev.tramai.policy.expression.IsPresent
+import dev.tramai.policy.expression.Literal
+import dev.tramai.policy.expression.Not
+import dev.tramai.policy.expression.NotEqual
+import dev.tramai.policy.expression.Or
+import dev.tramai.policy.expression.OrderedComparison
+import dev.tramai.policy.expression.PolicyExpression
+import dev.tramai.policy.facts.FactObservation
+import dev.tramai.policy.facts.PolicyFactValue
+import dev.tramai.policy.facts.TrustedFactSnapshot
+import dev.tramai.policy.identity.ArtifactDigest
+import dev.tramai.policy.identity.BoundaryId
+import dev.tramai.policy.identity.CapabilityId
+import dev.tramai.policy.identity.CapabilityRef
+import dev.tramai.policy.identity.EnumTypeId
+import dev.tramai.policy.identity.EnumValueId
+import dev.tramai.policy.identity.EvaluationTarget
+import dev.tramai.policy.identity.FactId
+import dev.tramai.policy.identity.FactSourceId
+import dev.tramai.policy.identity.ObligationId
+import dev.tramai.policy.identity.ParameterId
+import dev.tramai.policy.identity.PolicyId
+import dev.tramai.policy.identity.PolicyRevision
+import dev.tramai.policy.identity.PolicySchemaIdentity
+import dev.tramai.policy.identity.PolicyScopeRef
+import dev.tramai.policy.identity.RuleId
+import dev.tramai.policy.identity.SchemaId
+import dev.tramai.policy.identity.SchemaRevision
+import dev.tramai.policy.identity.ScopeId
+import dev.tramai.policy.identity.ScopeNamespace
+import dev.tramai.policy.model.Deny
+import dev.tramai.policy.model.ObligationSpec
+import dev.tramai.policy.model.PolicyConstraint
+import dev.tramai.policy.model.PolicyDefinition
+import dev.tramai.policy.model.PolicyRule
+import dev.tramai.policy.model.RequireMinimization
+import dev.tramai.policy.schema.BooleanPolicyType
+import dev.tramai.policy.schema.DecimalPolicyType
+import dev.tramai.policy.schema.DurationPolicyType
+import dev.tramai.policy.schema.EnumDescriptor
+import dev.tramai.policy.schema.EnumPolicyType
+import dev.tramai.policy.schema.FactTrustRequirements
+import dev.tramai.policy.schema.FreshnessRequirement
+import dev.tramai.policy.schema.InstantPolicyType
+import dev.tramai.policy.schema.IntegerPolicyType
+import dev.tramai.policy.schema.ObligationDescriptor
+import dev.tramai.policy.schema.ObligationParameterDescriptor
+import dev.tramai.policy.schema.OrderedPolicyType
+import dev.tramai.policy.schema.PolicyEnumValue
+import dev.tramai.policy.schema.PolicyFactDescriptor
+import dev.tramai.policy.schema.PolicyOperator
+import dev.tramai.policy.schema.PolicyResourceLimits
+import dev.tramai.policy.schema.PolicyScalarBounds
+import dev.tramai.policy.schema.PolicySchema
+import dev.tramai.policy.schema.PolicySchemaContent
+import dev.tramai.policy.schema.PolicyType
+import dev.tramai.policy.schema.StringPolicyType
 import dev.tramai.policy.schema.factory.PolicySchemaFactory
-import dev.tramai.policy.validation.*
+import dev.tramai.policy.validation.DiagnosticSeverity
+import dev.tramai.policy.validation.PolicyExpressionValidation
+import dev.tramai.policy.validation.PolicyValidationDiagnostic
+import dev.tramai.policy.validation.PolicyValidationResult
+import dev.tramai.policy.validation.PolicyValidator
+import dev.tramai.policy.validation.TrustedCapabilityView
+import dev.tramai.policy.validation.TrustedSchemaPolicyValidator
+import dev.tramai.policy.validation.TrustedSchemaResolver
+import dev.tramai.policy.validation.ValidatedPolicy
+import dev.tramai.policy.validation.ValidationDiagnosticCode
+import dev.tramai.policy.validation.ValidationState
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.math.BigInteger
@@ -30,60 +113,99 @@ class PolicyDiagnosticQualificationTest {
     private val observedAt = Instant.parse("2026-06-01T12:00:00Z")
     private val evaluationTime = Instant.parse("2026-06-01T12:00:05Z")
 
-    private val ageFact = PolicyFactDescriptor<BigInteger>(
-        FactId("data.age"), IntegerPolicyType.INTEGER,
-        FactTrustRequirements(listOf(FactSourceId("ledger")), false, FreshnessRequirement.None),
-        listOf(boundary), listOf(PolicyOperator.EQUAL, PolicyOperator.GREATER_THAN, PolicyOperator.LESS_THAN))
-    private val regionFact = PolicyFactDescriptor<String>(
-        FactId("data.region"), StringPolicyType.STRING,
-        FactTrustRequirements(listOf(FactSourceId("registry")), false, FreshnessRequirement.None),
-        listOf(boundary), listOf(PolicyOperator.EQUAL))
+    private val ageFact =
+        PolicyFactDescriptor<BigInteger>(
+            FactId("data.age"),
+            IntegerPolicyType.INTEGER,
+            FactTrustRequirements(listOf(FactSourceId("ledger")), false, FreshnessRequirement.None),
+            listOf(boundary),
+            listOf(PolicyOperator.EQUAL, PolicyOperator.GREATER_THAN, PolicyOperator.LESS_THAN),
+        )
+    private val regionFact =
+        PolicyFactDescriptor<String>(
+            FactId("data.region"),
+            StringPolicyType.STRING,
+            FactTrustRequirements(listOf(FactSourceId("registry")), false, FreshnessRequirement.None),
+            listOf(boundary),
+            listOf(PolicyOperator.EQUAL),
+        )
 
-    private fun schema(obligations: List<ObligationDescriptor> = emptyList()) = PolicySchemaFactory.create(
-        SchemaId("test-schema"), SchemaRevision("v1"),
-        PolicySchemaContent(listOf(boundary), listOf(ageFact, regionFact), emptyList(), obligations, PolicyScalarBounds.DEFAULT),
-    )
+    private fun schema(obligations: List<ObligationDescriptor> = emptyList()) =
+        PolicySchemaFactory.create(
+            SchemaId("test-schema"),
+            SchemaRevision("v1"),
+            PolicySchemaContent(
+                listOf(boundary),
+                listOf(ageFact, regionFact),
+                emptyList(),
+                obligations,
+                PolicyScalarBounds.DEFAULT,
+            ),
+        )
 
-    private fun snapshot(schema: PolicySchema, age: Int? = null, region: String? = null) =
-        TrustedFactSnapshot.fromAuthenticatedHost(
-            schema.identity, target, evaluationTime,
-            buildMap {
-                age?.let {
-                    put(
-                        FactId("data.age"),
-                        FactObservation.Present(
-                            PolicyFactValue(IntegerPolicyType.INTEGER, BigInteger.valueOf(it.toLong())),
-                            FactSourceId("ledger"), observedAt,
-                        ),
-                    )
-                }
-                region?.let {
-                    put(
-                        FactId("data.region"),
-                        FactObservation.Present(
-                            PolicyFactValue(StringPolicyType.STRING, it),
-                            FactSourceId("registry"), observedAt,
-                        ),
-                    )
-                }
-            },
-        ) { _, _ -> true }
+    private fun snapshot(
+        schema: PolicySchema,
+        age: Int? = null,
+        region: String? = null,
+    ) = TrustedFactSnapshot.fromAuthenticatedHost(
+        schema.identity,
+        target,
+        evaluationTime,
+        buildMap {
+            age?.let {
+                put(
+                    FactId("data.age"),
+                    FactObservation.Present(
+                        PolicyFactValue(IntegerPolicyType.INTEGER, BigInteger.valueOf(it.toLong())),
+                        FactSourceId("ledger"),
+                        observedAt,
+                    ),
+                )
+            }
+            region?.let {
+                put(
+                    FactId("data.region"),
+                    FactObservation.Present(
+                        PolicyFactValue(StringPolicyType.STRING, it),
+                        FactSourceId("registry"),
+                        observedAt,
+                    ),
+                )
+            }
+        },
+    ) { _, _ -> true }
 
-    private fun validated(schema: PolicySchema, definition: PolicyDefinition): ValidatedPolicy =
+    private fun validated(
+        schema: PolicySchema,
+        definition: PolicyDefinition,
+    ): ValidatedPolicy =
         (
             TrustedSchemaPolicyValidator().validate(definition, { schema }, TrustedCapabilityView { _, _ -> true })
                 as PolicyValidationResult.Valid
         ).policy
 
-    private fun rule(condition: PolicyExpression<Boolean>, constraints: List<PolicyConstraint> = emptyList(), id: String = "r1") =
-        PolicyRule(RuleId(id), boundary, condition, constraints)
+    private fun rule(
+        condition: PolicyExpression<Boolean>,
+        constraints: List<PolicyConstraint> = emptyList(),
+        id: String = "r1",
+    ) = PolicyRule(RuleId(id), boundary, condition, constraints)
 
-    private fun policy(schema: PolicySchema, rules: List<PolicyRule>) = PolicyDefinition(
-        PolicyId("test-policy"), scope, PolicyRevision("1"), schema.identity, rules,
+    private fun policy(
+        schema: PolicySchema,
+        rules: List<PolicyRule>,
+    ) = PolicyDefinition(
+        PolicyId("test-policy"),
+        scope,
+        PolicyRevision("1"),
+        schema.identity,
+        rules,
     )
 
     private fun ageEquals(value: Int) =
-        Equal(FactRef(FactId("data.age"), IntegerPolicyType.INTEGER), Literal(BigInteger.valueOf(value.toLong()), IntegerPolicyType.INTEGER))
+        Equal(
+            FactRef(FactId("data.age"), IntegerPolicyType.INTEGER),
+            Literal(BigInteger.valueOf(value.toLong()), IntegerPolicyType.INTEGER),
+        )
 
     private fun regionEquals(value: String) =
         Equal(FactRef(FactId("data.region"), StringPolicyType.STRING), Literal(value, StringPolicyType.STRING))
@@ -95,8 +217,14 @@ class PolicyDiagnosticQualificationTest {
             Literal(BigInteger.valueOf(value.toLong()), IntegerPolicyType.INTEGER),
         )
 
-    private fun truth(expr: PolicyExpression<Boolean>, schema: PolicySchema, age: Int? = null, region: String? = null): PolicyEvaluationResult =
-        TrustedPolicyEvaluator().evaluate(validated(schema, policy(schema, listOf(rule(expr)))), target, snapshot(schema, age, region))
+    private fun truth(
+        expr: PolicyExpression<Boolean>,
+        schema: PolicySchema,
+        age: Int? = null,
+        region: String? = null,
+    ): PolicyEvaluationResult =
+        TrustedPolicyEvaluator()
+            .evaluate(validated(schema, policy(schema, listOf(rule(expr)))), target, snapshot(schema, age, region))
 
     // ── Three-valued And truth table ───────────────────────────────────────────────────
 
@@ -344,19 +472,25 @@ class PolicyDiagnosticQualificationTest {
 
     @Test
     fun `compound Boolean obligation argument with missing fact makes evaluation indeterminate`() {
-        val obligation = ObligationDescriptor(
-            ObligationId("ob"), CapabilityRef(CapabilityId("cap")), listOf(boundary),
-            listOf(ObligationParameterDescriptor(ParameterId("cond"), BooleanPolicyType.BOOLEAN, true)),
-        )
+        val obligation =
+            ObligationDescriptor(
+                ObligationId("ob"),
+                CapabilityRef(CapabilityId("cap")),
+                listOf(boundary),
+                listOf(ObligationParameterDescriptor(ParameterId("cond"), BooleanPolicyType.BOOLEAN, true)),
+            )
         val schema = schema(listOf(obligation))
-        val spec = ObligationSpec(
-            ObligationId("ob"), CapabilityRef(CapabilityId("cap")),
-            mapOf(ParameterId("cond") to regionEquals("us") as PolicyExpression<*>),
-        )
+        val spec =
+            ObligationSpec(
+                ObligationId("ob"),
+                CapabilityRef(CapabilityId("cap")),
+                mapOf(ParameterId("cond") to regionEquals("us") as PolicyExpression<*>),
+            )
         val condition = ageEquals(21)
         val definition = policy(schema, listOf(rule(condition, listOf(RequireMinimization(listOf(spec))))))
         // data.region missing: the obligation argument is undecidable, so no resolved constraint.
-        val result = TrustedPolicyEvaluator().evaluate(validated(schema, definition), target, snapshot(schema, age = 21))
+        val result =
+            TrustedPolicyEvaluator().evaluate(validated(schema, definition), target, snapshot(schema, age = 21))
         assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
     }
 
@@ -378,7 +512,8 @@ class PolicyDiagnosticQualificationTest {
     fun `indeterminate evaluation produces no partial constraints`() {
         val schema = schema()
         val definition = policy(schema, listOf(rule(regionEquals("us"), listOf(Deny))))
-        val result = TrustedPolicyEvaluator().evaluate(validated(schema, definition), target, snapshot(schema, age = 21))
+        val result =
+            TrustedPolicyEvaluator().evaluate(validated(schema, definition), target, snapshot(schema, age = 21))
         assertThat(result).isInstanceOf(PolicyEvaluationResult.Indeterminate::class.java)
         // Indeterminate carries no constraints, matched rules or obligations.
         val indeterminate = result as PolicyEvaluationResult.Indeterminate
@@ -387,10 +522,16 @@ class PolicyDiagnosticQualificationTest {
 
     private fun describeDiagnostics(result: PolicyEvaluationResult): String =
         when (result) {
-            is PolicyEvaluationResult.Indeterminate ->
+            is PolicyEvaluationResult.Indeterminate -> {
                 result.diagnostics.joinToString(";") { "${it.code.name}:${it.factPath}:${it.ruleId.value}" }
+            }
 
-            is PolicyEvaluationResult.Resolved -> "Resolved"
-            is PolicyEvaluationResult.Failed -> "Failed"
+            is PolicyEvaluationResult.Resolved -> {
+                "Resolved"
+            }
+
+            is PolicyEvaluationResult.Failed -> {
+                "Failed"
+            }
         }
 }

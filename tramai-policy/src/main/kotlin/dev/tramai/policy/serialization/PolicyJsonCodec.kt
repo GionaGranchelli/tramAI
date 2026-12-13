@@ -137,8 +137,11 @@ public class PolicyJsonCodec {
 
     private fun signatureOf(constraint: PolicyConstraint): String =
         when (constraint) {
-            Deny -> "deny"
-            is RequireMinimization ->
+            Deny -> {
+                "deny"
+            }
+
+            is RequireMinimization -> {
                 "min:" +
                     constraint.obligations
                         .sortedWith(compareByUtf8 { it.id.value })
@@ -153,6 +156,7 @@ public class PolicyJsonCodec {
                                         entry.key.value + "=" + expressionSignature(entry.value)
                                     }
                         }
+            }
         }
 
     private fun expressionSignature(expression: PolicyExpression<*>): String =

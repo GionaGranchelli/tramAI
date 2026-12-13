@@ -162,7 +162,9 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
                                     signatureText(obligation.capability.id.value) +
                                     obligation.parameters.entries
                                         .sortedWith(compareByUtf8 { it.key.value })
-                                        .joinToString(",") { "${signatureText(it.key.value)}${signatureValue(it.value)}" }
+                                        .joinToString(",") {
+                                            "${signatureText(it.key.value)}${signatureValue(it.value)}"
+                                        }
                             }
                 }
             }
