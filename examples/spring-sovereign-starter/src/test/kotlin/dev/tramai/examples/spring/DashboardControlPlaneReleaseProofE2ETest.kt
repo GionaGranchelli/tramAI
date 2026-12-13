@@ -405,14 +405,14 @@ class DashboardControlPlaneReleaseProofE2ETest {
                     .andExpect(status().isOk)
                     .andExpect(jsonPath("$.status").value("RECONSTRUCTED"))
                     .andExpect(jsonPath("$.reconstruction.historicalConfiguration.status").value("UNAVAILABLE"))
+                    .andExpect(jsonPath("$.reconstruction.historicalConfiguration.configuration").doesNotExist())
+                    .andExpect(jsonPath("$.reconstruction.historicalConfiguration.policyVersion").doesNotExist())
                     .andExpect(jsonPath("$.reconstruction.timeline.invocations[0].invocationId").value("inv-1"))
                     .andReturn()
                     .response.contentAsString
             }
         assertThat(reconBodies[1]).isEqualTo(reconBodies[0])
-        assertThat(reconBodies[0])
-            .contains("HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE")
-            .doesNotContain(CONFIG_ID, POLICY_VERSION)
+        assertThat(reconBodies[0]).contains("HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE")
         assertThat(localCounter.get()).isEqualTo(1)
         assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_events")).isEqualTo(auditBefore)
         assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_outbox")).isEqualTo(outboxBefore)
