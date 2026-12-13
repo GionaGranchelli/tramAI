@@ -21,13 +21,12 @@ import dev.tramai.policy.internal.canonical.typeValue
  * construction because the key is derived from canonical JSON bytes rather than a delimiter scheme.
  */
 internal object ResolvedConstraintOrdering {
-    fun orderKey(constraint: ResolvedPolicyConstraint): CanonicalOrderKey =
-        canonicalOrderKey(canonicalValue(constraint))
+    fun orderKey(constraint: ResolvedPolicyConstraint): CanonicalOrderKey = canonicalOrderKey(valueOf(constraint))
 
     fun sort(constraints: List<ResolvedPolicyConstraint>): List<ResolvedPolicyConstraint> =
         constraints.sortedWith(compareBy { orderKey(it) })
 
-    private fun canonicalValue(constraint: ResolvedPolicyConstraint): CanonicalJsonValue =
+    private fun valueOf(constraint: ResolvedPolicyConstraint): CanonicalJsonValue =
         when (constraint) {
             ResolvedDeny -> {
                 canonicalObject("kind" to canonicalText("DENY"))
