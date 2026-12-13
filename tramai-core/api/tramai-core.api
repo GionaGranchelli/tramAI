@@ -2289,6 +2289,11 @@ public final class dev/tramai/core/observation/event/RuntimeAttributes {
 	public final fun getGOVERNANCE_DECISION_VERIFIED_RANGE ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;
 	public final fun getGOVERNANCE_EXPOSURE_STATE ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;
 	public final fun getGOVERNANCE_REGISTRATION_CURRENCY ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;
+	public final fun getGOVERNED_TRACE_CONFIGURATION ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;
+	public final fun getGOVERNED_TRACE_CONFIGURATION_VERSION ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;
+	public final fun getGOVERNED_TRACE_DEPLOYMENT ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;
+	public final fun getGOVERNED_TRACE_ENVIRONMENT ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;
+	public final fun getGOVERNED_TRACE_WORKLOAD ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;
 	public final fun getHAS_LAST_COMPLETED_STEP ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;
 	public final fun getHTTP_METHOD ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;
 	public final fun getINSTRUCTION_DEFENSE_ACTIVE ()Ldev/tramai/core/observation/event/RuntimeAttributeKey;

@@ -83,6 +83,16 @@ object RuntimeAttributes {
     val GOVERNANCE_AUDIT_CURRENCY = RuntimeAttributeKey<String>("tramai.governance.audit_currency", String::class)
     val GOVERNANCE_DECISION_RECORDED =
         RuntimeAttributeKey<String>("tramai.governance.recorded_decision", String::class)
+
+    // Governed workflow trace metadata. These identify provenance on structured
+    // trace records; they are not emitted as runtime event attributes.
+    val GOVERNED_TRACE_WORKLOAD = RuntimeAttributeKey<String>("tramai.governed.workload", String::class)
+    val GOVERNED_TRACE_ENVIRONMENT = RuntimeAttributeKey<String>("tramai.governed.environment", String::class)
+    val GOVERNED_TRACE_DEPLOYMENT = RuntimeAttributeKey<String>("tramai.governed.deployment", String::class)
+    val GOVERNED_TRACE_CONFIGURATION = RuntimeAttributeKey<String>("tramai.governed.configuration", String::class)
+    val GOVERNED_TRACE_CONFIGURATION_VERSION =
+        RuntimeAttributeKey<String>("tramai.governed.configurationVersion", String::class)
+
     val GEN_AI_REQUEST_MODEL = RuntimeAttributeKey<String>("gen_ai.request.model", String::class)
     val GEN_AI_RESPONSE_MODEL = RuntimeAttributeKey<String>("gen_ai.response.model", String::class)
     val OPERATION_INTERFACE = RuntimeAttributeKey<String>("tramai.operation.interface", String::class)

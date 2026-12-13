@@ -1,22 +1,18 @@
 package dev.tramai.core.observation.workflow
 
 import dev.tramai.core.identity.GovernedRunIdentity
+import dev.tramai.core.observation.event.RuntimeAttributes
 
 /** Reserved observation provenance keys written from the active governed execution, never from caller metadata. */
 object GovernedTraceAttribution {
-    private const val WORKLOAD = "tramai.governed.workload"
-    private const val ENVIRONMENT = "tramai.governed.environment"
-    private const val DEPLOYMENT = "tramai.governed.deployment"
-    private const val CONFIGURATION = "tramai.governed.configuration"
-    private const val CONFIGURATION_VERSION = "tramai.governed.configurationVersion"
-
     fun metadata(identity: GovernedRunIdentity): Map<String, String> =
         mapOf(
-            WORKLOAD to identity.deployment.workloadId.value,
-            ENVIRONMENT to identity.deployment.environmentId.value,
-            DEPLOYMENT to identity.deployment.deploymentId.value,
-            CONFIGURATION to identity.deployment.configuration.id.value,
-            CONFIGURATION_VERSION to identity.deployment.configuration.version.value,
+            RuntimeAttributes.GOVERNED_TRACE_WORKLOAD.name to identity.deployment.workloadId.value,
+            RuntimeAttributes.GOVERNED_TRACE_ENVIRONMENT.name to identity.deployment.environmentId.value,
+            RuntimeAttributes.GOVERNED_TRACE_DEPLOYMENT.name to identity.deployment.deploymentId.value,
+            RuntimeAttributes.GOVERNED_TRACE_CONFIGURATION.name to identity.deployment.configuration.id.value,
+            RuntimeAttributes.GOVERNED_TRACE_CONFIGURATION_VERSION.name to
+                identity.deployment.configuration.version.value,
         )
 
     fun matches(
