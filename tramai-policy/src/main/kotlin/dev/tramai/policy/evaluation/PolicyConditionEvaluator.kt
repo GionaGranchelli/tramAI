@@ -58,8 +58,27 @@ internal class PolicyConditionEvaluator(
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue =
         when (val resolution = facts.resolveObservation(factRef.id, context, path, diagnostics)) {
-            is ObservationResolution.Present -> truthOf(resolution.value)
-            else -> PolicyTruthValue.INDETERMINATE
+            is ObservationResolution.Present -> {
+                truthOf(resolution.value)
+            }
+
+            // A direct Boolean value read of an explicitly-absent optional fact is an unresolved
+            // dependency, not a silent false: record OPTIONAL_VALUE_ABSENT so the condition is
+            // indeterminate with an attributable diagnostic. IsPresent reads the absence directly and
+            // is unaffected. An omitted optional fact already records MISSING_FACT in the resolver.
+            is ObservationResolution.Absent -> {
+                diagnostics +=
+                    EvaluationDiagnostic(
+                        FactResolutionCode.OPTIONAL_VALUE_ABSENT,
+                        requireNotNull(context.ruleIdFor()) { "diagnostic raised outside rule evaluation" },
+                        path,
+                    )
+                PolicyTruthValue.INDETERMINATE
+            }
+
+            is ObservationResolution.Unresolved -> {
+                PolicyTruthValue.INDETERMINATE
+            }
         }
 
     private fun evaluateAnd(
@@ -68,27 +87,29 @@ internal class PolicyConditionEvaluator(
         path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
-        // Strong Kleene: evaluate every operand into its own diagnostic sink, then apply dominance.
-        // A false operand decides the conjunction FALSE and every recorded diagnostic is discarded,
-        // because a dominated operand's unresolved dependency does not make the conjunction
-        // indeterminate. Only when no operand decides does the conjunction inherit the operands'
-        // diagnostics and resolve to the weakest operand value.
-        val operandValues = ArrayList<PolicyTruthValue>()
-        val operandDiagnostics = ArrayList<ArrayList<EvaluationDiagnostic>>()
+        // Left-to-right short-circuiting under strong Kleene: operands are evaluated in stored order
+        // into a local diagnostic accumulator; a FALSE operand decides the conjunction FALSE
+        // immediately and the remaining operands are not visited, so their diagnostics are never
+        // collected and the accumulated diagnostics are discarded. INDETERMINATE does not decide, so
+        // evaluation continues; when no operand decides, the accumulated diagnostics are retained and
+        // the conjunction is indeterminate, otherwise it is true.
+        val accumulated = ArrayList<EvaluationDiagnostic>()
+        var sawIndeterminate = false
         and.expressions.forEachIndexed { index, operand ->
-            val sink = ArrayList<EvaluationDiagnostic>()
-            operandValues += evaluate(operand, context, "$path.expressions[$index]", sink)
-            operandDiagnostics += sink
+            when (evaluate(operand, context, "$path.expressions[$index]", accumulated)) {
+                PolicyTruthValue.FALSE -> {
+                    return PolicyTruthValue.FALSE
+                }
+
+                PolicyTruthValue.INDETERMINATE -> {
+                    sawIndeterminate = true
+                }
+
+                PolicyTruthValue.TRUE -> {}
+            }
         }
-        if (PolicyTruthValue.FALSE in operandValues) {
-            return PolicyTruthValue.FALSE
-        }
-        operandDiagnostics.forEach { diagnostics += it }
-        return if (PolicyTruthValue.INDETERMINATE in operandValues) {
-            PolicyTruthValue.INDETERMINATE
-        } else {
-            PolicyTruthValue.TRUE
-        }
+        diagnostics += accumulated
+        return if (sawIndeterminate) PolicyTruthValue.INDETERMINATE else PolicyTruthValue.TRUE
     }
 
     private fun evaluateOr(
@@ -97,25 +118,28 @@ internal class PolicyConditionEvaluator(
         path: String,
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): PolicyTruthValue {
-        // Strong Kleene: evaluate every operand into its own diagnostic sink, then apply dominance.
-        // A true operand decides the disjunction TRUE and every recorded diagnostic is discarded;
-        // only when no operand decides does the disjunction inherit the operands' diagnostics.
-        val operandValues = ArrayList<PolicyTruthValue>()
-        val operandDiagnostics = ArrayList<ArrayList<EvaluationDiagnostic>>()
+        // Left-to-right short-circuiting under strong Kleene: a TRUE operand decides the disjunction
+        // TRUE immediately and the remaining operands are not visited, so the accumulated diagnostics
+        // are discarded. INDETERMINATE does not decide, so evaluation continues; when no operand
+        // decides, the accumulated diagnostics are retained and the disjunction is indeterminate,
+        // otherwise it is false.
+        val accumulated = ArrayList<EvaluationDiagnostic>()
+        var sawIndeterminate = false
         or.expressions.forEachIndexed { index, operand ->
-            val sink = ArrayList<EvaluationDiagnostic>()
-            operandValues += evaluate(operand, context, "$path.expressions[$index]", sink)
-            operandDiagnostics += sink
+            when (evaluate(operand, context, "$path.expressions[$index]", accumulated)) {
+                PolicyTruthValue.TRUE -> {
+                    return PolicyTruthValue.TRUE
+                }
+
+                PolicyTruthValue.INDETERMINATE -> {
+                    sawIndeterminate = true
+                }
+
+                PolicyTruthValue.FALSE -> {}
+            }
         }
-        if (PolicyTruthValue.TRUE in operandValues) {
-            return PolicyTruthValue.TRUE
-        }
-        operandDiagnostics.forEach { diagnostics += it }
-        return if (PolicyTruthValue.INDETERMINATE in operandValues) {
-            PolicyTruthValue.INDETERMINATE
-        } else {
-            PolicyTruthValue.FALSE
-        }
+        diagnostics += accumulated
+        return if (sawIndeterminate) PolicyTruthValue.INDETERMINATE else PolicyTruthValue.FALSE
     }
 
     private fun negate(value: PolicyTruthValue): PolicyTruthValue =

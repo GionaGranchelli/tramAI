@@ -7,7 +7,6 @@ import dev.tramai.policy.identity.FactId
 import dev.tramai.policy.identity.RuleId
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
 import dev.tramai.policy.internal.canonical.compareByUtf8
-import dev.tramai.policy.internal.canonical.compareUtf8
 import dev.tramai.policy.internal.resource.PolicyResourceAccounting
 import dev.tramai.policy.internal.resource.PolicyResourceLimitException
 import dev.tramai.policy.model.PolicyDefinition
@@ -71,20 +70,25 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
         val diagnostics = ArrayList<EvaluationDiagnostic>()
         val matchedRuleIds = ArrayList<RuleId>()
         val constraints = ArrayList<ResolvedPolicyConstraint>()
+        var anyIndeterminate = false
         for (rule in applicableRules) {
             // Attribute diagnostics directly to the rule under evaluation; never search unrelated
             // rules for attribution.
             context.currentRule = rule
             val outcome = conditions.evaluate(rule.condition, context, "rules[${rule.id.value}].condition", diagnostics)
+            if (outcome == PolicyTruthValue.INDETERMINATE) {
+                anyIndeterminate = true
+            }
             if (outcome == PolicyTruthValue.TRUE) {
                 matchedRuleIds += rule.id
                 constraintResolver.resolve(rule.constraints, context, constraints, diagnostics)
             }
         }
 
-        // An indeterminate outcome carries no partial constraints: evaluation success is decided by
-        // the outcome kind, never inferred from an empty diagnostic collection.
-        return if (diagnostics.isNotEmpty()) {
+        // Evaluation success is decided by the rule outcomes and the diagnostic set together: an
+        // indeterminate rule outcome or any recorded diagnostic yields Indeterminate with no partial
+        // constraints. Success is never inferred from an empty diagnostic collection alone.
+        return if (anyIndeterminate || diagnostics.isNotEmpty()) {
             PolicyEvaluationResult.Indeterminate(diagnostics.sortedWith(DIAGNOSTIC_ORDER))
         } else {
             PolicyEvaluationResult.Resolved(canonicalConstraints(constraints), canonicalRuleIds(matchedRuleIds))
@@ -119,9 +123,9 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
             EvaluationFailureCode.EVALUATION_LIMIT
         }
 
-    /** Canonical constraint ordering: resolved constraints are sorted into a deterministic order. */
+    /** Canonical constraint ordering: resolved constraints are sorted with the shared canonical ordering authority. */
     private fun canonicalConstraints(constraints: List<ResolvedPolicyConstraint>): List<ResolvedPolicyConstraint> =
-        constraints.sortedWith(CONSTRAINT_ORDER)
+        ResolvedConstraintOrdering.sort(constraints)
 
     /** Canonical rule ordering: matched rule IDs are sorted into a deterministic order. */
     private fun canonicalRuleIds(ruleIds: List<RuleId>): List<RuleId> = ruleIds.sortedWith(compareByUtf8 { it.value })
@@ -137,36 +141,6 @@ public class TrustedPolicyEvaluator : PolicyEvaluator {
                     { it.ruleId.value },
                     { it.factPath },
                 )
-            }
-
-        /**
-         * Deterministic resolved-constraint ordering by a stable structural signature, compared in
-         * canonical UTF-8 byte order so identifiers that order differently under JVM UTF-16 string
-         * comparison (for example U+E000 versus a supplementary code point) sort canonically.
-         */
-        val CONSTRAINT_ORDER: Comparator<ResolvedPolicyConstraint> =
-            Comparator { left, right -> compareUtf8(constraintSignature(left), constraintSignature(right)) }
-
-        fun constraintSignature(constraint: ResolvedPolicyConstraint): String =
-            when (constraint) {
-                ResolvedDeny -> {
-                    "deny"
-                }
-
-                is ResolvedRequireMinimization -> {
-                    "min:" +
-                        constraint.obligations
-                            .sortedWith(compareByUtf8 { it.id.value })
-                            .joinToString(";") { obligation ->
-                                obligation.id.value +
-                                    ":" +
-                                    obligation.capability.id.value +
-                                    ":" +
-                                    obligation.parameters.entries
-                                        .sortedWith(compareByUtf8 { it.key.value })
-                                        .joinToString(",") { "${it.key.value}=${it.value.value}" }
-                            }
-                }
             }
     }
 }

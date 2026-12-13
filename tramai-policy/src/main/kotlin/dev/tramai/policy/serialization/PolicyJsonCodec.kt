@@ -31,6 +31,10 @@ import dev.tramai.policy.identity.SchemaRevision
 import dev.tramai.policy.identity.ScopeId
 import dev.tramai.policy.identity.ScopeNamespace
 import dev.tramai.policy.internal.canonical.PolicyCanonicalization
+import dev.tramai.policy.internal.canonical.canonicalOrderKey
+import dev.tramai.policy.internal.canonical.compareByUtf8
+import dev.tramai.policy.internal.canonical.compareUtf8
+import dev.tramai.policy.internal.canonical.constraintValue
 import dev.tramai.policy.model.Deny
 import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyConstraint
@@ -97,7 +101,7 @@ public class PolicyJsonCodec {
         val text = decodeStrictUtf8(bytes)
         requireNoByteOrderMark(text)
         val document = StrictJsonReader(text, BoundedDecodeBudget()).readDocument()
-        val definition = PolicyDecoder(document).definition()
+        val definition = canonicalizeDecoded(PolicyDecoder(document).definition())
         // Round-trip guard: re-encoding the decoded definition must reproduce the canonical bytes.
         val reEncoded = encode(definition)
         if (!reEncoded.contentEquals(bytes)) {
@@ -105,6 +109,33 @@ public class PolicyJsonCodec {
         }
         return definition
     }
+
+    /**
+     * Returns a definition whose rules and constraints are in the same canonical order the canonical
+     * encoder uses (rules by UTF-8 id; constraints by the shared resolved-constraint canonical
+     * ordering authority). Encoding is order-independent and the round-trip guard is unchanged; this
+     * only makes the decoded object match the canonical artifact ordering.
+     */
+    private fun canonicalizeDecoded(definition: PolicyDefinition): PolicyDefinition =
+        PolicyDefinition(
+            definition.id,
+            definition.scope,
+            definition.revision,
+            definition.schemaIdentity,
+            definition.rules
+                .sortedWith(compareByUtf8 { it.id.value })
+                .map { rule ->
+                    PolicyRule(
+                        rule.id,
+                        rule.boundary,
+                        rule.condition,
+                        rule.constraints.sortedWith { left, right ->
+                            canonicalOrderKey(constraintValue(left))
+                                .compareTo(canonicalOrderKey(constraintValue(right)))
+                        },
+                    )
+                },
+        )
 
     /** Checks the raw artifact byte limit before any UTF-8 decoding or parsing. */
     private fun rejectOversizedArtifact(bytes: ByteArray) {
@@ -250,7 +281,9 @@ internal class PolicyDecoder(
         return ObligationSpec(
             ObligationId(requireText(objectValue, "id")),
             CapabilityRef(CapabilityId(requireText(objectValue, "capabilityId"))),
-            arguments,
+            arguments.entries
+                .sortedWith(compareByUtf8 { it.key.value })
+                .associate { it.toPair() },
         )
     }
 

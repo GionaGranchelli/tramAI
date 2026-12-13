@@ -4,6 +4,7 @@ import dev.tramai.policy.expression.FactRef
 import dev.tramai.policy.expression.Literal
 import dev.tramai.policy.expression.PolicyExpression
 import dev.tramai.policy.identity.ParameterId
+import dev.tramai.policy.internal.canonical.compareByUtf8
 import dev.tramai.policy.model.Deny
 import dev.tramai.policy.model.ObligationSpec
 import dev.tramai.policy.model.PolicyConstraint
@@ -38,11 +39,17 @@ internal class PolicyConstraintResolver(
                 is RequireMinimization -> {
                     // Resolve every obligation argument first; an undecidable argument records a
                     // diagnostic and suppresses emission so a mandatory obligation is never silently
-                    // dropped into a resolved constraint.
+                    // dropped into a resolved constraint. Resolved obligations are emitted in
+                    // canonical order — UTF-8 identifier order with the full typed canonical order
+                    // key as a tie-breaker — via the single ResolvedConstraintOrdering authority, so
+                    // evaluation output is declaration-order independent and equal-identifier
+                    // obligations are deterministically ordered by their full canonical form.
                     val resolved =
-                        constraint.obligations.map {
-                            resolveObligation(it, context, "obligations[${it.id.value}]", diagnostics)
-                        }
+                        ResolvedConstraintOrdering.sortObligations(
+                            constraint.obligations.map {
+                                resolveObligation(it, context, "obligations[${it.id.value}]", diagnostics)
+                            },
+                        )
                     if (diagnostics.isEmpty()) {
                         out += ResolvedRequireMinimization(resolved)
                     }
@@ -52,10 +59,12 @@ internal class PolicyConstraintResolver(
     }
 
     /**
-     * Resolves one obligation, preserving its arguments in canonical parameter order. Every argument
-     * is resolved; an undecidable argument records a diagnostic (attributed to the active rule) and
-     * resolves to null, so the caller suppresses emission and the mandatory obligation is never
-     * silently dropped into a resolved constraint.
+     * Resolves one obligation, preserving its arguments in canonical UTF-8 parameter order — the
+     * same canonical ordering authority used by obligations and constraint signatures — so the
+     * resolved parameter map is declaration-order independent. Every argument is resolved; an
+     * undecidable argument records a diagnostic (attributed to the active rule) and resolves to
+     * null, so the caller suppresses emission and the mandatory obligation is never silently
+     * dropped into a resolved constraint.
      */
     private fun resolveObligation(
         obligation: ObligationSpec,
@@ -64,7 +73,7 @@ internal class PolicyConstraintResolver(
         diagnostics: ArrayList<EvaluationDiagnostic>,
     ): ResolvedObligation {
         val parameters = ArrayList<Pair<ParameterId, ResolvedPolicyValue>>()
-        for ((parameterId, argument) in obligation.arguments.toSortedMap(compareBy { it.value })) {
+        for ((parameterId, argument) in obligation.arguments.toSortedMap(compareByUtf8 { it.value })) {
             val type = inferType(argument)
             val argumentPath = "$path.${parameterId.value}"
             val value = resolveArgument(argument, context, argumentPath, diagnostics)

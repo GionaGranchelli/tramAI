@@ -51,3 +51,50 @@ PAC-0 defined contracts and qualification scenarios only. PAC-1 is now authorize
 5. [x] Reconcile PAC-1 placement with the authoritative module catalogue and 0.8 roadmap before Gradle or production changes. The current 0.7.0-SNAPSHOT line keeps the module internal-only and out of published artifacts/BOM; the accepted release target is 0.8.
 
 These checkboxes record architecture and scope acceptance only. PAC-1 contract tests, PAC-2/PAC-3 evaluator and codec qualifications, and PAC-4 runtime enforcement proofs remain future implementation evidence and are not represented as passed.
+
+## PAC-2 acceptance record (experimental development baseline)
+
+PAC-2 was squash-merged at `d84d36b6` (reviewed head `6da28dfe8e3423712386a974adf88b9a01732b74`)
+on 2026-12-13 with all 28 mandatory checks green. The owner accepted PAC-2 as an **experimental
+development baseline**, not as a fully qualified policy library.
+
+1. [x] Accept the PAC-2 DSL, validator, evaluator, codec and conformance suite as an experimental
+   development baseline. This acceptance does not certify full policy-library qualification.
+2. [x] Record the short-circuit diagnostic semantics finding and the nested canonical ordering
+   finding as **mandatory PAC-3 qualification blockers** in
+   [PAC-3 Qualification Blockers](../design/POLICY-AS-CODE-PAC-3-QUALIFICATION-BLOCKERS.md).
+3. [x] Authorize PAC-3 standalone qualification using executable independent acceptance tests and
+   real end-to-end workloads, subject to closing the two blockers above and the remaining
+   standalone qualification requirements.
+4. [x] Keep PAC-4 runtime integration, production readiness, stable artifact compatibility and
+   policy-module publication **unauthorized** until the two blockers and the remaining standalone
+   qualification requirements are closed.
+5. [x] Preserve all existing quality gates and owner-controlled merge authorization.
+
+These checkboxes record scope acceptance and blocker registration only. PAC-3 standalone
+qualification evidence and PAC-4 runtime enforcement proofs remain future implementation evidence
+and are not represented as passed.
+
+## PAC-3 standalone qualification record
+
+PAC-3 corrective qualification closed both mandatory blockers and established independently
+reproducible correctness of the standalone policy library. The evidence is recorded in
+[PAC-3 Qualification Report](../design/POLICY-AS-CODE-PAC-3-QUALIFICATION-REPORT.md).
+
+1. [x] Close mandatory blocker 1 (short-circuit / nested diagnostic semantics) with 30 diagnostic
+   qualification tests proving the three-valued truth tables, dominance at depth, diagnostic
+   completeness, paths, attribution and deterministic ordering.
+2. [x] Close mandatory blocker 2 (nested canonical ordering) by resolving obligations and
+   parameters and codec decode in canonical UTF-8 order, reusing the existing canonical ordering
+   authority; prove it with 11 ordering tests and 8 workload tests.
+3. [x] Establish canonical artifact and evaluation equivalence with 5 independent verifications.
+4. [x] Correct the misleading short-circuit documentation to describe strong Kleene semantic
+   dominance.
+5. [x] Pass the standalone end-to-end provider-input governance workload (200 policy tests,
+   0 failures) with no baseline relaxation or weakened assertions.
+6. [ ] Obtain independent review and explicit owner acceptance on the exact reviewed head.
+
+These checkboxes record qualification evidence only. PAC-4 runtime enforcement proof remains
+future implementation evidence and is not represented as passed. PAC-4 runtime integration,
+production readiness, stable artifact compatibility and policy-module publication remain
+unauthorized; owner-controlled merge authorization is preserved.
