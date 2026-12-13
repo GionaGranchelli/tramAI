@@ -184,9 +184,9 @@ migrations:
 
   - module: ":tramai-security"
     fromSha256: "b1eda2a55ef16789a1e749b8e28ac4903e9d36c69bb9e60107d7083347ed8c57"
-    toSha256: "2723f0945a6e1e9b649694f2e4ebd5658677a7f148dbbe77526de6c7d497e2ab"
+    toSha256: "f0de6f92e632994afdfe1fd681760afbd71d0ea819a47ac423f7af5e78c82373"
     targetVersion: "0.7.0"
-    rationale: "Add GovernanceQueryService.fromAuditStore for scoped, audit-backed governance reads."
+    rationale: "Add GovernanceQueryService.fromAuditStore for scoped, audit-backed governance reads; add identity-scoped forensic reconstruction using the governed timeline query and explicit unavailable provenance for unscoped historical configuration references."
     migration: "Additive only; no consumer action required."
 
   - module: ":tramai-sovereign"

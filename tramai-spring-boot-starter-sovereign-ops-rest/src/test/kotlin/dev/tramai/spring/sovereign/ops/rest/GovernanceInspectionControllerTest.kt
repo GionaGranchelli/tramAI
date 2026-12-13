@@ -268,7 +268,11 @@ class GovernanceInspectionControllerTest {
             )
         attempts.appendGoverned(attemptA, null, workloadA)
         attempts.appendGoverned(attemptB, null, workloadB)
-        val query = SemanticTimelineQuery.of(attempts, GovernanceQueryService { GovernanceQueryResult.Found(projection()) })
+        val query =
+            SemanticTimelineQuery.of(
+                attempts,
+                GovernanceQueryService { GovernanceQueryResult.Found(projection()) },
+            )
         val reconstructor =
             EvidenceBackedReconstructor(
                 query,
@@ -281,8 +285,10 @@ class GovernanceInspectionControllerTest {
             mvc(controller(timelineQuery = query, reconstructor = reconstructor))
                 .perform(scopedRequest(path = "$requestPath/reconstruction"))
                 .andExpect(status().isOk)
-                .andExpect(jsonPath("$.reconstruction.timeline.invocations[0].attempts[0].providerId").value("provider-a"))
-                .andReturn()
+                .andExpect(
+                    jsonPath("$.reconstruction.timeline.invocations[0].attempts[0].providerId")
+                        .value("provider-a"),
+                ).andReturn()
                 .response.contentAsString
 
         assertThat(response)

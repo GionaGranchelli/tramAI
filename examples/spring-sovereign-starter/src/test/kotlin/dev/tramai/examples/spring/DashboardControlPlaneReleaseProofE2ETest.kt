@@ -398,20 +398,21 @@ class DashboardControlPlaneReleaseProofE2ETest {
         val auditBefore = countRows(dataSource, "SELECT COUNT(*) FROM audit_events")
         val outboxBefore = countRows(dataSource, "SELECT COUNT(*) FROM audit_outbox")
         val reconPath = "/tramai/sovereign/governance/runs/$governedRunId/reconstruction?$scopeQuery"
-        val expectedCfgJson = "$.reconstruction.historicalConfiguration.configuration.id.value"
         val reconBodies =
             (1..2).map {
                 mockMvc
                     .perform(get(reconPath).header("Authorization", "Bearer $readerToken"))
                     .andExpect(status().isOk)
                     .andExpect(jsonPath("$.status").value("RECONSTRUCTED"))
-                    .andExpect(jsonPath(expectedCfgJson).value(CONFIG_ID))
-                    .andExpect(jsonPath("$.reconstruction.historicalConfiguration.policyVersion").value(POLICY_VERSION))
+                    .andExpect(jsonPath("$.reconstruction.historicalConfiguration.status").value("UNAVAILABLE"))
                     .andExpect(jsonPath("$.reconstruction.timeline.invocations[0].invocationId").value("inv-1"))
                     .andReturn()
                     .response.contentAsString
             }
         assertThat(reconBodies[1]).isEqualTo(reconBodies[0])
+        assertThat(reconBodies[0])
+            .contains("HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE")
+            .doesNotContain(CONFIG_ID, POLICY_VERSION)
         assertThat(localCounter.get()).isEqualTo(1)
         assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_events")).isEqualTo(auditBefore)
         assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_outbox")).isEqualTo(outboxBefore)
