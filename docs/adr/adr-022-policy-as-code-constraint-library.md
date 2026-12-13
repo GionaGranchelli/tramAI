@@ -81,20 +81,30 @@ PAC-3 corrective qualification closed both mandatory blockers and established in
 reproducible correctness of the standalone policy library. The evidence is recorded in
 [PAC-3 Qualification Report](../design/POLICY-AS-CODE-PAC-3-QUALIFICATION-REPORT.md).
 
-1. [x] Close mandatory blocker 1 (short-circuit / nested diagnostic semantics) with 30 diagnostic
+1. [x] Close mandatory blocker 1 (short-circuit / nested diagnostic semantics) with diagnostic
    qualification tests proving the three-valued truth tables, dominance at depth, diagnostic
-   completeness, paths, attribution and deterministic ordering.
-2. [x] Close mandatory blocker 2 (nested canonical ordering) by resolving obligations and
-   parameters and codec decode in canonical UTF-8 order, reusing the existing canonical ordering
-   authority; prove it with 11 ordering tests and 8 workload tests.
+   completeness, paths, attribution, deterministic ordering, and non-visit via the internal
+   `PolicyConditionEvaluator` seam.
+2. [x] Close mandatory blocker 2 (nested canonical ordering) by resolving obligations, parameters
+   and constraints in canonical order via the single `ResolvedConstraintOrdering` authority
+   (typed canonicalization + `CanonicalOrderKey`); UTF-8 identifier with typed canonical order key
+   tie-breaker for equal identifiers.
 3. [x] Establish canonical artifact and evaluation equivalence with 5 independent verifications.
-4. [x] Correct the misleading short-circuit documentation to describe strong Kleene semantic
-   dominance.
-5. [x] Pass the standalone end-to-end provider-input governance workload (200 policy tests,
+4. [x] Document the evaluator's deterministic left-to-right short-circuiting under strong Kleene
+   semantics consistently with the accepted shared contracts.
+5. [x] Pass the standalone end-to-end provider-input governance workload (216 policy tests,
    0 failures) with no baseline relaxation or weakened assertions.
-6. [ ] Obtain independent review and explicit owner acceptance on the exact reviewed head.
+6. [x] Obtain independent review and explicit owner acceptance on the exact reviewed head
+   `da4a36110b6a08d573ee36933977487b4143dda3`; squash-merged at master `28b95774` on 2026-12-13.
 
-These checkboxes record qualification evidence only. PAC-4 runtime enforcement proof remains
-future implementation evidence and is not represented as passed. PAC-4 runtime integration,
-production readiness, stable artifact compatibility and policy-module publication remain
-unauthorized; owner-controlled merge authorization is preserved.
+PAC-3 is **CLOSED**. The resulting master commit `28b95774` is recorded as the **qualified
+standalone Policy-as-Code development baseline**. The acceptance evidence and disclosed
+limitations are preserved in the
+[PAC-3 Qualification Report](../design/POLICY-AS-CODE-PAC-3-QUALIFICATION-REPORT.md) and the
+[PAC-3 Qualification Blockers](../design/POLICY-AS-CODE-PAC-3-QUALIFICATION-BLOCKERS.md).
+
+PAC-4 runtime enforcement proof remains future implementation evidence and is not represented as
+passed. PAC-4 runtime integration, production readiness, stable artifact compatibility and
+policy-module publication remain **unauthorized**; a PAC-4 provider-input runtime integration plan
+is to be prepared against the merged codebase and requires explicit owner approval before any
+runtime implementation. Owner-controlled merge authorization is preserved.

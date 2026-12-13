@@ -1,11 +1,12 @@
 # PAC-3 Qualification Blockers
 
-> **Status:** Mandatory blockers recorded at PAC-2 merge (head `d84d36b6`, reviewed `6da28dfe`).
-> PAC-2 is accepted as an **experimental development baseline**, not as a fully qualified policy
-> library. These findings must be closed by executable independent acceptance tests and real
-> end-to-end workloads before PAC-3 standalone qualification can be certified, and before any
-> PAC-4 runtime integration, production readiness, stable artifact compatibility or policy-module
-> publication is authorized.
+> **Status:** **CLOSED.** These mandatory blockers were recorded at PAC-2 merge (head `d84d36b6`,
+> reviewed `6da28dfe`) and closed by PAC-3 standalone qualification, accepted by the owner on
+> 2026-12-13. PR #640 was squash-merged at master `28b95774`, the qualified standalone
+> Policy-as-Code development baseline. The closure evidence is recorded in the
+> [PAC-3 Qualification Report](./POLICY-AS-CODE-PAC-3-QUALIFICATION-REPORT.md). The findings below
+> are preserved as the acceptance record; PAC-4 runtime integration, production readiness, stable
+> artifact compatibility and policy-module publication remain unauthorized.
 
 ## Blocker 1: Short-circuit diagnostic semantics are qualified only at the oracle level
 
