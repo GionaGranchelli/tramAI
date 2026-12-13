@@ -179,7 +179,10 @@ class SovereignDocVerifierTasksTest {
         // underscore-named metric.
         val runbook = File(dir, "docs/operations/sovereign-ops-worker-observability-runbook.md")
         runbook.writeText(
-            runbook.readText().replace("tramai.sovereign.ops.outbox.worker.cycles", "tramai.sovereign.ops.outbox.worker.cyclez"),
+            runbook.readText().replace(
+                "tramai.sovereign.ops.outbox.worker.cycles",
+                "tramai.sovereign.ops.outbox.worker.cyclez",
+            ),
         )
         val result = runner(dir, "verifySovereignOpsObservabilityDocs").buildAndFail()
         assertContains(result.output, "Expected sovereign ops observability docs to contain: tramai.sovereign.ops.outbox.worker.cycles")
@@ -242,12 +245,16 @@ class SovereignDocVerifierTasksTest {
         // the closure doc; removing it must trip the required-phrases guard.
         val closureDoc = File(dir, "docs/releases/sovereign-runtime-closure-boundary.md")
         closureDoc.writeText(
-            closureDoc.readText().replace("Sovereign JDBC Production Deployment Runbook", "Sovereign JDBC Deployment Runbook"),
+            closureDoc.readText().replace(
+                "Sovereign JDBC Production Deployment Runbook",
+                "Sovereign JDBC Deployment Runbook",
+            ),
         )
         val result = runner(dir, "verifySovereignRuntimeClosureDocs").buildAndFail()
         assertContains(
             result.output,
-            "Sovereign Runtime closure boundary is missing required phrase: Sovereign JDBC Production Deployment Runbook",
+            "Sovereign Runtime closure boundary is missing required phrase: " +
+                "Sovereign JDBC Production Deployment Runbook",
         )
     }
 }

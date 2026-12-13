@@ -80,7 +80,8 @@ class SovereignLabEvidenceBundleTest {
     private fun fullScenario(
         root: File,
         workDir: File,
-    ): EvidenceBundleScenarioRunner = EvidenceBundleScenarioRunner(scriptsAt(root), workDir, ProcessBuilderProcessAdapter()) {}
+    ): EvidenceBundleScenarioRunner =
+        EvidenceBundleScenarioRunner(scriptsAt(root), workDir, ProcessBuilderProcessAdapter()) {}
 
     // ------------------------------------------------------------------
     // 9. Output-mode routing discriminator (P2-1): historical inheritIO vs

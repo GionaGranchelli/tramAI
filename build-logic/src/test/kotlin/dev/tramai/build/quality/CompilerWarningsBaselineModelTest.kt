@@ -237,7 +237,9 @@ class CompilerWarningsBaselineModelTest {
         // Empty compiler classpath → the spawned JVM cannot load K2JVMCompiler →
         // non-zero exit with no w: lines. The runner MUST throw, never return [].
         assertTrue(
-            tempDir.canonicalFile.toPath().startsWith(File(System.getProperty("java.io.tmpdir")).canonicalFile.toPath()),
+            tempDir.canonicalFile.toPath().startsWith(
+                File(System.getProperty("java.io.tmpdir")).canonicalFile.toPath(),
+            ),
             "probe fixture must stay under the configured Java temporary directory",
         )
         val root = File(tempDir, "cw-probe-" + System.nanoTime())
