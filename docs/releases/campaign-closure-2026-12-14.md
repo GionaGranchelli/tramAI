@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-14  
 **Current master audited:** `aef6ccea752ce0321f464291ad84694d54f57510`  
 **Release-cut PR:** [#633](https://github.com/GionaGranchelli/tramAI/pull/633), head `d00106758de4cfc3d661e84a869a4f5eaeca9063`  
-**Documentation reconciliation PR:** [#650](https://github.com/GionaGranchelli/tramAI/pull/650), previously audited head `21cba803e31c8570752406a81543b70283216c06`; this report advances that PR.
+**Documentation reconciliation PR:** [#650](https://github.com/GionaGranchelli/tramAI/pull/650), exact current head `e92cf62d552604dbac83b0e56afdc793d995bd3c`.
 
 Evidence labels in this report follow the repository protocol: **VERIFIED** means reproduced at the stated source or exact commit; **FAILED** records a failed command/check; **NOT RUN** and **NOT APPLICABLE** are explicit.
 
@@ -97,7 +97,7 @@ PAC remains limited: no automatic activation, watcher, remote retrieval or hot r
 | #571 — KTConf demo reproduction | **Unresolved external reproduction.** The library fix is in the release line; the demo’s stale vendor pin and broken local tree prevent proving the original report end-to-end. | Not a demonstrated 0.7 library defect or release blocker; demo-side owner input and rerun remain outstanding. |
 | #347 — compiler-warning collection hardening | **P3 maintainability debt.** Proposed classpath snapshotting and explicit sort; bounded parallelism and fail-closed propagation are already specified. | Not a release blocker; do not broaden RC5. |
 | Current master CI/architecture | **FAILED on exact current master `aef6cce`.** CI run `49319508890` has the same 15 static-analysis contract test failures and assertion signatures as the PR #650 base/head artifacts; matched local JDK 25 runs passed on base and PR. Architecture run `49319508940` fails resolving the Jackson `2.18.3` BOM from Maven Central. | Blocks certifying the expanded master strategy now. Does not invalidate passing RC5 exact-head evidence. No gate was weakened. |
-| PR #650 docs CI | Prior exact head `21cba803` had 17 passing and 3 failing checks: static-analysis (same 15 base identities/signatures), architecture (Jackson BOM resolution), and sovereign validation (blank Spring Boot dependency versions). Local `verifyPr` passes on the report content; checks for the advanced head have not yet run. | The docs reconciliation is not yet merged. Resolve/reproduce CI environment discrepancy or obtain owner review of exact-head evidence; no merge performed. |
+| PR #650 docs CI | **FAILED / IN PROGRESS** on exact head `e92cf62d552604dbac83b0e56afdc793d995bd3c`: 17 checks passed, 2 failed, and static-analysis contract tests were still running at the last poll. Architecture run `49399721238` failed because Maven Central returned HTTP 429 for Spring Boot 3.4.5 artifacts; the exact master run `49319508940` failed on Jackson BOM resolution instead, so identical base diagnostic identity is not established. Validation run `49399721130` failed because the example has blank versions for `spring-boot-starter-oauth2-resource-server` and `spring-boot-starter-test`; this is the same diagnostic as the prior exact-base validation failure. The completed checks include consumer-smoke and artifact-prep. Local `verifyPr` passes on exact head. | The docs reconciliation is not yet merged. Wait for static-analysis completion and resolve/reproduce CI environment discrepancy or obtain owner review of exact-head evidence; no merge performed. |
 
 ## Dependency graph and critical path
 
