@@ -295,3 +295,16 @@ Still unauthorized: production readiness; stable artifact compatibility; publica
 `tramai-policy` or `tramai-policy-runtime`; BOM inclusion; dynamic policy activation; multi-tenant
 policy selection; additional governance integrations; changes to the `release/0.7.0` scope. No
 PAC-5 or other implementation milestone is authorized by this closure.
+
+### Post-merge master verification note (disclosed)
+
+The PAC-4 merge commit `6c1c6842` and the closure commit `0ce0438d` both pass every CI job except
+`contract-tests (static-analysis)`, which fails deterministically (25 tests, 15 failed) on every
+attempt. This failure is **pre-existing master breakage introduced by PR #644 (`c06d887f`)**: the
+same job failed at the pristine base `c06d887f` before the PAC-4 merge landed, and the failure is a
+Kotlin 2.3.0 embedded-Kotlin compiler back-end crash in the untouched `build-logic/` tree
+(`Unsupported Kotlin plugin version` / `Couldn't transform method node`). It is reproduced locally at
+the same tree and is unrelated to any PAC-4-touched file. The `tests` job failure observed on the
+first merge attempt was a transient Maven Central resolution error (`spring-boot-starter-test`
+version empty, `ReserveCacheError`) and passed on rerun. Neither failure originates from the PAC-4
+change; both are disclosed here rather than silently absorbed.
