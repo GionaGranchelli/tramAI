@@ -1,5 +1,6 @@
 package dev.tramai.build.docs
 
+import dev.tramai.build.TestRepositoryRoot
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.io.TempDir
@@ -25,14 +26,7 @@ class TramaiDocsGuardsPluginTest {
     lateinit var tempDir: File
 
     private val repoRoot: File by lazy {
-        // Test JVM cwd is the build-logic module dir; repo root is the nearest
-        // ancestor that is a git work tree (build-logic itself also has a
-        // settings.gradle.kts, so require .git as the discriminator).
-        var dir = File(System.getProperty("user.dir")).absoluteFile
-        while (!File(dir, ".git").isDirectory) {
-            dir = dir.parentFile ?: error("repo root not found from ${System.getProperty("user.dir")}")
-        }
-        dir
+        TestRepositoryRoot.findFrom(File(System.getProperty("user.dir")))
     }
 
     // ------------------------------------------------------------------

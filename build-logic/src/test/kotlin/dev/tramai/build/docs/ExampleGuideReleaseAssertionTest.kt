@@ -1,5 +1,6 @@
 package dev.tramai.build.docs
 
+import dev.tramai.build.TestRepositoryRoot
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -17,13 +18,7 @@ class ExampleGuideReleaseAssertionTest {
     @TempDir
     lateinit var tempDir: File
 
-    private val repoRoot: File by lazy {
-        var dir = File(System.getProperty("user.dir")).absoluteFile
-        while (!File(dir, ".git").isDirectory) {
-            dir = dir.parentFile ?: error("repo root not found from ${System.getProperty("user.dir")}")
-        }
-        dir
-    }
+    private val repoRoot: File by lazy { TestRepositoryRoot.findFrom(File(System.getProperty("user.dir"))) }
 
     @Test
     fun `the promoted release is derived from the dated changelog heading`() {

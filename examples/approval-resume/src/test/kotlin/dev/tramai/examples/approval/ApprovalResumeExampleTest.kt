@@ -448,7 +448,11 @@ object EmbeddedPgHolder {
         if (pg != null) return
         synchronized(this) {
             if (pg != null) return
-            val instance = EmbeddedPostgres.start()
+            val instance =
+                EmbeddedPostgres
+                    .builder()
+                    .setServerConfig("unix_socket_directories", "'${System.getProperty("java.io.tmpdir")}'")
+                    .start()
             val url = instance.getJdbcUrl("postgres", "postgres")
             HikariDataSource().use { ds ->
                 ds.jdbcUrl = url

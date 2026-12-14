@@ -1,5 +1,6 @@
 package dev.tramai.build.sovereign
 
+import dev.tramai.build.TestRepositoryRoot
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.io.TempDir
@@ -24,22 +25,21 @@ import kotlin.test.assertTrue
  * reused").
  */
 class SovereignDocVerifierTasksTest {
-
     @TempDir
     lateinit var tempDir: File
 
     private val repoRoot: File by lazy {
-        var dir = File(System.getProperty("user.dir")).absoluteFile
-        while (!File(dir, ".git").isDirectory) {
-            dir = dir.parentFile ?: error("repo root not found from ${System.getProperty("user.dir")}")
-        }
-        dir
+        TestRepositoryRoot.findFrom(File(System.getProperty("user.dir")))
     }
 
-    private fun copyFromRepo(dir: File, vararg relativePaths: String) {
-        val git = ProcessBuilder("git", "-C", repoRoot.absolutePath, "ls-files", *relativePaths)
-            .redirectErrorStream(true)
-            .start()
+    private fun copyFromRepo(
+        dir: File,
+        vararg relativePaths: String,
+    ) {
+        val git =
+            ProcessBuilder("git", "-C", repoRoot.absolutePath, "ls-files", *relativePaths)
+                .redirectErrorStream(true)
+                .start()
         val listing = git.inputStream.bufferedReader().readText()
         check(git.waitFor() == 0) { "git ls-files failed: $listing" }
         listing.lineSequence().filter { it.isNotBlank() }.forEach { rel ->
@@ -59,24 +59,35 @@ class SovereignDocVerifierTasksTest {
         return dir
     }
 
-    private fun runner(dir: File, vararg args: String): GradleRunner =
-        GradleRunner.create()
+    private fun runner(
+        dir: File,
+        vararg args: String,
+    ): GradleRunner =
+        GradleRunner
+            .create()
             .withProjectDir(dir)
             .withGradleVersion("9.0.0")
             .withArguments(*args, "--no-build-cache", "--stacktrace")
             .withPluginClasspath()
 
-    private fun writeFile(base: File, relativePath: String, content: String) {
+    private fun writeFile(
+        base: File,
+        relativePath: String,
+        content: String,
+    ) {
         val target = File(base, relativePath)
         target.parentFile.mkdirs()
         target.writeText(content)
     }
 
-    private fun runTask(dir: File, task: String): org.gradle.testkit.runner.BuildResult {
+    private fun runTask(
+        dir: File,
+        task: String,
+    ): org.gradle.testkit.runner.BuildResult {
         val result = runner(dir, task).build()
         assertTrue(
             result.task(":$task")?.outcome == TaskOutcome.SUCCESS,
-            "$task must succeed: ${result.output.take(1200)}"
+            "$task must succeed: ${result.output.take(1200)}",
         )
         return result
     }
@@ -167,7 +178,12 @@ class SovereignDocVerifierTasksTest {
         // the runbook must fail even though the PromQL reference still has the
         // underscore-named metric.
         val runbook = File(dir, "docs/operations/sovereign-ops-worker-observability-runbook.md")
-        runbook.writeText(runbook.readText().replace("tramai.sovereign.ops.outbox.worker.cycles", "tramai.sovereign.ops.outbox.worker.cyclez"))
+        runbook.writeText(
+            runbook.readText().replace(
+                "tramai.sovereign.ops.outbox.worker.cycles",
+                "tramai.sovereign.ops.outbox.worker.cyclez",
+            ),
+        )
         val result = runner(dir, "verifySovereignOpsObservabilityDocs").buildAndFail()
         assertContains(result.output, "Expected sovereign ops observability docs to contain: tramai.sovereign.ops.outbox.worker.cycles")
     }
@@ -228,8 +244,17 @@ class SovereignDocVerifierTasksTest {
         // "Sovereign JDBC Production Deployment Runbook" appears exactly once in
         // the closure doc; removing it must trip the required-phrases guard.
         val closureDoc = File(dir, "docs/releases/sovereign-runtime-closure-boundary.md")
-        closureDoc.writeText(closureDoc.readText().replace("Sovereign JDBC Production Deployment Runbook", "Sovereign JDBC Deployment Runbook"))
+        closureDoc.writeText(
+            closureDoc.readText().replace(
+                "Sovereign JDBC Production Deployment Runbook",
+                "Sovereign JDBC Deployment Runbook",
+            ),
+        )
         val result = runner(dir, "verifySovereignRuntimeClosureDocs").buildAndFail()
-        assertContains(result.output, "Sovereign Runtime closure boundary is missing required phrase: Sovereign JDBC Production Deployment Runbook")
+        assertContains(
+            result.output,
+            "Sovereign Runtime closure boundary is missing required phrase: " +
+                "Sovereign JDBC Production Deployment Runbook",
+        )
     }
 }

@@ -3,6 +3,7 @@ package dev.tramai.build.quality
 import org.gradle.api.GradleException
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,6 +19,9 @@ import kotlin.test.assertTrue
  * warning within a file is not a violation (C4).
  */
 class CompilerWarningsBaselineModelTest {
+    @TempDir
+    lateinit var tempDir: File
+
     private val entryA =
         WarningEntry(
             path = "tramai-core/src/main/kotlin/dev/tramai/core/X.kt",
@@ -232,7 +236,14 @@ class CompilerWarningsBaselineModelTest {
     fun `compiler boot failure fails closed`() {
         // Empty compiler classpath → the spawned JVM cannot load K2JVMCompiler →
         // non-zero exit with no w: lines. The runner MUST throw, never return [].
-        val root = File("/tmp/cw-probe-" + System.nanoTime())
+        assertTrue(
+            tempDir.canonicalFile.toPath().startsWith(
+                File(System.getProperty("java.io.tmpdir")).canonicalFile.toPath(),
+            ),
+            "probe fixture must stay under the configured Java temporary directory",
+        )
+        val root = File(tempDir, "cw-probe-" + System.nanoTime())
+        assertEquals(tempDir.canonicalFile, root.parentFile.canonicalFile)
         // moduleDir = root + modulePath (":probe" → "probe")
         File(root, "probe/src/main/kotlin").mkdirs()
         File(root, "probe/src/main/kotlin/X.kt").writeText("package x\nval a = 1\n")

@@ -18,7 +18,6 @@ import javax.sql.DataSource
  * ```
  */
 object PgEmbeddedTestSupport {
-
     /** Lazily initialized and shared across all E2E test classes. */
     @Volatile
     private var holder: EmbeddedPgHolder? = null
@@ -27,13 +26,18 @@ object PgEmbeddedTestSupport {
         if (holder != null) return
         synchronized(this) {
             if (holder != null) return
-            val pg = EmbeddedPostgres.start()
-            val ds = HikariDataSource().apply {
-                jdbcUrl = pg.getJdbcUrl("postgres", "postgres")
-                username = "postgres"
-                password = "postgres"
-                maximumPoolSize = 10
-            }
+            val pg =
+                EmbeddedPostgres
+                    .builder()
+                    .setServerConfig("unix_socket_directories", "'${System.getProperty("java.io.tmpdir")}'")
+                    .start()
+            val ds =
+                HikariDataSource().apply {
+                    jdbcUrl = pg.getJdbcUrl("postgres", "postgres")
+                    username = "postgres"
+                    password = "postgres"
+                    maximumPoolSize = 10
+                }
             JdbcSchemaTestSupport.applyMigrations(ds)
             holder = EmbeddedPgHolder(pg, ds)
         }
@@ -43,12 +47,13 @@ object PgEmbeddedTestSupport {
     val username: String get() = "postgres"
     val password: String get() = "postgres"
 
-    fun newDataSource(): DataSource = HikariDataSource().apply {
-        this.jdbcUrl = jdbcUrl
-        this.username = username
-        this.password = password
-        this.maximumPoolSize = 5
-    }
+    fun newDataSource(): DataSource =
+        HikariDataSource().apply {
+            this.jdbcUrl = jdbcUrl
+            this.username = username
+            this.password = password
+            this.maximumPoolSize = 5
+        }
 
     fun stop() {
         synchronized(this) {
