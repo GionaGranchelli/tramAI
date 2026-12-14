@@ -96,6 +96,10 @@ class PolicyAdapterFactAuthorityTest {
         type: dev.tramai.policy.schema.PolicyType<*>,
         expected: dev.tramai.policy.expression.PolicyExpression<*>,
     ): PolicyDefinition =
+        // The fact and expected operands are heterogeneous PolicyExpression<*> values re-projected
+        // onto the same-typed operand of eq(); the cast is checked by construction at every call
+        // site, mirroring the established test convention in PolicyDslContractTest.
+        @Suppress("UNCHECKED_CAST")
         policy(policyIdentity()) {
             rule(
                 "r-fact",
