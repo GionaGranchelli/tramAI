@@ -60,6 +60,9 @@ import dev.tramai.security.governance.TrustZoneName
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -1338,5 +1341,276 @@ class PolicyRuntimeEnforcementTest {
         assertEquals(overLongId, ev.selectedDeploymentId)
         // No provider transport happened (the gate refused before any projection or call).
         assertEquals(0, provider.requests.size)
+    }
+
+    // ── R04: DSL and JSON authoring routes reach equivalent runtime enforcement ─────────
+
+    /** Rule 1 denies denied-fb; rule 2 requires redact-secrets for CONFIDENTIAL on EU_CLOUD. */
+    private fun transportEquivalencePolicy() =
+        policy(policyIdentity()) {
+            rule(
+                "r-deny-fb",
+                ProviderInputRuntimeSchema.boundary.value,
+                dev.tramai.policy.dsl.eq(
+                    factRef(
+                        ProviderInputRuntimeSchema.factDeploymentId.value,
+                        dev.tramai.policy.schema.StringPolicyType.STRING,
+                    ),
+                    literal("denied-fb", dev.tramai.policy.schema.StringPolicyType.STRING),
+                ),
+            ) {
+                deny()
+            }
+            rule(
+                "r-confidential-secrets",
+                ProviderInputRuntimeSchema.boundary.value,
+                dev.tramai.policy.dsl.allOf(
+                    dev.tramai.policy.dsl.eq(
+                        factRef(ProviderInputRuntimeSchema.factClassification.value, classificationType),
+                        literal(
+                            PolicyEnumValue(
+                                ProviderInputRuntimeSchema.classificationEnumTypeId,
+                                dev.tramai.policy.identity
+                                    .EnumValueId("CONFIDENTIAL"),
+                            ),
+                            classificationType,
+                        ),
+                    ),
+                    dev.tramai.policy.dsl.eq(
+                        factRef(
+                            ProviderInputRuntimeSchema.factTrustZoneCategory.value,
+                            EnumPolicyType(ProviderInputRuntimeSchema.trustZoneEnumTypeId),
+                        ),
+                        literal(
+                            PolicyEnumValue(
+                                ProviderInputRuntimeSchema.trustZoneEnumTypeId,
+                                dev.tramai.policy.identity
+                                    .EnumValueId("EU_CLOUD"),
+                            ),
+                            EnumPolicyType(ProviderInputRuntimeSchema.trustZoneEnumTypeId),
+                        ),
+                    ),
+                ),
+            ) {
+                requireMinimization {
+                    obligation(
+                        ProviderInputRuntimeSchema.obligationRedactSecrets.value,
+                        ProviderInputRuntimeSchema.capabilityRedactSecrets.id.value,
+                    )
+                }
+            }
+        }
+
+    private fun transportEquivalenceConfidentialBase(): ProviderMinimizationPolicy =
+        ProviderMinimizationPolicy { classification, _ ->
+            if (classification == DataClassification.CONFIDENTIAL) {
+                MinimizationRequirement.Required(setOf(MinimizationObligation.REDACT_PII))
+            } else {
+                MinimizationRequirement.RawPermitted
+            }
+        }
+
+    private data class RouteOutcome(
+        val projectedContent: String?,
+        val providerCalls: Int,
+        val evidence: ProviderInputReleaseEvidence?,
+        val refusal: Throwable?,
+    )
+
+    /**
+     * Runs one scenario through the real host configuration path for one policy definition and
+     * returns the decisive enforcement outcome.
+     */
+    private suspend fun runRoute(
+        definition: dev.tramai.policy.model.PolicyDefinition,
+        deployments: List<ProviderDeployment>,
+        target: ProviderDeployment,
+        classification: DataClassification,
+    ): RouteOutcome {
+        val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+        val providersByProviderId =
+            deployments
+                .associateBy { it.providerId }
+                .mapValues { RecordingProvider(it.key) { ModelResponse("ok") } }
+        val configured =
+            routing(*deployments.toTypedArray()).withMinimization(
+                minimizationPolicy =
+                    PolicyBackedProviderMinimizationPolicy(
+                        transportEquivalenceConfidentialBase(),
+                        definition,
+                        scope,
+                        allMinimizers(),
+                        clock,
+                    ),
+                minimizers = allMinimizers(),
+            )
+        val plan =
+            ProviderRoutingPlan
+                .builder()
+                .apply {
+                    for ((providerId, recording) in providersByProviderId) {
+                        provider(providerId, recording)
+                    }
+                }.model("logical-model", target.providerId)
+                .defaultProvider(target.providerId)
+                .build()
+        val coord = syncCoordinator(plan, governance(configured), ProviderInputReleaseEvidenceRecorder { recorded.add(it) })
+        return try {
+            coord.execute(
+                syncRequest(
+                    classification = classification,
+                    messages = listOf(Message.text("user pii-canary sk-secret-12345")),
+                ),
+            )
+            RouteOutcome(
+                providersByProviderId
+                    .getValue(target.providerId)
+                    .requests
+                    .single()
+                    .messages
+                    .last()
+                    .content,
+                providersByProviderId.getValue(target.providerId).requests.size,
+                recorded.singleOrNull(),
+                null,
+            )
+        } catch (refused: ProviderInputReleaseException) {
+            RouteOutcome(
+                null,
+                providersByProviderId.getValue(target.providerId).requests.size,
+                recorded.singleOrNull(),
+                refused,
+            )
+        } catch (refused: ProviderException) {
+            // An existing governance refusal that occurs before any release evidence is recorded
+            // (for example an unauthorized candidate set) surfaces as the coordinator's terminal
+            // provider exception. It is still a refusal with zero provider transport.
+            RouteOutcome(
+                null,
+                providersByProviderId.getValue(target.providerId).requests.size,
+                recorded.singleOrNull(),
+                refused,
+            )
+        }
+    }
+
+    @Test
+    fun `R04 DSL and JSON policy routes produce equivalent runtime enforcement`() {
+        runBlocking {
+            // Route A: the original DSL definition. Route B: the canonical JSON round-trip of it.
+            val dslDefinition = transportEquivalencePolicy()
+            val codec =
+                dev.tramai.policy.serialization
+                    .PolicyJsonCodec()
+            val jsonDefinition = codec.decode(codec.encode(dslDefinition))
+
+            // The two authoring routes bind the same immutable revision and digest.
+            assertEquals(dslDefinition.revision, jsonDefinition.revision)
+            val dslAdapter =
+                PolicyBackedProviderMinimizationPolicy(
+                    transportEquivalenceConfidentialBase(),
+                    dslDefinition,
+                    scope,
+                    allMinimizers(),
+                    clock,
+                )
+            val jsonAdapter =
+                PolicyBackedProviderMinimizationPolicy(
+                    transportEquivalenceConfidentialBase(),
+                    jsonDefinition,
+                    scope,
+                    allMinimizers(),
+                    clock,
+                )
+            assertEquals(dslAdapter.policyDigest, jsonAdapter.policyDigest)
+
+            val deniedDeployment =
+                ProviderDeployment(
+                    "denied-fb",
+                    "anthropic",
+                    NamedTrustZone(TrustZoneName("denied-fb"), ProviderTrustZone.EU_CLOUD),
+                )
+
+            // Scenario 1 — permitted CONFIDENTIAL EU deployment: existing REDACT_PII plus PAC
+            // REDACT_SECRETS, both canaries redacted, MINIMIZED evidence.
+            val dslS1 = runRoute(dslDefinition, listOf(euDeployment), euDeployment, DataClassification.CONFIDENTIAL)
+            val jsonS1 = runRoute(jsonDefinition, listOf(euDeployment), euDeployment, DataClassification.CONFIDENTIAL)
+            assertEquals("user [REDACTED] [REDACTED]", dslS1.projectedContent)
+            assertEquals(dslS1.projectedContent, jsonS1.projectedContent)
+            assertEquals(1, dslS1.providerCalls)
+            assertEquals(dslS1.providerCalls, jsonS1.providerCalls)
+            assertEquals(ProviderInputReleaseOutcome.MINIMIZED, dslS1.evidence?.outcome)
+            assertEquals(dslS1.evidence?.outcome, jsonS1.evidence?.outcome)
+            assertEquals(2, dslS1.evidence?.redactionCount)
+            assertEquals(dslS1.evidence?.redactionCount, jsonS1.evidence?.redactionCount)
+            assertEquals("eu-prod", dslS1.evidence?.selectedDeploymentId)
+            assertEquals(dslS1.evidence?.selectedDeploymentId, jsonS1.evidence?.selectedDeploymentId)
+
+            // Scenario 2 — PAC-denied deployment: zero provider calls, DENIED evidence with the
+            // existing coarse refusal reason.
+            val dslS2 =
+                runRoute(
+                    dslDefinition,
+                    listOf(deniedDeployment),
+                    deniedDeployment,
+                    DataClassification.INTERNAL,
+                )
+            val jsonS2 =
+                runRoute(
+                    jsonDefinition,
+                    listOf(deniedDeployment),
+                    deniedDeployment,
+                    DataClassification.INTERNAL,
+                )
+            assertEquals(0, dslS2.providerCalls)
+            assertEquals(dslS2.providerCalls, jsonS2.providerCalls)
+            assertNull(dslS2.projectedContent)
+            assertEquals(dslS2.projectedContent, jsonS2.projectedContent)
+            assertEquals(ProviderInputReleaseOutcome.DENIED, dslS2.evidence?.outcome)
+            assertEquals(dslS2.evidence?.outcome, jsonS2.evidence?.outcome)
+            assertEquals("MISSING_RELEASE_POLICY", dslS2.evidence?.reasonCode)
+            assertEquals(dslS2.evidence?.reasonCode, jsonS2.evidence?.reasonCode)
+            assertEquals("denied-fb", dslS2.evidence?.selectedDeploymentId)
+            assertEquals(dslS2.evidence?.selectedDeploymentId, jsonS2.evidence?.selectedDeploymentId)
+
+            // Scenario 3 — deployment prohibited by the existing trust-zone rules: the existing
+            // refusal is preserved and PAC does not override it. GLOBAL_CLOUD is not in the allowed
+            // zone pairs, so the release authority refuses before the adapter is reached.
+            val prohibitedDeployment =
+                ProviderDeployment(
+                    "global-prod",
+                    "openai",
+                    NamedTrustZone(TrustZoneName("us"), ProviderTrustZone.GLOBAL_CLOUD),
+                )
+            val dslS3 =
+                runRoute(
+                    dslDefinition,
+                    listOf(euDeployment, prohibitedDeployment),
+                    prohibitedDeployment,
+                    DataClassification.INTERNAL,
+                )
+            val jsonS3 =
+                runRoute(
+                    jsonDefinition,
+                    listOf(euDeployment, prohibitedDeployment),
+                    prohibitedDeployment,
+                    DataClassification.INTERNAL,
+                )
+            assertEquals(0, dslS3.providerCalls)
+            assertEquals(dslS3.providerCalls, jsonS3.providerCalls)
+            assertNull(dslS3.projectedContent)
+            assertEquals(dslS3.projectedContent, jsonS3.projectedContent)
+            // The existing authority refuses before the adapter is reached: the refusal is
+            // preserved, no provider transport happens, and it is not a PAC refusal.
+            assertNotNull(dslS3.refusal)
+            assertEquals(dslS3.refusal?.let { it::class }, jsonS3.refusal?.let { it::class })
+            assertNotEquals(
+                dev.tramai.engine.provider.ProviderInputReleaseException::class,
+                dslS3.refusal?.let { it::class },
+            )
+            // Any release evidence recorded for this route is the existing evidence, never a
+            // PAC-specific reinterpretation.
+            assertEquals(dslS3.evidence?.outcome, jsonS3.evidence?.outcome)
+        }
     }
 }
