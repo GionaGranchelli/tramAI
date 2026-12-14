@@ -1,0 +1,121 @@
+# TramAI release closure and governance baseline
+
+**Audit date:** 2026-12-14  
+**Current master audited:** `aef6ccea752ce0321f464291ad84694d54f57510`  
+**Release-cut PR:** [#633](https://github.com/GionaGranchelli/tramAI/pull/633), head `d00106758de4cfc3d661e84a869a4f5eaeca9063`  
+**Documentation reconciliation PR:** [#650](https://github.com/GionaGranchelli/tramAI/pull/650), previously audited head `21cba803e31c8570752406a81543b70283216c06`; this report advances that PR.
+
+Evidence labels in this report follow the repository protocol: **VERIFIED** means reproduced at the stated source or exact commit; **FAILED** records a failed command/check; **NOT RUN** and **NOT APPLICABLE** are explicit.
+
+## Executive verdict
+
+**NO-GO for publishing 0.7.0 today.** The safest release scope is the previously certified RC5 line, prepared as candidate `d00106758de4cfc3d661e84a869a4f5eaeca9063`. Its exact-head GitHub checks passed. Publication remains incomplete: no `v0.7.0` tag or GitHub release exists, Maven Central returns 404 for the core and BOM 0.7.0 POMs, signed-bundle qualification was skipped, and the consumer smoke resolves from a local staging repository rather than Central. PR #633 remains open and reports a merge conflict against newer master. **Owner authorization is required** to select the release commit and authorize a tag/publication; this report does not authorize either.
+
+| Workstream | Disposition | Remaining requirement |
+|---|---|---|
+| 0.7.0 release | **CONDITIONAL CANDIDATE / NO-GO TO PUBLISH** | Resolve exact release-commit/branch procedure; complete signing and post-publication external consumer checks; owner authorization. |
+| PARS | **UNRESOLVED; source not found** | Locate the authoritative campaign source or have the owner identify its location. No dependency can be ruled out from the missing specification. |
+| PAC-0–4 | **EXPERIMENTALLY CLOSED** | Keep unsupported capabilities and publication limits explicit; PAC-5 requires future authorization. |
+| Studio 3.0 | **SOURCE CAMPAIGN CLOSED; internal-only** | External dashboard artifact installation is not an acceptance target under the owner’s internal-only distribution decision. |
+| Governance findings | **CLASSIFIED BELOW** | Preserve bounded-risk disclosures; defer approved future work to its stated track. |
+
+## Ground-truth baseline
+
+| Ref or artifact | Exact state | Evidence and meaning |
+|---|---|---|
+| `origin/master` | `aef6ccea752ce0321f464291ad84694d54f57510` | **VERIFIED** by `git rev-parse origin/master` after fetch. Includes the merged Studio 3.0 and PAC-0–4 work. |
+| `origin/release/0.7.0` | `a0b097ec8858ce2f17a46dfa888a1274aca605bd` | **VERIFIED**. Promoted to master through PR #400. |
+| PR #400 integration | merge `3a3cfc80ff5c52f05b088ab5c7e0b9e56b5931f3`, merged 2026-12-09 | **VERIFIED**. Exact PR checks show every required release gate successful; GitGuardian was neutral. The RC5 record had stale “IN PROGRESS” wording; this report and the linked correction update it. |
+| PR #633 candidate | head `d00106758de4cfc3d661e84a869a4f5eaeca9063`, original base/merge-base `3a3cfc80ff5c52f05b088ab5c7e0b9e56b5931f3` | **VERIFIED**. All exact-head checks passed (CI run `48432391628`, sovereign RC `48432391626`, architecture `48432391640`, independent gate `48432391630`, maintainability `48432391632`). PR is open and GitHub reports `DIRTY` against its advanced base. |
+| Current master vs candidate | common base `3a3cfc80…`; master adds 277 files, `38,644` insertions and `2,334` deletions compared with candidate | **VERIFIED** by `git diff --stat d001… aef…`. This includes Studio, PAC, API registry and other subsequent work. It is not part of the RC5 candidate scope. |
+| Local release-cut checkout | `/home/gionag/orca/tramAI` at `895e28eec159441cd31f806b9934e54d39809d33`, two commits ahead of `origin/chore/0.7.0-release-cut` | **VERIFIED**. Those commits add Studio dashboard work beyond PR #633. The pre-existing deletion `ngrok-v3-stable-linux-amd64.tgz` is user data and was left untouched. |
+| Release tags and hosted releases | no `0.7.0` tag; GitHub releases list ends at `v0.6.0` | **VERIFIED** by `git tag --list '*0.7.0*'` and `gh release list`. |
+| Maven Central | `dev.tramai:tramai-core:0.7.0` and `dev.tramai:tramai-bom:0.7.0` POMs return HTTP 404 | **VERIFIED** by direct GET to the canonical Maven Central repository. |
+
+### Release strategy decision
+
+Choose **strategy 1: release the already-qualified RC5 scope**, subject to completing its publication evidence. Do not absorb PAC, Studio 3.0, or later master changes into 0.7.0. The RC5 scope has an exact integration promotion and passing candidate gates; current master has a much larger scope and its latest CI and architecture runs fail in environment/dependency resolution. Requalifying that expanded tree would add risk and work without an approved release-contract change.
+
+This choice does not imply that PR #633 can be merged as-is. The exact candidate SHA is qualified by its remote checks, but the PR is dirty against current master. The release owner must choose an authorized release procedure that preserves the certified tree and does not silently rebase new functionality into it. Any change to the candidate commit requires fresh exact-head qualification.
+
+### Release execution procedure
+
+1. Owner records the selected immutable candidate SHA and authorizes the release action. Do not merge PR #633, create a tag, or publish before that decision.
+2. Resolve the dirty PR/branch state without incorporating unapproved master functionality. Confirm `gradle.properties` is `0.7.0` and the publishable module set still excludes internal modules.
+3. On the final exact candidate, run the existing release gates and publish workflow’s `verify060MaintainabilityRelease`, `verifySovereignRuntimePublication`, `verifySovereignRuntimeSignedBundle`, `publishToMavenLocal`, example smoke and consumer-smoke tasks. Preserve their artifacts and signatures.
+4. After owner authorization, create the approved `v0.7.0` tag at that exact qualified SHA. The existing `.github/workflows/publish.yml` enforces tag/version equality and requires signing, repository and Sonar secrets; remote publish mode is gated. Do not use a local dry run as publication evidence.
+5. Verify the Central Portal release and signatures, then resolve the released core/BOM and representative modules in a clean external consumer with no local Maven repository. Record JDK 21 and 25 support evidence separately from source-project tests.
+
+Steps 1–5 are a **proposed execution sequence**, not actions already performed. Publication secrets and external Central resolution are unavailable until the authorized release pipeline runs.
+
+## Workstream status matrix
+
+| Workstream / owner | Status and exact evidence | Next action |
+|---|---|---|
+| Track A — Release closure / orchestrator | RC5 promotion `a0b097e` → master merge `3a3cfc8`; PR #633 `d001067` exact-head checks all passed. Candidate verification is **REMOTELY VERIFIED**, not externally published. | Owner selects immutable commit and authorizes release; complete signed-bundle and Central consumer proof. |
+| Track B — Studio 3.0 / `/root/studio_audit` | PRs #634 (feature), #642 (qualification tooling), #643 (frontend dependency remediation), and #644 (readiness closure) are merged. Current master is `aef6cce`. Source E2E, graph/waterfall projections, protected payload disclosure, and JDBC V1–V13 upgrade proof are recorded in the readiness report. Dashboard catalogue remains `internal`. | Keep internal distribution decision; retain source proof and explicit non-claim of published-dashboard installation. |
+| Track C — PAC / `/root/pac_audit` | PRs #636–#641 merged. ADR-022 records PAC-0 acceptance and bounded later authorizations. PAC-3 standalone and PAC-4 provider-input reports define experimental qualification scope. `tramai-policy` remains isolated; `tramai-policy-runtime` is internal-only and outside the 0.7 BOM/publication. | No PAC-5, visual editor, stable API or publication without new authorization. Preserve limitations in the linked docs reconciliation. |
+| Track D — PARS / `/root/pars_discovery` | No authoritative specification found in tracked repository files, local attachment names/content, Git branch names/history, or GitHub issue/PR search. Two archived Codex session records matched only within encrypted `encrypted_content` strings; they provide no readable specification or acceptance evidence. **Inaccessible / unidentified**, not “complete” and not inferred. | Owner identifies the source location if PARS is an intended campaign. Until then its dependencies and release impact remain unknown. |
+| Independent governance review / `/root/governance_review` | Specialized governance review classified #524, #416, #510, #635, #571 and #347; current issue bodies and RC5 certification were rechecked on 2026-12-14. | Continue only the already-approved work; no gate or baseline relaxation. |
+
+### PAC-0 through PAC-4 boundaries
+
+**VERIFIED in merged records and qualification reports:** PAC-0 is the accepted contract; PAC-1 establishes the canonical model/module; PAC-2 is an experimental DSL, validator, evaluator, codec and conformance baseline; PAC-3 separately qualifies the standalone library; PAC-4 separately qualifies the experimental provider-input adapter. The canonical policy representation and evaluator remain in `tramai-policy`. The runtime adapter adds constraints through existing provider-input authorities; existing denial/minimization restrictions are preserved, and facts are mapped from the trusted host configuration. Policy evaluation is not itself proof of enforcement.
+
+PAC remains limited: no automatic activation, watcher, remote retrieval or hot reload; no generic obligation engine; no policy-specific audit attribution; no stable artifact/API or 0.7 publication. The qualification reports explicitly bound supported schema, facts, obligations, and runtime behavior. PAC-5 is unauthorized.
+
+### Studio 3.0 qualification boundary
+
+**VERIFIED:** Studio source functionality and server integration are merged. The secure workflow/JDBC/payload tests establish source-project behavior, including authorization, redaction and schema-upgrade handling. These tests are not a clean external application install against published dashboard artifacts. The dashboard is intentionally `internal`, so external dashboard installation is **NOT APPLICABLE under the current distribution decision**, not an unreported pass. Its integration in a published consumer is not claimed.
+
+## Security, architecture and maintainability findings
+
+| Finding | Current classification | Release impact |
+|---|---|---|
+| #524 — enforcement-origin attestation | **Owner-deferred bounded limitation.** 0.7 evidence uses `DECLARED` provenance; it does not authenticate the producer or prove the sink’s origin. RC5 records the bound and defers attestation. | Not a blocker for the bounded RC5 contract while claims remain `DECLARED`. Treat any stronger provenance/compliance claim as blocked on attestation. |
+| #416 — deployment-scoped run idempotency | **Owner-accepted bounded limitation.** RC5 documents one logical deployment per `WorkflowRunStore`; multi-deployment sharing is unsupported and deployment-scoped keys are deferred to 0.8. | Not a blocker under the documented and accepted single-deployment contract. Do not represent a shared store as deployment-isolated. |
+| #510 — integration-aware API migration authority | **Future architecture prerequisite**, not an unsatisfied 0.7 feature. The owner rejected relaxing migration authority; the required integration-aware verifier must preserve historical transition proofs. | No runtime release blocker on the RC5 line. It is relevant to future cross-line promotion and to reconciling PR #633 with current master. |
+| #635 — global-state scanner false positives | **Analyzer measurement defect / 0.8 baseline migration.** Current source-text inventory can classify instance fields as process-global; accepted deviations can overstate findings. Production behavior is unaffected. No same-PR production/analyzer or ceiling change is authorized. | Not a blocker for the smaller RC5 candidate, whose exact maintainability gates passed. It undermines measurement precision for expanded Studio scope until the separate analyzer remeasurement. |
+| #571 — KTConf demo reproduction | **Unresolved external reproduction.** The library fix is in the release line; the demo’s stale vendor pin and broken local tree prevent proving the original report end-to-end. | Not a demonstrated 0.7 library defect or release blocker; demo-side owner input and rerun remain outstanding. |
+| #347 — compiler-warning collection hardening | **P3 maintainability debt.** Proposed classpath snapshotting and explicit sort; bounded parallelism and fail-closed propagation are already specified. | Not a release blocker; do not broaden RC5. |
+| Current master CI/architecture | **FAILED on exact current master `aef6cce`.** CI run `49319508890` has the same 15 static-analysis contract test failures and assertion signatures as the PR #650 base/head artifacts; matched local JDK 25 runs passed on base and PR. Architecture run `49319508940` fails resolving the Jackson `2.18.3` BOM from Maven Central. | Blocks certifying the expanded master strategy now. Does not invalidate passing RC5 exact-head evidence. No gate was weakened. |
+| PR #650 docs CI | Prior exact head `21cba803` had 17 passing and 3 failing checks: static-analysis (same 15 base identities/signatures), architecture (Jackson BOM resolution), and sovereign validation (blank Spring Boot dependency versions). Local `verifyPr` passes on the report content; checks for the advanced head have not yet run. | The docs reconciliation is not yet merged. Resolve/reproduce CI environment discrepancy or obtain owner review of exact-head evidence; no merge performed. |
+
+## Dependency graph and critical path
+
+```text
+RC5 certification and PR #400 promotion (complete)
+                 │
+                 ├── exact candidate PR #633 checks at d001067 (passed)
+                 │        ├── signing / signed-bundle proof (open)
+                 │        ├── owner chooses release SHA and authorizes tag/publish (open)
+                 │        └── Central publication → clean external consumer proof (open)
+                 │
+PAC-0 → PAC-1 → PAC-2 → PAC-3 (experimental standalone, closed)
+                              └── PAC-4 (experimental runtime adapter, closed)
+                                   └── PAC-5 (unauthorized / deferred)
+
+Studio PR #634 + #642 + #643 + #644 (merged, source-qualified)
+                 └── external dashboard artifact install is excluded by internal-only policy
+
+PARS source (not found) ── dependency on all tracks unknown; owner/location evidence needed
+```
+
+The immediate release critical path is candidate disposition → signed artifact qualification → owner authorization → tag and remote publication → external Central resolution. PARS must be identified before claiming that no campaign dependency is hidden.
+
+## Release-process simplification
+
+- **Keep:** one immutable candidate SHA; version/catalogue checks; architecture, maintainability, sovereign runtime, API compatibility, zero-egress and security gates; signed provenance; post-publication resolution from Central; exact JDK evidence. These protect different properties and cannot be replaced by a single broad test task.
+- **Simplify safely:** use the exact candidate SHA as the join key across CI, SBOM, signature, publication and consumer evidence. Reuse completed successful results for that same SHA rather than rerunning unchanged suites in parallel worktrees. Run post-publication consumer verification once the actual Central coordinates exist.
+- **Remove no assurance gate:** current duplicate release/PR gates may be consolidated only after proving the replacement enforces the same evidence at the same commit and workflow boundary. Do not drop a gate to work around the current CI dependency failures.
+
+## Owner decisions required
+
+1. Identify the authoritative PARS specification/source, if this campaign label denotes an intended active workstream.
+2. Approve the exact 0.7.0 release commit and a procedure for the now-dirty PR #633 without absorbing later master work.
+3. Authorize creation of `v0.7.0` and remote publication after signed-bundle and candidate checks pass.
+4. Review the exact PR #650 head and its three reproduced CI failures before deciding whether to merge the documentation correction. No merge is performed by this report.
+
+## Recommended next campaign
+
+Complete the 0.7.0 release-candidate closeout on the approved immutable RC5 tree, including signed-bundle and clean Central consumer verification. After that, run the separately approved 0.8 governance/baseline migration work: resolve #524 attribution, implement deployment scope before sharing durable run stores (#416), build the integration-aware migration verifier (#510), and correct/re-measure global-state inventory without increasing deviation ceilings (#635). Keep PAC-5 outside that campaign until separately authorized. Resolve PARS source discovery before assigning its implementation work.
