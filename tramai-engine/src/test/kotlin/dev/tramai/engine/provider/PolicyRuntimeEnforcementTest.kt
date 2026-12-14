@@ -1613,4 +1613,56 @@ class PolicyRuntimeEnforcementTest {
             assertEquals(dslS3.evidence?.outcome, jsonS3.evidence?.outcome)
         }
     }
+
+    // ── R05-E: the supported installation path drives real engine enforcement ───────────
+
+    @Test
+    fun `R05-E supported installation drives engine enforcement with configured minimizers`() {
+        runBlocking {
+            val provider = RecordingProvider("openai") { ModelResponse("ok") }
+            // Install through the supported host path: the adapter and the captured minimizer
+            // registry are bound consistently by the installation helper.
+            val configured =
+                dev.tramai.policy.runtime.installProviderInputPolicy(
+                    routing(euDeployment),
+                    basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                    piiMinimizationPolicy(),
+                    scope,
+                    allMinimizers(),
+                    clock,
+                )
+            val projected = governance(configured)
+            // The engine configuration carries the installed adapter and the configured minimizers.
+            assertEquals(
+                MinimizationRequirement.Required(setOf(MinimizationObligation.REDACT_PII)),
+                projected.minimizationPolicy.resolve(DataClassification.INTERNAL, euDeployment),
+            )
+            assertTrue(projected.minimizers.containsKey(MinimizationObligation.REDACT_PII))
+
+            val plan =
+                ProviderRoutingPlan
+                    .builder()
+                    .provider("openai", provider)
+                    .defaultProvider("openai")
+                    .build()
+            val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+            val coord =
+                syncCoordinator(
+                    plan,
+                    projected,
+                    ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+                )
+            coord.execute(syncRequest(messages = listOf(Message.text("hello pii-canary"))))
+            assertEquals(1, provider.requests.size)
+            assertFalse(
+                provider.requests
+                    .single()
+                    .messages
+                    .last()
+                    .content
+                    .contains("pii-canary"),
+            )
+            assertEquals(ProviderInputReleaseOutcome.MINIMIZED, recorded.single().outcome)
+        }
+    }
 }

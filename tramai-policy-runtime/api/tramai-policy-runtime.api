@@ -1,5 +1,6 @@
 public final class dev/tramai/policy/runtime/PolicyBackedProviderMinimizationPolicy : dev/tramai/security/governance/ProviderMinimizationPolicy {
 	public fun <init> (Ldev/tramai/security/governance/ProviderMinimizationPolicy;Ldev/tramai/policy/model/PolicyDefinition;Ldev/tramai/policy/identity/PolicyScopeRef;Ljava/util/Map;Ljava/time/Clock;)V
+	public final fun getMinimizerRegistry ()Ljava/util/Map;
 	public final fun getPolicyDigest ()Ldev/tramai/policy/identity/ArtifactDigest;
 	public final fun getSchemaIdentity ()Ldev/tramai/policy/identity/PolicySchemaIdentity;
 	public fun resolve (Ldev/tramai/core/policy/DataClassification;Ldev/tramai/security/governance/ProviderDeployment;)Ldev/tramai/security/governance/MinimizationRequirement;
@@ -7,6 +8,10 @@ public final class dev/tramai/policy/runtime/PolicyBackedProviderMinimizationPol
 
 public final class dev/tramai/policy/runtime/PolicyBindingException : java/lang/IllegalArgumentException {
 	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/tramai/policy/runtime/ProviderInputPolicyInstallationKt {
+	public static final fun installProviderInputPolicy (Ldev/tramai/security/ProviderRoutingConfiguration;Ldev/tramai/security/governance/ProviderMinimizationPolicy;Ldev/tramai/policy/model/PolicyDefinition;Ldev/tramai/policy/identity/PolicyScopeRef;Ljava/util/Map;Ljava/time/Clock;)Ldev/tramai/security/ProviderRoutingConfiguration;
 }
 
 public final class dev/tramai/policy/runtime/ProviderInputRuntimeMapping {

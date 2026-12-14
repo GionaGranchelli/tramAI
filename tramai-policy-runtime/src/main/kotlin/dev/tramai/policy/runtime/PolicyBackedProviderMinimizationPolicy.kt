@@ -57,9 +57,25 @@ class PolicyBackedProviderMinimizationPolicy(
 ) : ProviderMinimizationPolicy {
     private val target: EvaluationTarget = EvaluationTarget(scope, ProviderInputRuntimeSchema.boundary)
 
+    // Defensive immutable snapshot of the caller's minimizer registry: subsequent mutation of the
+    // caller's original map can never change the captured binding. The trusted capability view is
+    // derived from this captured registry, so capability support can never disagree with what the
+    // configuration the host installed can actually fulfil.
+    private val capturedMinimizers: Map<MinimizationObligation, ObligationMinimizer> =
+        java.util.Collections.unmodifiableMap(minimizers.toMap())
+
     private val validatedPolicy: dev.tramai.policy.validation.ValidatedPolicy
 
-    private val capabilityView = ProviderInputCapabilityViewFactory.fromMinimizers(minimizers)
+    private val capabilityView = ProviderInputCapabilityViewFactory.fromMinimizers(capturedMinimizers)
+
+    /**
+     * The defensive immutable minimizer registry captured at construction. The supported
+     * installation path ([installProviderInputPolicy]) installs exactly this registry into the
+     * existing routing configuration, so the capability view and the projector registry cannot
+     * diverge.
+     */
+    val minimizerRegistry: Map<MinimizationObligation, ObligationMinimizer>
+        get() = capturedMinimizers
 
     private val evaluator = TrustedPolicyEvaluator()
 

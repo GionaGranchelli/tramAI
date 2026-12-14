@@ -15,6 +15,11 @@ Owns the PAC-4 experimental provider-input runtime integration: one fixed host s
 - `ProviderInputRuntimeSchema`: the fixed host schema identifiers and the single immutable schema instance.
 - `ProviderInputRuntimeMapping`: the closed obligation and enum mapping catalogue.
 - `PolicyBindingException`: the safe construction-failure signal for an invalid explicit binding.
+- `installProviderInputPolicy`: the supported explicit host installation path (see
+  [Supported installation](#supported-installation)). It binds one immutable validated policy and
+  its minimizer registry consistently through the existing
+  `ProviderRoutingConfiguration.withMinimization` path and refuses incomplete explicit
+  configuration before modifying anything.
 
 ### Internal extension points
 
@@ -32,6 +37,51 @@ Owns the PAC-4 experimental provider-input runtime integration: one fixed host s
 ### Thread-safety and concurrency
 
 - The adapter instance is immutable after construction: the validated policy, digest, schema identity, scope, boundary and minimizer snapshot are fixed. Resolution is stateless and safe for concurrent use.
+
+## Supported installation
+
+The supported way to install a PAC-4 policy on a host is the single function
+`installProviderInputPolicy(routing, base, definition, scope, minimizers, clock)`. It performs, in
+order:
+
+1. Refuses installation unless the governed topology is explicitly enabled, with nonempty
+   workload-zone configuration, nonempty provider-deployment configuration and explicit
+   allowed-zone pairs. Installation on a default (ungoverned) configuration fails instead of
+   silently enabling raw release.
+2. Captures the minimizer registry defensively (immutable); the adapter's trusted capability view
+   is derived from the captured registry, so later mutation of the caller's map cannot change the
+   binding.
+3. Constructs and validates the `PolicyBackedProviderMinimizationPolicy` against the captured
+   registry; a policy that cannot bind throws before the configuration is touched.
+4. Only after successful construction calls the existing `withMinimization`, supplying the bound
+   adapter and the captured registry, and returns the configured routing object.
+
+```kotlin
+val routing = installProviderInputPolicy(
+    routing = providerRoutingConfiguration,   // governed topology already configured
+    base = existingTrustedMinimizationPolicy, // the existing ProviderMinimizationPolicy
+    definition = policyDefinition,            // one immutable validated policy
+    scope = policyScope,                      // the explicit PolicyScopeRef
+    minimizers = configuredMinimizers,        // the same registry the projector will use
+    clock = trustedClock,
+)
+```
+
+Installation requirements and cautions:
+
+- Installation **requires governed topology**. The existing engine preserves legacy execution when
+  no governed topology exists; the supported path deliberately refuses that case rather than
+  demonstrating PAC on an ungoverned path.
+- Installation must occur **after any required routing-configuration copies**:
+  `withMinimization` mutates its receiver in place, and `copy` does not preserve the minimization
+  policy or the minimizers.
+- The host must **not subsequently replace the adapter or the projector configuration
+  inconsistently**; the capability view and the projector registry are the same captured map.
+- Deliberate misuse of lower-level trusted APIs (constructing the adapter directly with a different
+  registry than the one installed) remains outside this guarantee.
+- The adapter does **not** independently establish tenant isolation: the current minimization SPI
+  receives no workload or tenant identity, so the host is responsible for installing the adapter
+  only in the configuration to which the explicit policy scope applies.
 
 ### Failure semantics
 
