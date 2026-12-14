@@ -1179,4 +1179,54 @@ class PolicyRuntimeEnforcementTest {
             )
         }
     }
+
+    // ── R01: an out-of-bounds deployment identifier fails closed at the transport boundary ──
+
+    @Test
+    fun `R01 out-of-bounds deployment identifier fails closed with denied evidence`() {
+        // A deployment identifier of 4,097 ASCII characters exceeds the schema's 4,096-byte string
+        // bound, so the real evaluator cannot resolve the deployment-id fact and the adapter fails
+        // closed. The topology is configured consistently so every existing release check passes:
+        // the deployment identity matches, the zone pair is allowed and INTERNAL permits the zone.
+        // The refusal must therefore come from PAC evaluation, not an identity mismatch.
+        val overLongId = "x".repeat(4097)
+        val overLongDeployment =
+            ProviderDeployment(
+                overLongId,
+                "openai",
+                NamedTrustZone(TrustZoneName("eu-west"), ProviderTrustZone.EU_CLOUD),
+            )
+        val provider = RecordingProvider("openai") { ModelResponse("ok") }
+        val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+        val configured =
+            routing(overLongDeployment).withMinimization(
+                minimizationPolicy =
+                    adapter(
+                        // Neutral: the existing checks must all pass; only the invalid fact denies.
+                        denyDeploymentPolicy("nonexistent-deployment"),
+                        basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                    ),
+                minimizers = allMinimizers(),
+            )
+        val gate =
+            ProviderInputTransportGate(
+                governance(configured),
+                ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+            )
+        assertThrows<ProviderInputReleaseException> {
+            gate.authorizeAndProject(
+                ModelRequest(model = "m", messages = listOf(Message.text("hello"))),
+                overLongDeployment,
+                DataClassification.INTERNAL,
+                ProviderTrustZone.LOCAL,
+                ProviderInputReleaseCorrelation(run = governedRun, attempt = 0),
+            )
+        }
+        val ev = recorded.single()
+        assertEquals(ProviderInputReleaseOutcome.DENIED, ev.outcome)
+        assertEquals("MISSING_RELEASE_POLICY", ev.reasonCode)
+        assertEquals(overLongId, ev.selectedDeploymentId)
+        // No provider transport happened (the gate refused before any projection or call).
+        assertEquals(0, provider.requests.size)
+    }
 }

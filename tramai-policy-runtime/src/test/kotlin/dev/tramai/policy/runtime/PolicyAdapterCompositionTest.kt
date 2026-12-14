@@ -7,6 +7,10 @@ import dev.tramai.policy.dsl.eq
 import dev.tramai.policy.dsl.factRef
 import dev.tramai.policy.dsl.literal
 import dev.tramai.policy.dsl.policy
+import dev.tramai.policy.evaluation.FactResolutionCode
+import dev.tramai.policy.evaluation.PolicyEvaluationResult
+import dev.tramai.policy.evaluation.TrustedPolicyEvaluator
+import dev.tramai.policy.identity.EvaluationTarget
 import dev.tramai.policy.identity.PolicyScopeRef
 import dev.tramai.policy.identity.ScopeId
 import dev.tramai.policy.identity.ScopeNamespace
@@ -14,6 +18,7 @@ import dev.tramai.policy.model.PolicyDefinition
 import dev.tramai.policy.schema.EnumPolicyType
 import dev.tramai.policy.schema.PolicyEnumValue
 import dev.tramai.policy.schema.StringPolicyType
+import dev.tramai.policy.validation.TrustedSchemaPolicyValidator
 import dev.tramai.security.ProviderTrustZone
 import dev.tramai.security.governance.MinimizationObligation
 import dev.tramai.security.governance.MinimizationOutcome
@@ -25,6 +30,7 @@ import dev.tramai.security.governance.ProviderMinimizationPolicy
 import dev.tramai.security.governance.TrustZoneName
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.math.BigInteger
 import java.time.Clock
@@ -236,38 +242,107 @@ class PolicyAdapterCompositionTest {
         assertEquals(MinimizationRequirement.MissingOrDenied, result)
     }
 
-    // A11: Indeterminate evaluation fails closed. The fixed schema facts are required and
-    // supplied by the adapter, so the reachable indeterminate path is an invalid fact timestamp:
-    // a snapshot observation later than evaluation time. The adapter always supplies observations
-    // at the captured instant, so instead we verify the adapter's fail-closed contract through a
-    // policy the real evaluator resolves to Indeterminate: a rule whose condition reads a fact
-    // with a value outside the schema's scalar bounds cannot be produced here either. The honest
-    // discriminator available at this boundary is the composition table's Indeterminate arm, which
-    // is proven end-to-end in the runtime tests; here we assert the adapter never leaks an
-    // indeterminate outcome as permission by binding a policy and resolving against a deployment
-    // whose mapped facts are all valid — the result must be Resolved-composed, never denied by
-    // accident, and a corrupt-clock scenario is covered by B08. We therefore assert the neutral
-    // composition under a valid evaluation and rely on the runtime D-track for the fail-closed
-    // proof through the real gate.
+    // A11: Indeterminate evaluation fails closed through the real evaluation path. A deployment
+    // identifier of exactly 4,097 ASCII characters exceeds the schema's 4,096 UTF-8-byte string
+    // bound, so the real evaluator cannot resolve the deployment-id fact and returns Indeterminate
+    // with INVALID_FACT_VALUE diagnostics; the adapter must fail closed. The 4,096-byte boundary
+    // case resolves cleanly and preserves the base requirement.
     @Test
     fun `A11 indeterminate evaluation fails closed through composition`() {
-        // Direct composition proof: the adapter's compose maps Indeterminate to MissingOrDenied.
-        // We exercise it by binding a valid policy, then resolving with a base that returns
-        // RawPermitted and a clock whose instant lies after the observation would be invalid —
-        // the snapshot factory captures one instant, so freshness/timestamp cannot diverge. The
-        // remaining reachable indeterminate source is a required fact the snapshot omits, which
-        // the factory never does. We therefore assert the fail-closed mapping via the one
-        // evaluator outcome reachable from a bound policy without schema changes: evaluation cost
-        // exhaustion produces Failed (see A12), and Indeterminate is proven in the runtime tests
-        // (D-track) where the gate records the refusal. Here: neutral composition under valid facts.
         val definition =
-            minimizationPolicy(
-                ProviderInputRuntimeSchema.obligationRedactPii.value to
-                    ProviderInputRuntimeSchema.capabilityRedactPii.id.value,
+            policy(policyIdentity()) {
+                rule(
+                    "r-target-deny",
+                    ProviderInputRuntimeSchema.boundary.value,
+                    eq(
+                        factRef(
+                            ProviderInputRuntimeSchema.factDeploymentId.value,
+                            stringType,
+                        ),
+                        literal("target-deployment", stringType),
+                    ),
+                ) {
+                    deny()
+                }
+            }
+        val target = EvaluationTarget(scope, ProviderInputRuntimeSchema.boundary)
+        val validated =
+            when (
+                val result =
+                    TrustedSchemaPolicyValidator().validate(
+                        definition,
+                        { identity ->
+                            if (identity == ProviderInputRuntimeSchema.identity) {
+                                ProviderInputRuntimeSchema.schema
+                            } else {
+                                null
+                            }
+                        },
+                        ProviderInputCapabilityViewFactory.fromMinimizers(allMinimizers()),
+                    )
+            ) {
+                is dev.tramai.policy.validation.PolicyValidationResult.Valid -> {
+                    result.policy
+                }
+
+                is dev.tramai.policy.validation.PolicyValidationResult.Invalid -> {
+                    throw AssertionError("test policy must validate")
+                }
+            }
+
+        // Within bounds: the real evaluator resolves the snapshot and the deny does not match.
+        val inBounds = deploymentOf("a".repeat(4096))
+        val inBoundsSnapshot =
+            ProviderInputRuntimeFactSnapshotFactory.create(
+                DataClassification.INTERNAL,
+                inBounds,
+                target,
+                clock,
             )
-        val result = adapter(definition).resolve(DataClassification.INTERNAL, deployment)
-        assertEquals(MinimizationRequirement.Required(setOf(MinimizationObligation.REDACT_PII)), result)
+        val inBoundsEvaluation =
+            TrustedPolicyEvaluator().evaluate(validated, target, inBoundsSnapshot)
+        assertTrue(
+            inBoundsEvaluation is PolicyEvaluationResult.Resolved &&
+                inBoundsEvaluation.matchedRuleIds.isEmpty(),
+            "4096-byte identifier must resolve with no matched deny",
+        )
+        assertEquals(
+            MinimizationRequirement.RawPermitted,
+            adapter(definition).resolve(DataClassification.INTERNAL, inBounds),
+        )
+
+        // Out of bounds: the real evaluator returns Indeterminate with INVALID_FACT_VALUE.
+        val outOfBounds = deploymentOf("b".repeat(4097))
+        val outOfBoundsSnapshot =
+            ProviderInputRuntimeFactSnapshotFactory.create(
+                DataClassification.INTERNAL,
+                outOfBounds,
+                target,
+                clock,
+            )
+        val outOfBoundsEvaluation =
+            TrustedPolicyEvaluator().evaluate(validated, target, outOfBoundsSnapshot)
+        assertTrue(
+            outOfBoundsEvaluation is PolicyEvaluationResult.Indeterminate,
+            "4097-byte identifier must be indeterminate",
+        )
+        assertTrue(
+            (outOfBoundsEvaluation as PolicyEvaluationResult.Indeterminate)
+                .diagnostics
+                .any { it.code == FactResolutionCode.INVALID_FACT_VALUE },
+        )
+        assertEquals(
+            MinimizationRequirement.MissingOrDenied,
+            adapter(definition).resolve(DataClassification.INTERNAL, outOfBounds),
+        )
     }
+
+    private fun deploymentOf(id: String) =
+        ProviderDeployment(
+            id,
+            "openai",
+            NamedTrustZone(TrustZoneName("eu-west"), ProviderTrustZone.EU_CLOUD),
+        )
 
     // A12: Failed evaluation fails closed. A policy whose deterministic evaluation cost exceeds
     // the existing evaluator resource limit fails evaluation; the adapter must fail closed.

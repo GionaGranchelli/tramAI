@@ -230,12 +230,11 @@ class PolicyAdapterFactAuthorityTest {
         assertEquals(MinimizationRequirement.MissingOrDenied, matched)
     }
 
-    // B06: Invalid or out-of-bounds mapped fact values fail closed. The mapping is exhaustive over
-    // the runtime enums, so an out-of-bounds value cannot be produced; we prove the defensive
-    // boundary by asserting the mapping functions reject nothing unexpected and the schema bounds
-    // hold. A genuinely invalid value reaches the evaluator as INVALID_FACT_VALUE and fails closed.
+    // B06a: The runtime-to-schema enum mapping is exhaustive over the runtime enums. This proves
+    // mapping completeness only; the out-of-bounds scalar-bound requirement is qualified by A11
+    // (PolicyAdapterCompositionTest) and the engine-level R01 invalid-fact test.
     @Test
-    fun `B06 mapping is exhaustive over runtime enums`() {
+    fun `B06a mapping is exhaustive over runtime enums`() {
         // Every runtime classification and trust-zone value maps to a declared schema member.
         val classificationMembers =
             ProviderInputRuntimeSchema.schema.enums
