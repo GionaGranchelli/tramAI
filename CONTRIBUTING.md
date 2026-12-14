@@ -127,10 +127,34 @@ docker system df -v
 For builds whose test workers create temporary files, a user-owned location on
 a filesystem with available inodes can be selected with `TMPDIR` and
 `-Djava.io.tmpdir`. Embedded PostgreSQL tests use that Java temporary directory
-for their Unix socket as well. If Mockito reports that Byte Buddy could not
-self-attach and the error names `/tmp/.java_pid...`, preload the cached
-`byte-buddy-agent` jar for the test JVM with `-javaagent:<path>`; setting
-`-Djdk.attach.allowAttachSelf=true` alone does not move HotSpot's attach socket.
+for their Unix socket as well, so choose a short path: PostgreSQL appends a
+socket filename to the directory, and Unix domain socket paths have a strict
+platform length limit. A deeply nested temp directory can make the database
+fail to start even when it is writable.
+
+If Mockito reports that Byte Buddy could not self-attach and the error names
+`/tmp/.java_pid...`, preload the cached `byte-buddy-agent` jar on Gradle test
+workers with `-javaagent`. Scope the option to `Test` tasks using a temporary
+Gradle init script, then pass that script to the outer Gradle invocation:
+
+```groovy
+// /tmp/bytebuddy-test-worker.init.gradle
+allprojects {
+    tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+        jvmArgs '-javaagent:/path/to/cached/byte-buddy-agent.jar'
+    }
+}
+```
+
+```bash
+./gradlew -I /tmp/bytebuddy-test-worker.init.gradle :some-module:test
+```
+
+Replace the jar path with the cached `byte-buddy-agent` jar. Do not put this
+agent in global `JAVA_TOOL_OPTIONS`: that variable is inherited by TestKit's
+nested Gradle processes and can interfere with configuration-cache tests.
+Setting `-Djdk.attach.allowAttachSelf=true` alone does not move HotSpot's
+attach socket.
 
 Docker/Testcontainers startup still requires a healthy Docker daemon and
 available capacity inside its Linux backend. A Ryuk startup error mentioning
