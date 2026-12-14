@@ -1,0 +1,6 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /tramai-dashboard/src/main/frontend
+    schedule:
+      interval: weekly
