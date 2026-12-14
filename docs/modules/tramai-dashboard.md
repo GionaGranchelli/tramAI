@@ -1,5 +1,9 @@
 # Module: `tramai-dashboard`
 
+> **One-liner:** Internal Studio 3.0 browser dashboard and Spring MVC adapter for sovereign operations.
+
+> **Classification / layer / maturity / publishability / release:** see [`config/quality/module-catalog.yml`](../../config/quality/module-catalog.yml) and the [module matrix](../../docs/reference/module-matrix.md)
+
 ## Purpose and distribution
 
 `tramai-dashboard` packages the Studio 3.0 browser application and the small
@@ -16,6 +20,52 @@ for the verified source-integration setup and its release limitations.
 
 The dashboard stays optional: applications that do not include this module can
 continue to use the headless control-plane APIs directly.
+
+## Architecture
+
+### Responsibility
+
+Packages the Studio 3.0 browser application and serves it as an optional view over the secured sovereign operations REST endpoints. It does not own workflow execution, governance, authorization, or persistence.
+
+### Public entry points
+
+This module is **internal and not published for external consumption**; it has no published consumer API or supported Maven coordinate. `DashboardAutoConfiguration`, the MVC resource handler, and the runtime bootstrap endpoint are repository-facing implementation surfaces. The supported external contracts are the published headless APIs and REST adapters.
+
+### Internal extension points
+
+- Spring MVC resource-handler and bootstrap configuration.
+- Vue frontend built from the committed npm lockfile and packaged with the module.
+
+### Significant dependencies
+
+- Spring Boot web adapter and frontend build tooling. Authoritative dependency and publishability data are in [module-catalog.yml](../../config/quality/module-catalog.yml).
+- The dashboard calls the sovereign operations HTTP API; it does not depend on persistence stores.
+
+### Lifecycle ownership
+
+- Spring owns adapter and resource-handler lifecycle. The host owns security, operator identity and capability mapping, observation stores, disclosure policy, and payload retention.
+
+### Thread-safety and concurrency
+
+- Spring singleton components serve concurrent HTTP requests. Authorization is enforced by server-side security filters; the frontend auth indicator is only a UI hint.
+
+### Failure semantics
+
+- HTTP and control-plane failures remain server responses; unavailable or incomplete evidence is reported according to the REST contracts. The dashboard does not infer authorization or causality from timestamps.
+
+### Contract tests / TCKs
+
+- Dashboard adapter, frontend, and sovereign control-plane behavior are covered by module tests and the release proof. Published-artifact consumer installation remains unqualified while this module is internal.
+
+### Do not
+
+- Do not add engine, provider, governance, authorization, or persistence logic here.
+- Do not imply the module is externally installable or that production payload capture is automatic.
+
+### Related architecture
+
+- [ARCHITECTURE.md](../../ARCHITECTURE.md) — operations-observability layer.
+- [consumer wiring guide](../guides/ktconf-observability-wiring.md) and [payload disclosure guide](../guides/dashboard-payload-disclosure.md).
 
 ## Activation and configuration
 

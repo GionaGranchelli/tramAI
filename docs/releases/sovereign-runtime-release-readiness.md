@@ -6,12 +6,14 @@ Studio 3.0 was merged to `master` at `2c2be7f9b5a77417e5dd8e7b433b1f9affb7c435`.
 That merge establishes the feature baseline; it does not by itself establish
 external consumer installation or final public-release readiness.
 
-The dashboard module remains classified `internal` in
-`config/quality/module-catalog.yml` and is not published as a Maven artifact.
-The existing consumer wiring guide now states that boundary explicitly.
-Before describing Studio as externally installable, the release owner must
-decide whether the dashboard distribution boundary changes. No public artifacts
-are published by this qualification campaign.
+This status was re-audited against current `origin/master` at
+`c4479bce85b3fd34c7135c9ad3f9b0cb80c6c5e8`. The dashboard module remains
+classified `internal` in `config/quality/module-catalog.yml` and is not
+published as a Maven artifact. The owner decision for this campaign is to keep
+it internal. External dashboard installation from published artifacts is
+therefore **UNMET**; this record does not claim that public consumers can
+install Studio 3.0. No public artifacts are published by this qualification
+campaign.
 
 The source-based release proof is
 `examples:spring-sovereign-starter:e2eTest`;
@@ -28,7 +30,7 @@ master commit before release approval.
 
 | Required behavior | Existing evidence | Campaign result |
 |---|---|---|
-| Clean external installation | No staged dashboard artifact or public coordinate; `tramai-dashboard` is internal | **UNMET** — owner distribution decision required |
+| Clean external installation | No staged dashboard artifact or public coordinate; the owner decision for this campaign is to keep `tramai-dashboard` internal | **UNMET** — external Studio installation requires a future distribution-boundary decision and published dashboard artifact |
 | Start with the secured dashboard enabled | `DashboardControlPlaneReleaseProofE2ETest` starts the Spring dashboard under operator security and checks the bootstrap; uses project dependencies | **PARTIAL** — startup path exists, external install is unavailable |
 | Upgrade the prior supported database schema | Release proof applies the current migration set to an embedded database; it does not start from a populated prior-release schema | **UNMET** — no 0.6.0-to-0.7.0 dashboard upgrade smoke |
 | Execute a representative governed workflow | `KtconfReimbursementObservabilityIntegrationTest` runs the governed reimbursement workflow with attributed attempts | **PARTIAL** — source integration test, not staged consumer artifacts |
@@ -48,8 +50,9 @@ reported as dashboard consumer qualification.
 
 ### Campaign execution snapshot
 
-The consumer smoke, KTConf integration, and initial release-proof attempt below
-were run from the Track B worktree at the `2c2be7f9` source baseline. The
+The consumer smoke was rerun from this Track B worktree at the current
+`c4479bce` master baseline. The KTConf integration and initial release-proof
+attempt below were run from the original Track B worktree at `2c2be7f9`; the
 successful release-proof rerun was executed on the combined A+B+C worktree at
 `c92b77be`. Java-agent and temporary-directory options address local Mockito
 attachment and `/tmp` inode constraints; the C test helper directs embedded
@@ -57,11 +60,11 @@ PostgreSQL Unix sockets to the configured Java temporary directory.
 
 | Claim | Command and result |
 |---|---|
-| **VERIFIED** — staged consumer smoke passes | `JAVA_TOOL_OPTIONS='-javaagent:/home/gionag/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.15.11/a38b16385e867f59a641330f0362ebe742788ed8/byte-buddy-agent-1.15.11.jar -Djava.io.tmpdir=/home/gionag/.cache/tramai-studio3-track-b-tmp' ./gradlew verifySovereignRuntimeConsumerSmoke -PtramaiPublishReleaseUrl= --no-daemon --no-configuration-cache` — exit 0; staged and resolved 21 publishable modules locally, remote publish false, tag false. Dashboard is absent from the staged set. |
+| **VERIFIED** — current-master publishable consumer smoke passes | `JAVA_TOOL_OPTIONS='-javaagent:/home/gionag/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.15.11/a38b16385e867f59a641330f0362ebe742788ed8/byte-buddy-agent-1.15.11.jar -Djava.io.tmpdir=/home/gionag/.cache/tramai-studio3-track-b-tmp' ./gradlew verifySovereignRuntimeConsumerSmoke -PtramaiPublishReleaseUrl= --no-daemon --no-configuration-cache` — exit 0 on Track B worktree commit `25360c84` based on `c4479bce`; build successful in 36 seconds (184 actionable tasks: 159 executed, 21 from cache, 4 up-to-date). It staged and resolved the 21 publishable sovereign-runtime modules locally; remote publish false and tag false. The internal dashboard is absent from the staged set, so this does not meet external dashboard installation. |
 | **VERIFIED** — KTConf runtime integration passes | `JAVA_TOOL_OPTIONS='-javaagent:/home/gionag/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.15.11/a38b16385e867f59a641330f0362ebe742788ed8/byte-buddy-agent-1.15.11.jar -Djava.io.tmpdir=/home/gionag/.cache/tramai-studio3-track-b-tmp' ./gradlew :examples:spring-sovereign-starter:test --tests '*KtconfReimbursementObservabilityIntegrationTest*' --no-daemon` — exit 0; this is a source-project integration test. |
 | **OBSERVED** — initial release-proof attempt blocked before assertions | Track B ran `JAVA_TOOL_OPTIONS='-javaagent:/home/gionag/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.15.11/a38b16385e867f59a641330f0362ebe742788ed8/byte-buddy-agent-1.15.11.jar -Djava.io.tmpdir=/home/gionag/.cache/tramai-studio3-track-b-tmp' ./gradlew :examples:spring-sovereign-starter:e2eTest --tests '*DashboardControlPlaneReleaseProofE2ETest*' --no-daemon`; it exited 1 because PostgreSQL could not create `/tmp/.s.PGSQL.43393.lock` with `/tmp` out of inodes. This was subsequently addressed by Track C's committed test helper socket-directory setting. |
 | **VERIFIED** — combined A+B+C release-proof E2E passes | `JAVA_HOME=/home/gionag/.cache/tramai-studio3-track-c/jdk21 PATH=/home/gionag/.cache/tramai-studio3-track-c/jdk21/bin:$PATH TMPDIR=/home/gionag/.cache/tramai-studio3-integration-tmp JAVA_TOOL_OPTIONS='-javaagent:/home/gionag/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.15.11/a38b16385e867f59a641330f0362ebe742788ed8/byte-buddy-agent-1.15.11.jar -Djava.io.tmpdir=/home/gionag/.cache/tramai-studio3-integration-tmp' ./gradlew :examples:spring-sovereign-starter:e2eTest --tests '*DashboardControlPlaneReleaseProofE2ETest*' --no-daemon` — exit 0 at combined commit `c92b77be`; 2 tests, 0 failures, 0 errors, 5.713 seconds. XML: `examples/spring-sovereign-starter/build/test-results/e2eTest/TEST-dev.tramai.examples.spring.DashboardControlPlaneReleaseProofE2ETest.xml`. This remains source-project proof, not staged external artifacts. |
-| **UNRESOLVED** — full PR qualification | Track B's `verifyPr` attempt used `-PchangeClass=documentation -PchangePolicyBase=2c2be7f9b5a77417e5dd8e7b433b1f9affb7c435` and the local Java-agent/temp overrides, then was interrupted after about 14 minutes (exit 130) while build-logic nested tests continued. Before interruption it reported PostgreSQL socket failures, Docker `/tmp/containerd-mount*` inode failures, and multiple build-logic TestKit failures. This is not a completed gate result. **VERIFIED** — `verify060Architecture --no-daemon -PchangePolicyBase=2c2be7f9b5a77417e5dd8e7b433b1f9affb7c435` passed with JDK 21. `verifySovereignRuntimeReleaseCandidate` was not run in Track B. The integrated exact-head `verifyPr` result is tracked separately. |
+| **UNRESOLVED** — full PR qualification | The earlier `2c2be7f9` Track B `verifyPr` attempt was interrupted after about 14 minutes (exit 130), with PostgreSQL socket, `/tmp` inode, and build-logic failures. On the current-master-based Track B head, `verifyPr` with JDK 25, `-PchangeClass=documentation`, exact base properties, and local Java-agent/temp overrides ran 39m24s and exited 1 (363 actionable tasks: 139 executed, 122 from cache, 102 up-to-date). It found a candidate-caused module-card contract defect: the dashboard card lacked the verifier's ten required headings and module-catalog classification link. Those are now restored; the focused `verifyModuleDocContract` passes. **OBSERVED** — a matched `:build-logic:test` comparison for the 21 failing suites on pristine `c4479bce`, using the same JDK 25/temp/javaagent environment and properties, found the same 191 failed test IDs and exception types as Track B (94 `UnexpectedBuildFailure`, 48 `IllegalStateException`, 49 `AssertionFailedError`). After generated paths were normalized, 180/191 top-level diagnostics matched; the remaining 11 were configuration-cache failures caused by Gradle's stated lack of TestKit Java-agent support, with differing generated report hashes. This comparison is limited to those suites and this JDK 25 invocation. A final full `verifyPr` under the repository's Corretto 21.0.5 build-logic JDK remains pending. **VERIFIED** — current-master-based Track B ran `env JAVA_HOME=/home/gionag/.jdks/corretto-21.0.5 PATH=/home/gionag/.jdks/corretto-21.0.5/bin:$PATH JAVA_TOOL_OPTIONS='-Djava.io.tmpdir=/home/gionag/.cache/tramai-studio3-track-b-tmp' ./gradlew verify060Architecture --no-daemon -PchangePolicyBase=c4479bce85b3fd34c7135c9ad3f9b0cb80c6c5e8`; passed in 48 seconds before the final module-card restoration. `verifySovereignRuntimeReleaseCandidate` has not been run in this Track B worktree. |
 
 ## Purpose
 
