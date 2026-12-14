@@ -84,6 +84,8 @@ PAC remains limited: no automatic activation, watcher, remote retrieval or hot r
 
 **VERIFIED:** Studio source functionality and server integration are merged. The secure workflow/JDBC/payload tests establish source-project behavior, including authorization, redaction and schema-upgrade handling. These tests are not a clean external application install against published dashboard artifacts. The dashboard is intentionally `internal`, so external dashboard installation is **NOT APPLICABLE under the current distribution decision**, not an unreported pass. Its integration in a published consumer is not claimed.
 
+**VERIFIED — frontend dependency security on exact master `aef6ccea752ce0321f464291ad84694d54f57510`:** with npm `10.9.7`, `npm audit --omit=dev --json` and `npm audit --json` both exited `0`; the production-only and complete installed trees each reported zero vulnerabilities. This confirms the dashboard dependency remediation in PR #643 on the audited tree; it does not qualify the currently open optional Dependabot upgrades (#645–#649).
+
 ## Security, architecture and maintainability findings
 
 | Finding | Current classification | Release impact |
