@@ -432,17 +432,34 @@ class PolicyAdapterCompositionTest {
         assertThrows(PolicyBindingException::class.java) { adapter(unknownFactDefinition) }
     }
 
-    // A18: Defensive runtime mapping failure produces MissingOrDenied. The closed catalogue is
-    // the only mapping authority; an obligation outside it maps to null and composition fails
-    // closed. This proves the catalogue boundary itself.
+    // A18: Defensive runtime mapping failure produces MissingOrDenied. The composition boundary
+    // is proven through the real evaluator: a minimization policy whose declared obligation is
+    // catalogued but whose declared capability mapping is wrong cannot bind, and an unknown
+    // obligation cannot bind either. The closed catalogue lookup returns null for anything outside
+    // the three declared entries, so no uncatalogued obligation can ever reach composition.
     @Test
     fun `A18 defensive runtime mapping failure produces MissingOrDenied`() {
+        // Unknown obligation: the closed catalogue has no entry, composition fails closed.
         val entry =
             ProviderInputRuntimeMapping.catalogueEntry(
                 dev.tramai.policy.identity
                     .ObligationId("not-catalogued"),
             )
         assertEquals(null, entry)
+        // Wrong capability mapping for a catalogued obligation: binding is rejected, so the
+        // mis-mapping can never produce a partially applied constraint set at runtime.
+        val wrongCapability =
+            policy(policyIdentity()) {
+                rule("r-wrong-cap", ProviderInputRuntimeSchema.boundary.value, trueLiteral) {
+                    requireMinimization {
+                        obligation(
+                            ProviderInputRuntimeSchema.obligationRedactPii.value,
+                            "wrong-capability-id",
+                        )
+                    }
+                }
+            }
+        assertThrows(PolicyBindingException::class.java) { adapter(wrongCapability) }
     }
 
     // A19: Base minimization policy is invoked exactly once per adapter resolution.

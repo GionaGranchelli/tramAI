@@ -126,11 +126,18 @@ mocked in an enforcement test.
 ### Track C — existing release and projector authority
 
 Proven at the release authority and transport gate in `tramai-engine`
-`PolicyRuntimeEnforcementTest` (C01 identity mismatch, C03 zone pair, C04 classification zone all
-refuse before the adapter is invoked) and by the existing security release/projection suites. A
-permissive or empty PAC result cannot override these refusals.
+`PolicyRuntimeEnforcementTest`: C01 identity mismatch, C02 missing workload zone or
+classification, C03 incompatible zone pair, C04 classification-zone prohibition and C05
+permissive-PAC-cannot-override all refuse before (or independently of) the adapter. The
+projector-side scenarios are proven by the existing security suites:
+`ProviderInputProjectorTest` (C06 obligations reach the projector and are applied; C07 both
+minimizers applied; C08 missing handler refuses without downgrade; C09 inspection exception
+fails closed; C10 unsupported content refused under mandatory minimization; C11 canonical
+input not modified in place; C12 projected request bound to the selected deployment) and
+`ProviderInputReleaseTest` (release refusals and obligation preservation). A permissive or
+empty PAC result cannot override these refusals.
 
-### Track D — actual runtime enforcement (13 sync + 3 streaming tests)
+### Track D — actual runtime enforcement (15 sync + 4 streaming tests)
 
 `tramai-engine` `PolicyRuntimeEnforcementTest` and `PolicyStreamingRuntimeEnforcementTest`. Every
 transport test verifies provider invocation counts and actual request contents.
@@ -144,16 +151,23 @@ transport test verifies provider invocation counts and actual request contents.
 | D05 | Retry re-enters release/projection boundary | re-evaluated per attempt |
 | D06 | Fallback evaluates fallback deployment independently | fallback received its own evaluation |
 | D07 | Fallback deployment denied by PAC | zero calls to both providers |
+| D08 | Independently permitted fallback receives its own projected request | fallback projection applied its own obligation |
 | D09 | Projected request not reused across deployments | denied deployment never receives a projection |
+| D10 | Invalid binding cannot silently enable a raw invocation | PolicyBindingException at construction |
 | D11 | Existing non-PAC configuration retains prior behaviour | unchanged |
 | D12 | Engine configuration carries adapter and minimizers | carried through existing path |
 
 ### Track E — existing evidence contract
 
-`PolicyRuntimeEnforcementTest` E01/E03 at the transport gate: PAC denial produces the existing
-DENIED outcome with MISSING_RELEASE_POLICY; neutral PAC preserves RAW_PERMITTED. No raw input,
-policy literals or resolved fact values enter evidence (E06). No PAC-specific attribution is
-claimed beyond the existing fields (E07).
+`PolicyRuntimeEnforcementTest` at the transport gate: E01 PAC denial produces the existing
+DENIED outcome with MISSING_RELEASE_POLICY; E02 successful PAC minimization produces
+MINIMIZED with the correct redaction count; E03 neutral PAC preserves RAW_PERMITTED; E04
+projection refusal (missing handler) produces the existing refusal evidence.
+`PolicyStreamingRuntimeEnforcementTest` E05 proves streaming denial evidence records the
+selected deployment, run and attempt identity. Retry and fallback evidence per evaluated
+attempt and deployment is proven by the existing `ProviderInputReleaseEvidenceTest`. E06:
+no raw input, policy literals or resolved fact values enter evidence (asserted in E01/E02/E04/E05).
+E07: no PAC-specific attribution is claimed beyond the existing fields.
 
 ## 5. End-to-end acceptance workload
 

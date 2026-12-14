@@ -407,4 +407,40 @@ class PolicyStreamingRuntimeEnforcementTest {
             )
         }
     }
+
+    // ── E05 (streaming): denial evidence records the selected deployment and attempt ────
+
+    @Test
+    fun `E05 streaming denial records evidence for the selected deployment and attempt`() {
+        runBlocking {
+            val provider = RecordingStreamProvider("openai")
+            val recorded = mutableListOf<dev.tramai.engine.provider.ProviderInputReleaseEvidence>()
+            val configured =
+                routing().withMinimization(
+                    minimizationPolicy =
+                        adapter(
+                            denyDeploymentPolicy("eu-prod"),
+                            ProviderMinimizationPolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                        ),
+                    minimizers = allMinimizers(),
+                )
+            val governance =
+                ProviderGovernanceConfiguration.from(configured)!!.apply {
+                    releaseEvidenceRecorder =
+                        dev.tramai.engine.provider
+                            .ProviderInputReleaseEvidenceRecorder { recorded.add(it) }
+                }
+            val coord = coordinator(plan(provider), governance)
+
+            val chunks = runCatching { coord.execute(streamRequest()).toList() }
+            assertTrue(chunks.isFailure)
+            assertEquals(0, provider.streamRequests.size)
+            val ev = recorded.single()
+            assertEquals(dev.tramai.engine.provider.ProviderInputReleaseOutcome.DENIED, ev.outcome)
+            assertEquals("MISSING_RELEASE_POLICY", ev.reasonCode)
+            assertEquals("eu-prod", ev.selectedDeploymentId)
+            assertEquals("run-1", ev.runId)
+            assertFalse(ev.toString().contains("pii-canary"))
+        }
+    }
 }

@@ -672,6 +672,98 @@ class PolicyRuntimeEnforcementTest {
         }
     }
 
+    /** A minimization policy that adds REDACT_PII only for the named deployment. */
+    private fun deploymentScopedPiiPolicy(deploymentId: String) =
+        policy(policyIdentity()) {
+            rule(
+                "r-scoped-pii",
+                ProviderInputRuntimeSchema.boundary.value,
+                dev.tramai.policy.dsl.eq(
+                    factRef(
+                        ProviderInputRuntimeSchema.factDeploymentId.value,
+                        dev.tramai.policy.schema.StringPolicyType.STRING,
+                    ),
+                    literal(deploymentId, dev.tramai.policy.schema.StringPolicyType.STRING),
+                ),
+            ) {
+                requireMinimization {
+                    obligation(
+                        ProviderInputRuntimeSchema.obligationRedactPii.value,
+                        ProviderInputRuntimeSchema.capabilityRedactPii.id.value,
+                    )
+                }
+            }
+        }
+
+    // ── D08: an independently permitted fallback receives its own projected request ─────
+
+    @Test
+    fun `D08 independently permitted fallback receives its own projected request`() {
+        runBlocking {
+            // The primary is permitted but adds no obligations (raw); the fallback deployment is
+            // independently permitted WITH a PAC-added obligation. The fallback must receive its
+            // own correctly projected request, not the primary's raw request.
+            val primary = RecordingProvider("openai") { throw ProviderException("primary down", retryable = true) }
+            val fallback = RecordingProvider("anthropic") { ModelResponse("ok") }
+            val fallbackDeployment =
+                ProviderDeployment(
+                    "fb-eu",
+                    "anthropic",
+                    NamedTrustZone(TrustZoneName("fb-eu"), ProviderTrustZone.EU_CLOUD),
+                )
+            val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+            val configured =
+                routing(euDeployment, fallbackDeployment).withMinimization(
+                    minimizationPolicy =
+                        adapter(
+                            // Adds REDACT_PII only for the fallback deployment id.
+                            deploymentScopedPiiPolicy("fb-eu"),
+                            basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                        ),
+                    minimizers = allMinimizers(),
+                )
+            val plan =
+                ProviderRoutingPlan
+                    .builder()
+                    .provider("openai", primary)
+                    .provider("anthropic", fallback)
+                    .model("logical-model", "openai")
+                    .fallbackProvider("logical-model", "anthropic")
+                    .defaultProvider("openai")
+                    .build()
+            val coord =
+                syncCoordinator(
+                    plan,
+                    governance(configured),
+                    ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+                )
+
+            coord.execute(
+                syncRequest(messages = listOf(Message.text("user pii-canary"))),
+            )
+            assertEquals(1, primary.requests.size)
+            assertEquals(1, fallback.requests.size)
+            // The primary crossed raw (no obligation matched it); the fallback's request was
+            // projected with its own PAC-added obligation.
+            assertTrue(
+                primary.requests
+                    .single()
+                    .messages
+                    .last()
+                    .content
+                    .contains("pii-canary"),
+            )
+            val fallbackContent =
+                fallback.requests
+                    .single()
+                    .messages
+                    .last()
+                    .content
+            assertEquals("user [REDACTED]", fallbackContent)
+            assertFalse(fallbackContent.contains("pii-canary"))
+        }
+    }
+
     // ── D12: the engine configuration carries the adapter through the existing path ─────
 
     @Test
@@ -898,5 +990,193 @@ class PolicyRuntimeEnforcementTest {
         )
         val ev = recorded.single()
         assertEquals(ProviderInputReleaseOutcome.RAW_PERMITTED, ev.outcome)
+    }
+
+    // ── C02: missing workload zone or classification refuses before the adapter ─────────
+
+    @Test
+    fun `C02 missing workload zone or classification refuses before the adapter`() {
+        // The release authority refuses a missing workload zone or classification before the
+        // minimization policy (and therefore the adapter) is invoked. A policy that would permit
+        // everything if reached cannot turn the missing inputs into a release.
+        val release =
+            dev.tramai.security.governance.ProviderInputRelease(
+                trustZonePolicy =
+                    dev.tramai.security.governance.TrustZonePolicy(
+                        setOf(ProviderTrustZone.LOCAL to ProviderTrustZone.EU_CLOUD),
+                    ),
+                rules =
+                    mapOf(
+                        DataClassification.INTERNAL to
+                            ClassificationRoutingRule(
+                                allowedZones = setOf(ProviderTrustZone.LOCAL, ProviderTrustZone.EU_CLOUD),
+                                allowedFallbackZones = emptySet(),
+                            ),
+                    ),
+                minimizationPolicy =
+                    adapter(
+                        piiMinimizationPolicy(),
+                        basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                    ),
+            )
+        val missingZone =
+            release.decide(
+                workloadZone = null,
+                classification = DataClassification.INTERNAL,
+                deployment = euDeployment,
+                expectedDeploymentId = euDeployment.deploymentId,
+            )
+        assertTrue(missingZone is dev.tramai.security.governance.ProviderInputReleaseDecision.Deny)
+        assertEquals(
+            dev.tramai.security.governance.ReleaseRefusal.MISSING_RELEASE_POLICY,
+            (missingZone as dev.tramai.security.governance.ProviderInputReleaseDecision.Deny).refusal,
+        )
+        val missingClassification =
+            release.decide(
+                workloadZone = ProviderTrustZone.LOCAL,
+                classification = null,
+                deployment = euDeployment,
+                expectedDeploymentId = euDeployment.deploymentId,
+            )
+        assertTrue(
+            missingClassification is dev.tramai.security.governance.ProviderInputReleaseDecision.Deny,
+        )
+        assertEquals(
+            dev.tramai.security.governance.ReleaseRefusal.MISSING_RELEASE_POLICY,
+            (missingClassification as dev.tramai.security.governance.ProviderInputReleaseDecision.Deny)
+                .refusal,
+        )
+    }
+
+    // ── C05: a permissive PAC result cannot override an existing release refusal ─────────
+
+    @Test
+    fun `C05 permissive PAC result cannot override an existing release refusal`() {
+        // The adapter contributes restrictions only. Here the PAC side is fully permissive and
+        // the base is RawPermitted, yet the existing trust-zone rule still refuses; the refusal
+        // is preserved and the provider transport never happens.
+        val gate =
+            ProviderInputTransportGate(
+                governance(
+                    routing(euDeployment).withMinimization(
+                        minimizationPolicy =
+                            adapter(
+                                // Neutral: adds nothing, removes nothing.
+                                denyDeploymentPolicy("nonexistent-deployment"),
+                                basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                            ),
+                        minimizers = allMinimizers(),
+                    ),
+                ),
+            )
+        // RESTRICTED is prohibited on the EU deployment's zone by the existing classification
+        // rule; a permissive PAC cannot override it.
+        assertThrows<ProviderInputReleaseException> {
+            gate.authorizeAndProject(
+                ModelRequest(model = "m", messages = listOf(Message.text("hello"))),
+                euDeployment,
+                DataClassification.RESTRICTED,
+                ProviderTrustZone.LOCAL,
+            )
+        }
+    }
+
+    // ── E02: successful PAC minimization records MINIMIZED with the redaction count ──────
+
+    @Test
+    fun `E02 successful minimization produces MINIMIZED evidence with correct redaction count`() {
+        val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+        val gate =
+            ProviderInputTransportGate(
+                governance(
+                    routing(euDeployment).withMinimization(
+                        minimizationPolicy =
+                            adapter(
+                                piiMinimizationPolicy(),
+                                basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                            ),
+                        minimizers = allMinimizers(),
+                    ),
+                ),
+                ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+            )
+        gate.authorizeAndProject(
+            ModelRequest(model = "m", messages = listOf(Message.text("user pii-canary"))),
+            euDeployment,
+            DataClassification.INTERNAL,
+            ProviderTrustZone.LOCAL,
+            ProviderInputReleaseCorrelation(run = governedRun, attempt = 0),
+        )
+        val ev = recorded.single()
+        assertEquals(ProviderInputReleaseOutcome.MINIMIZED, ev.outcome)
+        assertEquals(1, ev.redactionCount)
+        assertEquals("eu-prod", ev.selectedDeploymentId)
+        // E06: no raw input or policy literals in evidence.
+        assertFalse(ev.toString().contains("pii-canary"))
+    }
+
+    // ── E04: projection refusal produces the existing refusal evidence ──────────────────
+
+    @Test
+    fun `E04 projection refusal produces the existing refusal evidence`() {
+        val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+        // The adapter's capability view binds the full catalogue, but the governance
+        // minimizer registry here registers no handler; the existing projector refuses a
+        // missing handler and the gate records the existing refusal evidence.
+        val gate =
+            ProviderInputTransportGate(
+                governance(
+                    routing(euDeployment).withMinimization(
+                        minimizationPolicy =
+                            adapter(
+                                piiMinimizationPolicy(),
+                                basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                            ),
+                        minimizers = emptyMap(),
+                    ),
+                ),
+                ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+            )
+        assertThrows<ProviderInputReleaseException> {
+            gate.authorizeAndProject(
+                ModelRequest(model = "m", messages = listOf(Message.text("user pii-canary"))),
+                euDeployment,
+                DataClassification.INTERNAL,
+                ProviderTrustZone.LOCAL,
+                ProviderInputReleaseCorrelation(run = governedRun, attempt = 0),
+            )
+        }
+        val ev = recorded.single()
+        assertEquals(ProviderInputReleaseOutcome.DENIED, ev.outcome)
+        assertEquals("MISSING_OBLIGATION_HANDLER", ev.reasonCode)
+        // E06: no raw input in evidence.
+        assertFalse(ev.toString().contains("pii-canary"))
+    }
+
+    // ── D10: invalid binding cannot silently enable a raw provider invocation ───────────
+
+    @Test
+    fun `D10 invalid policy binding cannot silently enable a raw provider invocation`() {
+        // An explicitly selected PAC configuration whose policy cannot bind must fail loudly at
+        // construction; it must never fall back to the base policy and permit a raw invocation.
+        val invalid =
+            policy(policyIdentity()) {
+                rule(
+                    "r-unknown",
+                    ProviderInputRuntimeSchema.boundary.value,
+                    literal(true, dev.tramai.policy.schema.BooleanPolicyType.BOOLEAN),
+                ) {
+                    requireMinimization { obligation("unknown-obligation", "unknown-capability") }
+                }
+            }
+        assertThrows<dev.tramai.policy.runtime.PolicyBindingException> {
+            PolicyBackedProviderMinimizationPolicy(
+                basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                invalid,
+                scope,
+                allMinimizers(),
+                clock,
+            )
+        }
     }
 }
