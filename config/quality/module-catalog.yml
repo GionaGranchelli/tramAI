@@ -10,6 +10,7 @@ dependencyPolicies:
   example: { allowedLayers: [core-contracts, runtime-execution, governance-security, persistence, provider-adapters, framework-integrations, operations-observability, higher-capabilities, applications-examples, testing-support] }
   bom: { allowedLayers: [core-contracts, runtime-execution, governance-security, persistence, provider-adapters, framework-integrations, operations-observability, higher-capabilities, applications-examples, testing-support] }
   policy-foundation: { allowedLayers: [governance-security] }
+  policy-runtime: { allowedLayers: [governance-security] }
 
 # YAML merges keep each entry complete while making the shared module classifications auditable.
 entryDefaults:
@@ -272,6 +273,18 @@ modules:
     layer: governance-security
     publishability: internal
     apiStability: preview
+
+  - path: ":tramai-policy-runtime"
+    description: "Thin experimental adapter mapping validated provider-input policies onto the existing provider-input release path."
+    maturity: experimental
+    visibility: internal
+    owner: security
+    dependencyPolicy: policy-runtime
+    releaseInclusion: internal_only
+    rationale: "PAC-4 experimental provider-input runtime integration; excluded from 0.7 artifacts, publication and BOM."
+    layer: governance-security
+    publishability: internal
+    apiStability: experimental
 
   - path: ":tramai-rag"
     description: "RAG pipeline: document loading, chunking, retrieval, and context injection for Tramai."

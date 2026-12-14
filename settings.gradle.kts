@@ -24,6 +24,7 @@ include(
     "tramai-ollama",
     "tramai-platform",
     "tramai-policy",
+    "tramai-policy-runtime",
     "tramai-spring",
     "tramai-spring-core",
     "tramai-spring-provider-anthropic",

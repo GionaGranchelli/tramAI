@@ -1,7 +1,7 @@
 # PAC-4 — Provider-Input Runtime Integration Plan
 
-> **Status:** PLAN ONLY — not authorized for implementation. Requires explicit owner approval
-> before any runtime code is written.
+> **Status:** IMPLEMENTED under explicit owner authorization (PAC-4 task, this branch). The plan
+> below is the original planning record; §10 records the owner-approved decisions as implemented.
 > **Baseline:** qualified standalone Policy-as-Code development baseline, master `28b95774`
 > (PR #640, reviewed head `da4a3611`).
 > **Decision record:** [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md); integration
@@ -151,3 +151,86 @@ pre-transport boundaries, including:
   **unauthorized**.
 - Owner-controlled merge authorization: **preserved**; no autonomous merge.
 - No additional standalone qualification campaign unless a concrete regression is discovered.
+
+## 10. Owner-approved implementation decisions (PAC-4, implemented)
+
+The owner authorized PAC-4 implementation with the following decisions. They are recorded here and
+in [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md); the implementation follows them.
+
+### D01 — Adapter placement
+
+One new thin integration module `tramai-policy-runtime` (package `dev.tramai.policy.runtime`) is
+created, explicitly authorized as an exception to the earlier single-module standalone architecture.
+`tramai-policy` remains the single owner of policy expressions, schema, validation, evaluation and
+canonicalization. The adapter module owns only: host schema definition, authoritative runtime fact
+mapping, validation and immutable policy binding, obligation-to-minimization mapping, restrictive
+composition, and minimal explicit host configuration support.
+
+### D02 — Dependency direction
+
+`tramai-policy-runtime` depends on `tramai-policy` and `tramai-security` (which carries
+`tramai-core`). No production dependency is added from `tramai-engine`, `tramai-security` or
+`tramai-core` to `tramai-policy` or `tramai-policy-runtime`. The existing engine integration-test
+module uses a test-scoped dependency on the adapter only; it never enters production classpaths or
+published metadata. No dependency cycle is introduced. The standalone policy module retains zero
+production dependencies on other TramAI modules. The module is registered through the existing
+module catalogue (`config/quality/module-catalog.yml`) with a new `policy-runtime` dependency
+policy restricted to the `governance-security` layer.
+
+### D03 — Existing governance remains authoritative
+
+`PolicyEngine`, `PolicyDecision`, `PolicyContext`, `ProviderInputRelease`,
+`ProviderMinimizationPolicy`, `ProviderInputProjector` and `ProviderInputTransportGate` are not
+replaced, duplicated or versioned. The adapter is implemented against the existing
+`ProviderMinimizationPolicy` interface, which the engine already receives through existing host
+configuration. The adapter contributes restrictions only, never independent authorization.
+
+### D04 — Experimental refusal attribution
+
+The existing coarse runtime refusal reason is accepted for this experimental integration only.
+`MinimizationRequirement.MissingOrDenied` maps to `ReleaseRefusal.MISSING_RELEASE_POLICY`, so PAC
+denial, indeterminate evaluation and evaluation failure are indistinguishable from missing or
+incomplete minimization policy in the existing release evidence. No new refusal enums, evidence
+fields, telemetry channels or audit stores are introduced. No rule-level attribution or
+policy-digest-to-enforcement-outcome attribution is claimed. This is an explicitly accepted
+temporary limitation of the experimental integration, not an acceptance of incomplete production
+auditability. Before any future production integration or publication claim, the existing evidence
+contract must be evolved through a separately approved task.
+
+### D05 — Explicit opt-in and policy binding
+
+One immutable, validated policy per adapter instance. The host explicitly supplies the trusted
+scope and policy definition during configuration. The instance is bound to one exact policy scope,
+one exact provider-input boundary, one trusted schema identity, and one immutable policy revision
+and digest. No dynamic policy selection by tenant, user, request, provider or arbitrary context
+attribute. No automatic activation, global registry, service discovery, filesystem watcher, remote
+policy retrieval or runtime policy hot-reload.
+
+### D06 — Supported obligation mapping
+
+Only the existing parameterless minimization vocabulary is supported. Unsupported or parameterized
+obligations are rejected before binding; obligation arguments are never silently discarded. The
+policy evaluator continues to support typed obligation arguments independently; PAC-4 does not
+extend the existing runtime minimizer contract to consume them.
+
+### Fixed adapter schema identifiers and obligation mappings
+
+- Schema ID `tramai.provider-input`, revision `1`, boundary `provider-input-release`,
+  fact source `tramai.provider-input.runtime`.
+- Facts: `input.classification` (enum `tramai.data-classification`), `provider.deployment-id`
+  (string), `provider.trust-zone.name` (string), `provider.trust-zone.category` (enum
+  `tramai.provider-trust-zone`). All required; operators EQUAL / NOT_EQUAL / IN_SET only;
+  `FreshnessRequirement.None`.
+- Obligation catalogue (zero parameters, provider-input-release boundary only):
+  `redact-pii` → `tramai.minimization.redact-pii` → `REDACT_PII`;
+  `redact-secrets` → `tramai.minimization.redact-secrets` → `REDACT_SECRETS`;
+  `minimize-to-policy` → `tramai.minimization.minimize-to-policy` → `MINIMIZE_TO_POLICY`.
+- The schema digest comes from the existing canonicalization authority via `PolicySchemaFactory`;
+  no second schema-hashing mechanism exists.
+
+### Experimental attribution limitation (accepted)
+
+The runtime evidence cannot distinguish a PAC denial from a missing minimization policy, and
+carries no policy identity or matched-rule attribution. This limitation is accepted for the
+experimental integration and must be resolved through a separately approved evidence-contract
+evolution before any production or publication claim.

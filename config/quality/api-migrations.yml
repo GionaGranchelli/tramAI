@@ -223,3 +223,10 @@ migrations:
     targetVersion: "0.7.0"
     rationale: "Add scoped dashboard trace and bounded inspection support."
     migration: "Apply the documented JDBC telemetry migrations when using durable trace storage; existing inspection remains opt-in."
+
+  - module: ":tramai-policy-runtime"
+    fromSha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    toSha256: "5463cb5fdf6007a6d7ceac8e535bb30a476c0ca45900b02c64228660c6a7dc52"
+    targetVersion: "0.7.0"
+    rationale: "PAC-4 introduces the experimental tramai-policy-runtime adapter module (PAC-4-R1 adds the supported explicit installation path and the defensive captured minimizer accessor); this is its first committed API dump against the base branch, which has no dump for it."
+    migration: "Additive only; the module is internal-only and excluded from publication and the BOM. No downstream consumer action required."
