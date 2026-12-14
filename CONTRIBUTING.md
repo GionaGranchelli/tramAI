@@ -129,8 +129,11 @@ a filesystem with available inodes can be selected with `TMPDIR` and
 `-Djava.io.tmpdir`. Embedded PostgreSQL tests use that Java temporary directory
 for their Unix socket as well, so choose a short path: PostgreSQL appends a
 socket filename to the directory, and Unix domain socket paths have a strict
-platform length limit. A deeply nested temp directory can make the database
-fail to start even when it is writable.
+platform length limit. On Linux, a user-owned `/var/tmp/tramai-pg` is one
+example, if `/var/tmp` is writable and has free inodes. Keep the absolute
+directory path under roughly 90 bytes to leave room for PostgreSQL's socket
+filename; exact limits vary by platform. A deeply nested temp directory can
+make the database fail to start even when it is writable.
 
 If Mockito reports that Byte Buddy could not self-attach and the error names
 `/tmp/.java_pid...`, preload the cached `byte-buddy-agent` jar on Gradle test
