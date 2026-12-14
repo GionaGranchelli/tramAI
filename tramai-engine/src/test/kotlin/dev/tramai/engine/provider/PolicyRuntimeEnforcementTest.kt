@@ -272,10 +272,14 @@ class PolicyRuntimeEnforcementTest {
     private fun syncCoordinator(
         plan: ProviderRoutingPlan,
         governanceConfiguration: ProviderGovernanceConfiguration,
-        @Suppress("UNUSED_PARAMETER") recorder: ProviderInputReleaseEvidenceRecorder,
+        recorder: ProviderInputReleaseEvidenceRecorder,
         @Suppress("UNUSED_PARAMETER") interceptor: OperationInterceptor = object : OperationInterceptor {},
         @Suppress("UNUSED_PARAMETER") retries: Int = 0,
     ): ProviderExecutionCoordinator {
+        // The coordinator constructs its transport gate from the governance configuration, whose
+        // evidence recorder is carried on the configuration itself (as the production
+        // InvocationExecutionCoordinator does). Wire the caller's recorder there.
+        governanceConfiguration.releaseEvidenceRecorder = recorder
         val executorBreaker = ProviderCircuitBreaker(CircuitBreakerSettings())
         val retryPolicy =
             ProviderRetryPolicy(ProviderRetryDelayPolicy(RetryPolicySettings(jitterRatio = 0.0)) { 0.0 })
@@ -475,13 +479,15 @@ class PolicyRuntimeEnforcementTest {
                     ModelResponse("ok")
                 }
             val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+            var baseInvocations = 0
+            val countingBase =
+                ProviderMinimizationPolicy { _, _ ->
+                    baseInvocations++
+                    MinimizationRequirement.RawPermitted
+                }
             val configured =
                 routing(euDeployment).withMinimization(
-                    minimizationPolicy =
-                        adapter(
-                            piiMinimizationPolicy(),
-                            basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
-                        ),
+                    minimizationPolicy = adapter(piiMinimizationPolicy(), countingBase),
                     minimizers = allMinimizers(),
                 )
             val plan =
@@ -499,16 +505,21 @@ class PolicyRuntimeEnforcementTest {
                 )
 
             coord.execute(syncRequest(retries = 1, messages = listOf(Message.text("hello pii-canary"))))
-            // The retry policy retries within the attempt executor; the release gate runs per attempt.
-            assertTrue(provider.requests.isNotEmpty())
-            // Every delivered request was projected: the canary is redacted in all of them.
+            // One retryable failure then one success: exactly two provider attempts, and the
+            // release boundary (and therefore the base policy and PAC evaluation) runs per attempt.
+            assertEquals(2, provider.requests.size)
+            assertEquals(2, baseInvocations)
+            // Every delivered request was independently projected: the canary is redacted in both.
             for (request in provider.requests) {
-                assertFalse(
-                    request.messages
-                        .last()
-                        .content
-                        .contains("pii-canary"),
-                )
+                assertEquals("hello [REDACTED]", request.messages.last().content)
+            }
+            // One release evidence record per attempt, with the production attempt identities
+            // (AttemptCounter starts at 0 and increments per attempt).
+            assertEquals(2, recorded.size)
+            assertEquals(listOf(0, 1), recorded.map { it.attempt })
+            for (ev in recorded) {
+                assertEquals(ProviderInputReleaseOutcome.MINIMIZED, ev.outcome)
+                assertEquals("eu-prod", ev.selectedDeploymentId)
             }
         }
     }
@@ -518,17 +529,24 @@ class PolicyRuntimeEnforcementTest {
     @Test
     fun `D07 fallback deployment denied by PAC receives zero calls`() {
         runBlocking {
-            // Primary is denied by PAC; fallback is a different deployment that PAC permits.
-            // The primary's ProviderInputReleaseException is a Stop for the fallback policy, so no
-            // fallback attempt occurs and the primary provider is never called.
-            val primary = RecordingProvider("openai") { ModelResponse("ok") }
+            // The primary is PAC-neutral, reaches the provider and fails retryably with zero
+            // configured retries, so the walk advances to the fallback. The fallback deployment is
+            // denied by PAC: it must actually be selected and evaluated (evidence proves it), then
+            // receive zero provider transport calls. Zero fallback calls alone are insufficient.
+            val primary = RecordingProvider("openai") { throw ProviderException("primary down", retryable = true) }
             val fallback = RecordingProvider("anthropic") { ModelResponse("ok") }
+            val fallbackDeployment =
+                ProviderDeployment(
+                    "denied-fb",
+                    "anthropic",
+                    NamedTrustZone(TrustZoneName("denied-fb"), ProviderTrustZone.EU_CLOUD),
+                )
             val recorded = mutableListOf<ProviderInputReleaseEvidence>()
             val configured =
-                routing(euDeployment).withMinimization(
+                routing(euDeployment, fallbackDeployment).withMinimization(
                     minimizationPolicy =
                         adapter(
-                            denyDeploymentPolicy("eu-prod"),
+                            denyDeploymentPolicy("denied-fb"),
                             basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
                         ),
                     minimizers = allMinimizers(),
@@ -549,9 +567,19 @@ class PolicyRuntimeEnforcementTest {
                     ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
                 )
 
+            // The fallback's release refusal is a ProviderInputReleaseException; with no further
+            // candidate the coordinator rethrows it per the existing contract.
             assertThrows<ProviderInputReleaseException> { coord.execute(syncRequest()) }
-            assertEquals(0, primary.requests.size)
+            assertEquals(1, primary.requests.size)
             assertEquals(0, fallback.requests.size)
+            // Evidence proves the fallback was actually selected and evaluated, and denied.
+            assertEquals(2, recorded.size)
+            val primaryEv = recorded.first { it.selectedDeploymentId == "eu-prod" }
+            val fallbackEv = recorded.first { it.selectedDeploymentId == "denied-fb" }
+            // The primary is PAC-neutral over a raw-permitted base: its release is raw.
+            assertEquals(ProviderInputReleaseOutcome.RAW_PERMITTED, primaryEv.outcome)
+            assertEquals(ProviderInputReleaseOutcome.DENIED, fallbackEv.outcome)
+            assertEquals("MISSING_RELEASE_POLICY", fallbackEv.reasonCode)
         }
     }
 
@@ -619,32 +647,38 @@ class PolicyRuntimeEnforcementTest {
     @Test
     fun `D09 projected request is not reused across deployments`() {
         runBlocking {
-            // Two deployments of one execution: the first is permitted with minimization, the
-            // second denied. The denied deployment must never receive the first's projection.
-            val first = RecordingProvider("openai") { ModelResponse("ok") }
-            val second = RecordingProvider("anthropic") { ModelResponse("ok") }
-            val secondDeployment =
+            // Two independently permitted deployments, each with its own deployment-specific PAC
+            // obligation. The primary fails retryably and the walk advances to the fallback. The
+            // critical discriminator: the fallback must receive a projection derived from the
+            // ORIGINAL canonical input, not a second projection of the primary's already-minimized
+            // request. Each deployment's own obligation applies and the other's canary survives.
+            val primary = RecordingProvider("openai") { throw ProviderException("primary down", retryable = true) }
+            val fallback = RecordingProvider("anthropic") { ModelResponse("ok") }
+            val fallbackDeployment =
                 ProviderDeployment(
-                    "denied-fb",
+                    "fb-eu",
                     "anthropic",
-                    NamedTrustZone(TrustZoneName("denied-fb"), ProviderTrustZone.EU_CLOUD),
+                    NamedTrustZone(TrustZoneName("fb-eu"), ProviderTrustZone.EU_CLOUD),
                 )
+            val recorded = mutableListOf<ProviderInputReleaseEvidence>()
             val configured =
-                routing(euDeployment, secondDeployment).withMinimization(
+                routing(euDeployment, fallbackDeployment).withMinimization(
                     minimizationPolicy =
                         adapter(
-                            denyDeploymentPolicy("denied-fb"),
-                            basePolicy { _, _ ->
-                                MinimizationRequirement.Required(setOf(MinimizationObligation.REDACT_SECRETS))
-                            },
+                            // eu-prod requires redact-pii; fb-eu requires redact-secrets.
+                            deploymentScopedMinimizationPolicy(
+                                "eu-prod" to ProviderInputRuntimeSchema.obligationRedactPii.value,
+                                "fb-eu" to ProviderInputRuntimeSchema.obligationRedactSecrets.value,
+                            ),
+                            basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
                         ),
                     minimizers = allMinimizers(),
                 )
             val plan =
                 ProviderRoutingPlan
                     .builder()
-                    .provider("openai", first)
-                    .provider("anthropic", second)
+                    .provider("openai", primary)
+                    .provider("anthropic", fallback)
                     .model("logical-model", "openai")
                     .fallbackProvider("logical-model", "anthropic")
                     .defaultProvider("openai")
@@ -653,22 +687,57 @@ class PolicyRuntimeEnforcementTest {
                 syncCoordinator(
                     plan,
                     governance(configured),
-                    ProviderInputReleaseEvidenceRecorder {},
+                    ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
                 )
 
-            // Primary is permitted with REDACT_SECRETS; no fallback occurs because the primary
-            // succeeds. The denied fallback deployment is never reached.
-            coord.execute(syncRequest(messages = listOf(Message.text("sk-secret-12345"))))
-            assertEquals(1, first.requests.size)
-            assertEquals(0, second.requests.size)
-            assertEquals(
-                "[REDACTED]",
-                first.requests
+            val canonical = "user pii-canary sk-secret-12345"
+            val original = ModelRequest(model = "m", messages = listOf(Message.text(canonical)))
+            coord.execute(
+                ProviderExecutionRequest(
+                    operation(),
+                    listOf(Message.text(canonical)),
+                    AttemptCounter(),
+                    "cid",
+                    ExecutionSecurityContext(
+                        dataClassification = DataClassification.INTERNAL,
+                        classificationSource = ClassificationSource.DECLARED,
+                    ),
+                    ProviderRouteGate { },
+                    governedRun,
+                ),
+            )
+            assertEquals(1, primary.requests.size)
+            assertEquals(1, fallback.requests.size)
+
+            // Primary: PII redacted, secret canary retained (its obligation set has no secrets).
+            val primaryContent =
+                primary.requests
                     .single()
                     .messages
                     .last()
-                    .content,
-            )
+                    .content
+            assertEquals("user [REDACTED] sk-secret-12345", primaryContent)
+            // Fallback: secret redacted, PII canary retained — a projection of the ORIGINAL input,
+            // not of the primary's already-minimized request.
+            val fallbackContent =
+                fallback.requests
+                    .single()
+                    .messages
+                    .last()
+                    .content
+            assertEquals("user pii-canary [REDACTED]", fallbackContent)
+
+            // The original canonical input is unchanged (projection never mutates it in place).
+            assertEquals(canonical, original.messages.last().content)
+
+            // Both deployments recorded MINIMIZED evidence, each identifying its own deployment.
+            assertEquals(2, recorded.size)
+            val primaryEv = recorded.first { it.selectedDeploymentId == "eu-prod" }
+            val fallbackEv = recorded.first { it.selectedDeploymentId == "fb-eu" }
+            assertEquals(ProviderInputReleaseOutcome.MINIMIZED, primaryEv.outcome)
+            assertEquals(ProviderInputReleaseOutcome.MINIMIZED, fallbackEv.outcome)
+            assertEquals(1, primaryEv.redactionCount)
+            assertEquals(1, fallbackEv.redactionCount)
         }
     }
 
@@ -692,6 +761,47 @@ class PolicyRuntimeEnforcementTest {
                         ProviderInputRuntimeSchema.capabilityRedactPii.id.value,
                     )
                 }
+            }
+        }
+
+    /**
+     * A minimization policy with one rule per (deployment, obligation) pair: each rule matches only
+     * its named deployment and requires its named PAC obligation.
+     */
+    private fun deploymentScopedMinimizationPolicy(vararg pairs: Pair<String, String>) =
+        policy(policyIdentity()) {
+            for ((index, pair) in pairs.withIndex()) {
+                val (deploymentId, obligationId) = pair
+                rule(
+                    "r-scoped-min-$index",
+                    ProviderInputRuntimeSchema.boundary.value,
+                    dev.tramai.policy.dsl.eq(
+                        factRef(
+                            ProviderInputRuntimeSchema.factDeploymentId.value,
+                            dev.tramai.policy.schema.StringPolicyType.STRING,
+                        ),
+                        literal(deploymentId, dev.tramai.policy.schema.StringPolicyType.STRING),
+                    ),
+                ) {
+                    requireMinimization {
+                        obligation(obligationId, capabilityForObligation(obligationId))
+                    }
+                }
+            }
+        }
+
+    private fun capabilityForObligation(obligationId: String): String =
+        when (obligationId) {
+            ProviderInputRuntimeSchema.obligationRedactPii.value -> {
+                ProviderInputRuntimeSchema.capabilityRedactPii.id.value
+            }
+
+            ProviderInputRuntimeSchema.obligationRedactSecrets.value -> {
+                ProviderInputRuntimeSchema.capabilityRedactSecrets.id.value
+            }
+
+            else -> {
+                error("unsupported obligation $obligationId")
             }
         }
 

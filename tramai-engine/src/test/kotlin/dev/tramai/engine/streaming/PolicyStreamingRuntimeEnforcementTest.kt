@@ -354,12 +354,18 @@ class PolicyStreamingRuntimeEnforcementTest {
     fun `D04 streaming invocation with PAC obligation sends only projected request`() {
         runBlocking {
             val provider = RecordingStreamProvider("openai")
+            // The existing base requires REDACT_SECRETS and PAC adds REDACT_PII: both obligations
+            // must be enforced together on the streaming path.
             val configured =
                 routing().withMinimization(
                     minimizationPolicy =
                         adapter(
                             piiMinimizationPolicy(),
-                            ProviderMinimizationPolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                            ProviderMinimizationPolicy { _, _ ->
+                                MinimizationRequirement.Required(
+                                    setOf(MinimizationObligation.REDACT_SECRETS),
+                                )
+                            },
                         ),
                     minimizers = allMinimizers(),
                 )
@@ -372,10 +378,11 @@ class PolicyStreamingRuntimeEnforcementTest {
             assertEquals(1, provider.streamRequests.size)
             val sent = provider.streamRequests.single()
             val content = sent.messages.last().content
-            // The PAC-added REDACT_PII obligation is enforced by the existing projector: the
-            // canary is redacted before the provider sees the request. The secret canary is not
-            // part of this policy's obligation set, so it is not claimed redacted here.
+            // Both the existing and the PAC-added minimization transformations were applied:
+            // neither canary reaches the provider.
             assertFalse(content.contains("pii-canary"))
+            assertFalse(content.contains("sk-secret-12345"))
+            assertTrue(content.endsWith("input [REDACTED] and [REDACTED]"))
         }
     }
 
@@ -440,6 +447,9 @@ class PolicyStreamingRuntimeEnforcementTest {
             assertEquals("MISSING_RELEASE_POLICY", ev.reasonCode)
             assertEquals("eu-prod", ev.selectedDeploymentId)
             assertEquals("run-1", ev.runId)
+            // The streaming governed path supplies the production attempt identity through the
+            // same AttemptCounter mechanism as the synchronous path (StreamingGovernedWalk).
+            assertEquals(0, ev.attempt)
             assertFalse(ev.toString().contains("pii-canary"))
         }
     }
