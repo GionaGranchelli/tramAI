@@ -30,7 +30,7 @@ master commit before release approval.
 
 | Required behavior | Existing evidence | Campaign result |
 |---|---|---|
-| Clean external installation | No staged dashboard artifact or public coordinate; the owner decision for this campaign is to keep `tramai-dashboard` internal | **UNMET** — external Studio installation requires a future distribution-boundary decision and published dashboard artifact |
+| Clean external installation | No staged dashboard artifact or public coordinate; the owner decision for this campaign is to keep `tramai-dashboard` internal | **UNMET** — external Studio installation remains outside the chosen internal distribution boundary |
 | Start with the secured dashboard enabled | `DashboardControlPlaneReleaseProofE2ETest` starts the Spring dashboard under operator security and checks the bootstrap; uses project dependencies | **PARTIAL** — startup path exists, external install is unavailable |
 | Upgrade the prior supported database schema | Release proof applies the current migration set to an embedded database; it does not start from a populated prior-release schema | **UNMET** — no 0.6.0-to-0.7.0 JDBC schema upgrade smoke |
 | Execute a representative governed workflow | `KtconfReimbursementObservabilityIntegrationTest` runs the governed reimbursement workflow with attributed attempts | **PARTIAL** — source integration test, not staged consumer artifacts |
