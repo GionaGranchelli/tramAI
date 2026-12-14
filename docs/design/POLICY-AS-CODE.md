@@ -546,13 +546,15 @@ Critical invariants are that unknown or invalid nodes cannot authorize execution
 
 Qualification includes unit and contract tests, serialization round trips, property-based composition and determinism tests, malformed-input and resource-bound tests, existing runtime regressions, adversarial enforcement tests, mutation tests for critical security discriminators, dependency-boundary verification and zero-egress qualification. Behavioral evidence matters more than counts or coverage percentages.
 
-## 23. Parallel development plan
+## 23. Historical parallel development plan
 
-Policy-as-Code is developed on an independent track and integrated through the 0.8 release track. It does not expand the 0.7 release cut or become a 0.7 release blocker. PAC-0 establishes shared contracts before parallel implementation tracks begin. The standalone module can then be developed and tested without runtime integration. Integration follows the 0.8 governance roadmap and existing architecture/change policy.
+This section records the development plan before implementation began. PAC-0 through PAC-4 have since been executed and closed with distinct dispositions; their current status and evidence are recorded in [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md) and the [PAC-3](POLICY-AS-CODE-PAC-3-QUALIFICATION-REPORT.md) and [PAC-4](POLICY-AS-CODE-PAC-4-QUALIFICATION-REPORT.md) qualification reports. The 0.7 release scope remains unchanged. PAC-5 is not authorized.
 
-The first implementation slice should establish the module boundary, canonical immutable model, schema/type validation, a bounded foundation evaluator, structured diagnostics, one portable codec after round-trip proof, and behavioral/adversarial tests. Advanced aggregation, custom functions, managed activation, broad approval policy productization and dashboard authoring remain scenario-driven follow-up work.
+The original first implementation slice proposed the module boundary, canonical immutable model, schema/type validation, bounded evaluator, structured diagnostics, a portable codec after round-trip proof, and behavioral/adversarial tests. The plan's proposed follow-up work included advanced aggregation, custom functions, managed activation, broad approval policy productization and dashboard authoring; these remain deferred or unsupported where the closure records say so.
 
-### PAC milestones
+### Original PAC milestone plan
+
+The following bullets preserve the planned sequence and authorization boundaries; they are not current status labels.
 
 - **PAC-0 — Baseline and contract definition:** Inventory vocabulary, facts, policy SPIs, composition, approvals and enforcement capabilities. Define the scenario corpus, module boundary, preview API scope and ownership. Deliver an ADR, canonical model and expression semantics specifications, integration contract and scenario corpus.
 - **PAC-1 — Module bootstrap and canonical model:** Add one Gradle module using existing conventions. Implement immutable definitions, rule identities, expression nodes, constraint descriptors and schema types. Verify no production dependencies on other TramAI modules.
@@ -561,27 +563,29 @@ The first implementation slice should establish the module boundary, canonical i
 - **PAC-4 — Native provider-input integration:** Separately authorize the adapter to the existing provider-input boundary. Prove policy denial and minimization accumulation, qualify synchronous and streaming paths, retries and provider-changing fallback, and preserve P0-A invariants. PAC-4 is not implied by PAC-1 through PAC-3 approval.
 - **PAC-5 — Governance planning and advanced expressions:** Expand according to the scenario corpus and add boundaries only when enforcement contracts exist. Avoid speculative generalized runtime infrastructure.
 
-## 24. Minimum viable implementation
+## 24. Historical minimum viable scope
 
-The first production-oriented roadmap spans PAC-1 through PAC-4: one Gradle module, immutable canonical definitions, typed fact references, a closed Boolean/comparison/membership expression catalog, Kotlin DSL, schema and validation, deterministic evaluation, constraint output and safe diagnostics, one experimental codec, conformance tests and one existing provider-input integration. Each milestone requires its own authorization and verification. PAC-1 approval alone authorizes only module bootstrap and canonical model; PAC-2/PAC-3 and PAC-4 remain separately reviewed. Advanced aggregation, custom functions, generic external obligation orchestration and managed activation are not prerequisites.
+This was the proposed minimum implementation scope for the initial 0.8 track. PAC-1 through PAC-4 implementation, authorization and qualification are now recorded in the milestone sections of [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md). The exact supported subset, evidence and remaining limits are defined by the [PAC-3](POLICY-AS-CODE-PAC-3-QUALIFICATION-REPORT.md) and [PAC-4](POLICY-AS-CODE-PAC-4-QUALIFICATION-REPORT.md) reports. Advanced aggregation, custom functions, generic external obligation orchestration and managed activation remain deferred or unsupported; this historical scope does not authorize them.
 
 ## 25. Explicit non-goals
 
 The initial implementation does not add a separate repository, more policy modules, a policy microservice, a second runtime governance engine, a custom external language, YAML authoring, arbitrary executable Kotlin policies, a generic enterprise rules engine, ontology or knowledge-graph platform, generic distributed transaction manager, new approval or audit subsystem, policy dashboard, or managed distributed activation platform.
 
-## 26. Definition of done
+## 26. Qualification criteria and status
 
-The implementation is complete only when policy can be authored with the Kotlin DSL, validated without executing governed operations, serialized and reconstructed without semantic change, and evaluated deterministically for identical trusted facts. Invalid, unknown or incomplete mandatory input fails closed. The module is testable independently of TramAI runtime. TramAI consumes constraints through an existing governance integration that cannot weaken provider-input restrictions. Synchronous and streaming enforcement prevents unauthorized provider transport. Provenance and enforcement claims are accurate in the supported evidence profile. Existing release and maintainability gates remain intact, and no unsupported runtime capability is advertised as enforced. Standalone qualification and native integration are separate milestones. Passing the former does not prove the latter.
+The criteria below were established before implementation. PAC-3 and PAC-4 have separate closure records; those reports define which supported capabilities were qualified and where evidence stops. The list is not a blanket claim that every proposed capability or production-readiness criterion has passed.
+
+Policy authoring, validation, serialization/reconstruction and deterministic evaluation are addressed by standalone qualification. Runtime constraint consumption through the existing governance boundary is addressed separately by PAC-4. Invalid, unknown or incomplete mandatory input must fail closed; existing provider-input restrictions must not be weakened; provenance and enforcement claims must match the supported evidence profile; and unsupported capabilities must not be advertised as enforced. PAC-3 closure does not stand in for PAC-4 closure, and neither closure authorizes production readiness or publication.
 
 The policy model states what must be true. The evaluator identifies applicable constraints. The runtime PDP decides what is permitted. The runtime PEP enforces requirements. Evidence records what can be demonstrated.
 
 ## 27. Architectural outcome
 
-The design proposals in this section describe intended later stages at the time they were written. PAC-2/PAC-3 subsequently implemented and qualified the standalone DSL, validation, evaluation, codec and conformance behavior; PAC-4 implemented and qualified the provider-input integration. Generic obligation orchestration, custom functions, dynamic activation, multi-tenant selection and policy-specific audit attribution remain unsupported or deferred as documented in the PAC-4 qualification report. Any future integration must verify current evidence contracts before making provenance claims.
+Sections 23–26 preserve the preimplementation plan, proposed scope and qualification criteria. PAC-2/PAC-3 subsequently implemented and qualified the standalone DSL, validation, evaluation, codec and conformance behavior; PAC-4 implemented and qualified the experimental provider-input integration. Generic obligation orchestration, custom functions, dynamic activation, multi-tenant selection and policy-specific audit attribution remain unsupported or deferred as documented in the PAC-4 qualification report. Any future integration must verify current evidence contracts before making provenance claims.
 
-### Additional architecture acceptance criteria
+### Architectural invariants for future changes
 
-Before implementation is treated as conforming to this design, verify that:
+The following invariants remain normative. The PAC-3 and PAC-4 reports define the scope of existing qualification; this checklist by itself does not claim that every proposed capability has been implemented or qualified.
 
 - `tramai-policy` has no production dependency on other TramAI runtime modules.
 - Evaluation is deterministic for the same validated policy, schema, function set and fact snapshot.
