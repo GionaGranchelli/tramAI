@@ -2,7 +2,7 @@
 
 | Property | Value |
 |---|---|
-| Status | PAC-0 accepted; PAC-1 module/model authorized; later milestones separately gated |
+| Status | PAC-0 accepted, PAC-1 delivered, PAC-2 experimental, PAC-3 qualified standalone, PAC-4 qualified experimental integration; all five stages closed |
 | Module | `tramai-policy` |
 | Repository | Existing TramAI monorepo |
 | Implementation language | Kotlin / JVM |
@@ -24,7 +24,7 @@ These accepted contracts define the architecture and PAC-1 boundary. They do not
 
 The 0.8 target is a candidate integration track. The authoritative 0.8 roadmap remains the release-scope authority.
 
-The accepted implementation boundary is staged: PAC-1 bootstraps the standalone module and canonical model; PAC-2/PAC-3 add DSL, validation, evaluator, preview codec and standalone qualification; PAC-4 is separately authorized runtime integration. The [PAC-1 boundary](POLICY-AS-CODE-PAC-1-BOUNDARY.md) fixes the first milestone and defers the rest.
+The campaign stages PAC-0 through PAC-4 are closed with distinct dispositions: PAC-0 contract acceptance, PAC-1 canonical model/module delivery, PAC-2 experimental library baseline, PAC-3 qualified standalone library and PAC-4 qualified experimental provider-input integration. These records do not authorize production readiness, stable artifact compatibility, publication, dynamic policy activation, multi-tenant policy selection or PAC-5. See the [PAC-4 qualification report](POLICY-AS-CODE-PAC-4-QUALIFICATION-REPORT.md) and [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md) for evidence and limits. The [PAC-1 boundary](POLICY-AS-CODE-PAC-1-BOUNDARY.md) remains the historical scope record for the initial implementation.
 
 ## 1. Executive decision
 
@@ -577,7 +577,7 @@ The policy model states what must be true. The evaluator identifies applicable c
 
 ## 27. Architectural outcome
 
-Beyond the accepted PAC-1 boundary, later design stages propose 0.8 runtime integration, provisional JSON encoding subject to expressiveness qualification, provider-input release as the initial enforcement integration, and deferral of generic obligation orchestration and custom functions until justified. These remain unimplemented and separately gated. A repository-wide SPI inventory, compilation of illustrative contracts and runtime implementation are separate work. Any integration must verify current evidence contracts before making provenance claims.
+The design proposals in this section describe intended later stages at the time they were written. PAC-2/PAC-3 subsequently implemented and qualified the standalone DSL, validation, evaluation, codec and conformance behavior; PAC-4 implemented and qualified the provider-input integration. Generic obligation orchestration, custom functions, dynamic activation, multi-tenant selection and policy-specific audit attribution remain unsupported or deferred as documented in the PAC-4 qualification report. Any future integration must verify current evidence contracts before making provenance claims.
 
 ### Additional architecture acceptance criteria
 
