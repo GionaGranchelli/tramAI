@@ -298,13 +298,26 @@ PAC-5 or other implementation milestone is authorized by this closure.
 
 ### Post-merge master verification note (disclosed)
 
-The PAC-4 merge commit `6c1c6842` and the closure commit `0ce0438d` both pass every CI job except
-`contract-tests (static-analysis)`, which fails deterministically (25 tests, 15 failed) on every
-attempt. This failure is **pre-existing master breakage introduced by PR #644 (`c06d887f`)**: the
-same job failed at the pristine base `c06d887f` before the PAC-4 merge landed, and the failure is a
-Kotlin 2.3.0 embedded-Kotlin compiler back-end crash in the untouched `build-logic/` tree
-(`Unsupported Kotlin plugin version` / `Couldn't transform method node`). It is reproduced locally at
-the same tree and is unrelated to any PAC-4-touched file. The `tests` job failure observed on the
-first merge attempt was a transient Maven Central resolution error (`spring-boot-starter-test`
-version empty, `ReserveCacheError`) and passed on rerun. Neither failure originates from the PAC-4
-change; both are disclosed here rather than silently absorbed.
+The PAC-4 merge commit `6c1c6842` and the closure commits pass every CI job except
+`contract-tests (static-analysis)`, which fails (25 tests, 15 failed) on every executed run. This
+is **not attributable to the PAC-4 change**, and the earlier attribution of it to PR #644 is
+**withdrawn** — that claim was not supported by the evidence:
+
+- VERIFIED: the PAC-4 diff touches no `build-logic/` file, and the failure reproduces at
+  `c06d887f`, which predates the PAC-4 merge. PR #644's diff also does not touch `build-logic/`
+  (it changed CHANGELOG, `api-migrations.yml` rationale/migration text, docs and
+  `examples/spring` test support).
+- VERIFIED: the job is green only when `:build-logic:test` is served `FROM-CACHE` (a replay of an
+  older passing result) or on the single executed run at `5c857229`; every executed run from
+  `c06d887f` onward is red. The failure is build-cache/environment dependent.
+- VERIFIED: the failure does not reproduce in the local environment — the full
+  `StaticAnalysis*Test` suite passes (25/25) under JDK 25, and the p0-a gate scenario passes in a
+  clean worktree. The local "Kotlin 2.3.0 back-end crash" observed earlier was a stale Kotlin
+  compile daemon under JDK 21 and does not match the CI failure mode.
+- UNRESOLVED: the definitive CI-side root cause. The test assertion truncates the worktree gate
+  output, hiding the actual gate error, so the failing reason is not yet established. It requires a
+  CI-side investigation and is unrelated to PAC-4.
+
+The `tests` job failure observed on the first merge attempt was a transient Maven Central resolution
+error (`spring-boot-starter-test` version empty, `ReserveCacheError`) and passed on rerun. Neither
+failure originates from the PAC-4 change; both are disclosed here rather than silently absorbed.
