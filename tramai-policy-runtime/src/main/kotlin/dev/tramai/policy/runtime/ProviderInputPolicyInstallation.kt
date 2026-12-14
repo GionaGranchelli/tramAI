@@ -54,12 +54,12 @@ public fun installProviderInputPolicy(
     require(routing.allowedZonePairs.isNotEmpty()) {
         "installProviderInputPolicy: governed routing requires explicit allowed-zone pairs"
     }
-    // Constructing the adapter validates the policy against the captured registry; a binding that
-    // cannot succeed throws before the configuration is modified.
+    // Constructing the adapter validates the policy against the captured minimizer map; a binding
+    // that cannot succeed throws before the configuration is modified.
     val adapter =
         PolicyBackedProviderMinimizationPolicy(base, definition, scope, minimizers, clock)
     return routing.withMinimization(
         minimizationPolicy = adapter,
-        minimizers = adapter.minimizerRegistry,
+        minimizers = adapter.minimizers,
     )
 }
