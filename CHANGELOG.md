@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Studio 3.0 release-readiness documentation.** Clarify that the secured
+  control-plane and dashboard are separate integration concerns, record the
+  Runs Explorer bounds and evidence attribution requirements, and correct the
+  reconstruction consumer migration guidance for `Unavailable` and the new
+  scoped-provenance limitation. Studio's dashboard module remains internal;
+  this entry does not announce an externally installable dashboard artifact.
+
 ## 0.6.0 - 2026-09-06
 
 ### Added

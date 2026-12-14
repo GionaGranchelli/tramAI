@@ -44,8 +44,11 @@ import dev.tramai.core.observation.attempt.AttemptHistory
 import dev.tramai.core.observation.attempt.AttemptObservationStore
 import dev.tramai.core.observation.attempt.AttemptOutcome
 import dev.tramai.core.observation.attempt.AttemptProvenance
+import dev.tramai.core.observation.attempt.InMemoryTracePayloadStore
 import dev.tramai.core.observation.attempt.ModelAttemptObservation
+import dev.tramai.core.observation.attempt.TracePayloadStore
 import dev.tramai.core.operator.ActorIdentityDigest
+import dev.tramai.core.operator.OperatorCapability
 import dev.tramai.core.provider.ModelProvider
 import dev.tramai.dashboard.DashboardAutoConfiguration
 import dev.tramai.orchestration.JdbcWorkflowCheckpointStore
@@ -92,6 +95,7 @@ import dev.tramai.spring.sovereign.ops.outbox.SovereignOpsAuditOutboxStore
 import dev.tramai.spring.sovereign.ops.rest.ApprovalControlPlaneRestAutoConfiguration
 import dev.tramai.spring.sovereign.ops.rest.ApproveDenyRequest
 import dev.tramai.spring.sovereign.ops.rest.CancelWorkflowRunRequest
+import dev.tramai.spring.sovereign.ops.rest.TracePayloadDisclosurePolicy
 import dev.tramai.spring.sovereign.ops.rest.security.OperatorAuthenticationAutoConfiguration
 import dev.tramai.spring.sovereign.ops.rest.security.OperatorAuthenticationDependencyCheckAutoConfiguration
 import dev.tramai.spring.sovereign.persistence.jdbc.SovereignJdbcPersistenceAutoConfiguration
@@ -259,7 +263,7 @@ class DashboardControlPlaneReleaseProofE2ETest {
             val auditBefore = countRows(dataSource, "SELECT COUNT(*) FROM audit_events")
             executeGovernedRouteAndRecordObservation(ctx, governedRunId)
             assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_events")).isGreaterThan(auditBefore)
-            verifyObservationAndSideEffectFreeReconstruction(mockMvc, dataSource, governedRunId)
+            verifyObservationAndSideEffectFreeReconstruction(ctx, mockMvc, dataSource, governedRunId)
         }
     }
 
@@ -364,6 +368,7 @@ class DashboardControlPlaneReleaseProofE2ETest {
     }
 
     private fun verifyObservationAndSideEffectFreeReconstruction(
+        ctx: WebApplicationContext,
         mockMvc: MockMvc,
         dataSource: DataSource,
         governedRunId: String,
@@ -413,6 +418,18 @@ class DashboardControlPlaneReleaseProofE2ETest {
             }
         assertThat(reconBodies[1]).isEqualTo(reconBodies[0])
         assertThat(reconBodies[0]).contains("HISTORICAL_CONFIGURATION_SCOPE_UNAVAILABLE")
+        HostOwnedPayloadDisclosureProof.verify(
+            HostOwnedPayloadDisclosureInput(
+                ctx = ctx,
+                mockMvc = mockMvc,
+                workflowRunId = governedRunId,
+                scopeQuery = scopeQuery,
+                governanceReaderToken = readerToken,
+                payloadInspectorToken =
+                    mintJwt("payload-inspector", listOf("governance-reader", "payload-inspector")),
+                deploymentIdentity = deploymentIdentity(),
+            ),
+        )
         assertThat(localCounter.get()).isEqualTo(1)
         assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_events")).isEqualTo(auditBefore)
         assertThat(countRows(dataSource, "SELECT COUNT(*) FROM audit_outbox")).isEqualTo(outboxBefore)
@@ -783,6 +800,7 @@ class DashboardControlPlaneReleaseProofE2ETest {
                 "tramai.sovereign.ops.mutations-enabled=true",
                 "tramai.sovereign.ops.resume-enabled=true",
                 "tramai.sovereign.ops.rest-control-plane-enabled=true",
+                "tramai.sovereign.ops.trace-payloads.enabled=true",
                 "tramai.sovereign.ops.security.enabled=true",
                 "tramai.sovereign.ops.security.issuer=$ISSUER",
                 "tramai.sovereign.ops.security.audience=$AUDIENCE",
@@ -791,6 +809,8 @@ class DashboardControlPlaneReleaseProofE2ETest {
                 "tramai.sovereign.ops.security.role-claim=roles",
                 "tramai.sovereign.ops.security.role-mappings.approval-reviewer=decide-approval",
                 "tramai.sovereign.ops.security.role-mappings.governance-reader=inspect-governance",
+                "tramai.sovereign.ops.security.role-mappings.payload-inspector[0]=inspect-governance",
+                "tramai.sovereign.ops.security.role-mappings.payload-inspector[1]=inspect-payload",
                 "tramai.sovereign.ops.security.role-mappings.workflow-canceller=cancel-workflow",
                 "tramai.sovereign.ops.security.approver-role-mappings.approval-reviewer=claim-reviewer",
                 "tramai.sovereign.ops.security.approver-role-mappings.workflow-canceller=triage-admin",
@@ -840,6 +860,18 @@ class DashboardControlPlaneReleaseProofE2ETest {
 
         @Bean
         fun clock(): Clock = Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneOffset.UTC)
+
+        @Bean
+        fun tracePayloadStore(): TracePayloadStore = InMemoryTracePayloadStore()
+
+        @Bean
+        fun tracePayloadDisclosurePolicy(): TracePayloadDisclosurePolicy =
+            TracePayloadDisclosurePolicy { operator, record ->
+                record.payload.takeIf {
+                    operator.subject == "payload-inspector" &&
+                        OperatorCapability.INSPECT_PAYLOAD in operator.capabilities
+                }
+            }
 
         @Bean
         fun localProvider(): ModelProvider = CountingProvider(LOCAL_PROVIDER, localCounter)

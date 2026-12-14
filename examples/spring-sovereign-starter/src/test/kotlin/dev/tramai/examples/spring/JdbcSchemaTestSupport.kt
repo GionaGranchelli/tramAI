@@ -6,7 +6,7 @@ import javax.sql.DataSource
 
 /**
  * Test-only support for applying TramAI JDBC schema migrations to a
- * Testcontainers-managed PostgreSQL database.
+ * PostgreSQL test database.
  *
  * Reads the SQL migration resources from `tramai-persistence-jdbc` and
  * executes their statements sequentially in one transaction per resource
@@ -40,7 +40,26 @@ object JdbcSchemaTestSupport {
      * @throws IllegalStateException if any migration fails.
      */
     fun applyMigrations(dataSource: DataSource) {
-        for (resource in MIGRATION_RESOURCES) {
+        applyMigrations(dataSource, fromVersion = 1, throughVersion = MIGRATION_RESOURCES.size)
+    }
+
+    /**
+     * Applies an inclusive migration range. This allows release qualification
+     * to construct the prior released schema before exercising an upgrade.
+     */
+    fun applyMigrations(
+        dataSource: DataSource,
+        fromVersion: Int,
+        throughVersion: Int,
+    ) {
+        require(fromVersion in 1..MIGRATION_RESOURCES.size) {
+            "fromVersion must be between 1 and ${MIGRATION_RESOURCES.size}"
+        }
+        require(throughVersion in fromVersion..MIGRATION_RESOURCES.size) {
+            "throughVersion must be between $fromVersion and ${MIGRATION_RESOURCES.size}"
+        }
+
+        for (resource in MIGRATION_RESOURCES.subList(fromVersion - 1, throughVersion)) {
             executeResource(dataSource, resource)
         }
     }
