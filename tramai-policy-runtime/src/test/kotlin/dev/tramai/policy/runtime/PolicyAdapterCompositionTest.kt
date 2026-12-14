@@ -29,6 +29,7 @@ import dev.tramai.security.governance.ProviderDeployment
 import dev.tramai.security.governance.ProviderMinimizationPolicy
 import dev.tramai.security.governance.TrustZoneName
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -571,6 +572,113 @@ class PolicyAdapterCompositionTest {
         assertEquals(digestBefore, adapterInstance.policyDigest)
         assertEquals(identityBefore, adapterInstance.schemaIdentity)
         assertEquals(ProviderInputRuntimeSchema.identity, identityBefore)
+    }
+
+    // ── R03: interruption and cancellation preservation ─────────────────────────────────
+
+    private fun throwingBase(error: Throwable): ProviderMinimizationPolicy = ProviderMinimizationPolicy { _, _ -> throw error }
+
+    private fun clockThrowing(error: Throwable): Clock =
+        object : Clock() {
+            override fun instant(): java.time.Instant = throw error
+
+            override fun withZone(zone: java.time.ZoneId?): Clock = this
+
+            override fun getZone(): java.time.ZoneId = java.time.ZoneOffset.UTC
+        }
+
+    // R03-A: CancellationException from the base policy propagates unchanged.
+    @Test
+    fun `R03-A base cancellation propagates unchanged`() {
+        val cancelled =
+            kotlin.coroutines.cancellation.CancellationException("cancel")
+        val thrown =
+            assertThrows(kotlin.coroutines.cancellation.CancellationException::class.java) {
+                adapter(emptyConstraintsPolicy(), base = throwingBase(cancelled))
+                    .resolve(DataClassification.INTERNAL, deployment)
+            }
+        assertSame(cancelled, thrown)
+    }
+
+    // R03-B: InterruptedException from the base policy is propagated and the interrupt flag is
+    // preserved on the calling thread.
+    @Test
+    fun `R03-B base interruption propagates with interrupt flag preserved`() {
+        val interrupted = InterruptedException("interrupt")
+        try {
+            val thrown =
+                assertThrows(InterruptedException::class.java) {
+                    adapter(emptyConstraintsPolicy(), base = throwingBase(interrupted))
+                        .resolve(DataClassification.INTERNAL, deployment)
+                }
+            assertSame(interrupted, thrown)
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
+    // R03-C: an ordinary base failure fails closed without exposing its message.
+    @Test
+    fun `R03-C ordinary base failure fails closed`() {
+        val result =
+            adapter(emptyConstraintsPolicy(), base = throwingBase(IllegalStateException("sensitive-canary-value")))
+                .resolve(DataClassification.INTERNAL, deployment)
+        assertEquals(MinimizationRequirement.MissingOrDenied, result)
+    }
+
+    // R03-D: CancellationException from the clock propagates unchanged (snapshot path).
+    @Test
+    fun `R03-D clock cancellation propagates unchanged`() {
+        val cancelled =
+            kotlin.coroutines.cancellation.CancellationException("cancel")
+        val thrown =
+            assertThrows(kotlin.coroutines.cancellation.CancellationException::class.java) {
+                PolicyBackedProviderMinimizationPolicy(
+                    baseReturning(MinimizationRequirement.RawPermitted),
+                    emptyConstraintsPolicy(),
+                    scope,
+                    allMinimizers(),
+                    clockThrowing(cancelled),
+                ).resolve(DataClassification.INTERNAL, deployment)
+            }
+        assertSame(cancelled, thrown)
+    }
+
+    // R03-E: InterruptedException from the clock is propagated with the interrupt flag preserved.
+    @Test
+    fun `R03-E clock interruption propagates with interrupt flag preserved`() {
+        val interrupted = InterruptedException("interrupt")
+        try {
+            val thrown =
+                assertThrows(InterruptedException::class.java) {
+                    PolicyBackedProviderMinimizationPolicy(
+                        baseReturning(MinimizationRequirement.RawPermitted),
+                        emptyConstraintsPolicy(),
+                        scope,
+                        allMinimizers(),
+                        clockThrowing(interrupted),
+                    ).resolve(DataClassification.INTERNAL, deployment)
+                }
+            assertSame(interrupted, thrown)
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
+    // R03-F: an ordinary clock failure fails closed.
+    @Test
+    fun `R03-F ordinary clock failure fails closed`() {
+        val result =
+            PolicyBackedProviderMinimizationPolicy(
+                baseReturning(MinimizationRequirement.RawPermitted),
+                emptyConstraintsPolicy(),
+                scope,
+                allMinimizers(),
+                clockThrowing(IllegalStateException("sensitive-canary-value")),
+            ).resolve(DataClassification.INTERNAL, deployment)
+        assertEquals(MinimizationRequirement.MissingOrDenied, result)
     }
 
     // Classification literal construction used by fact-authority tests (B-track).

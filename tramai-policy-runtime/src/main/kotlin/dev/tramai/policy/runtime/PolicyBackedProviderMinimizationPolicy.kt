@@ -116,6 +116,10 @@ class PolicyBackedProviderMinimizationPolicy(
                 base.resolve(classification, deployment)
             } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
                 throw cancelled
+            } catch (interrupted: InterruptedException) {
+                // Interruption is never swallowed: preserve the interrupt flag and propagate.
+                Thread.currentThread().interrupt()
+                throw interrupted
             } catch (_: Exception) {
                 return MinimizationRequirement.MissingOrDenied
             }
@@ -136,6 +140,10 @@ class PolicyBackedProviderMinimizationPolicy(
             compose(baseResult, evaluation)
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
             throw cancelled
+        } catch (interrupted: InterruptedException) {
+            // Interruption is never swallowed: preserve the interrupt flag and propagate.
+            Thread.currentThread().interrupt()
+            throw interrupted
         } catch (_: Exception) {
             MinimizationRequirement.MissingOrDenied
         }
