@@ -18,6 +18,10 @@ dependencies {
 
                 testImplementation(project(":tramai-structured"))
     testImplementation(testFixtures(project(":tramai-testing")))
+    // PAC-4 experimental integration: test-scoped only, so the adapter never enters the engine's
+    // production classpath or published metadata. The engine must not acquire a production
+    // dependency on tramai-policy or tramai-policy-runtime.
+    testImplementation(project(":tramai-policy-runtime"))
     testImplementation(libs.coroutines.test)
     testImplementation(libs.jackson.databind)
 }

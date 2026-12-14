@@ -96,6 +96,17 @@ class RuntimeEventCatalogueArchitectureTest {
             "tramai.sovereign.identity.configuration-version",
             "tramai.sovereign.identity.environment-id",
             "tramai.sovereign.identity.deployment-id",
+            // PAC-4: the experimental provider-input runtime adapter's fixed host-schema
+            // identifiers. These are adapter-owned policy vocabulary, not runtime event/metric/
+            // attribute identifiers and not runtime telemetry; they are declared here so the
+            // catalogue guard keeps its fail-closed scope for actual runtime identifiers.
+            "tramai.provider-input",
+            "tramai.provider-input.runtime",
+            "tramai.data-classification",
+            "tramai.provider-trust-zone",
+            "tramai.minimization.redact-pii",
+            "tramai.minimization.redact-secrets",
+            "tramai.minimization.minimize-to-policy",
         )
 
     /**

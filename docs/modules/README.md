@@ -32,9 +32,9 @@ Coverage is computed against the authoritative manifest (`module-catalog.yml`). 
 
 | Metric | Count |
 |--------|-------|
-| Manifest modules | 64 |
-| Module cards | 64 |
-| Conforming cards | 64 |
+| Manifest modules | 65 |
+| Module cards | 65 |
+| Conforming cards | 65 |
 | Existing non-conforming | 0 |
 | Missing cards | 0 |
 | Orphans | 0 |
@@ -43,7 +43,7 @@ Coverage is computed against the authoritative manifest (`module-catalog.yml`). 
 
 `./gradlew verifyModuleDocContract` mechanically enforces the contract: one card per manifest module (no missing/orphan), required headings, resolvable local links/inline paths, no legacy hand-maintained classification metadata, no versionless `dev.tramai:*` dependency snippets without a BOM import or explicit version, and no external Maven-coordinate examples for internal/unpublished modules. It is wired into `verify060Architecture` and `verifyPr`.
 
-### Cards (64)
+### Cards (65)
 
 - approval-resume
 - governed-workflow
@@ -77,6 +77,7 @@ Coverage is computed against the authoritative manifest (`module-catalog.yml`). 
 - tramai-persistence-jdbc
 - tramai-platform
 - tramai-policy
+- tramai-policy-runtime
 - tramai-rag
 - tramai-scheduler
 - tramai-security

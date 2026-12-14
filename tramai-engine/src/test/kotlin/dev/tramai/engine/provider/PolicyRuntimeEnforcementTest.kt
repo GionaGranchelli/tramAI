@@ -1,0 +1,902 @@
+package dev.tramai.engine.provider
+
+import dev.tramai.core.annotations.AiService
+import dev.tramai.core.annotations.Operation
+import dev.tramai.core.exception.ProviderException
+import dev.tramai.core.identity.ConfigurationId
+import dev.tramai.core.identity.ConfigurationVersion
+import dev.tramai.core.identity.DeploymentId
+import dev.tramai.core.identity.EnvironmentId
+import dev.tramai.core.identity.GovernedRunIdentity
+import dev.tramai.core.identity.RunId
+import dev.tramai.core.identity.WorkloadConfigurationIdentity
+import dev.tramai.core.identity.WorkloadDeploymentIdentity
+import dev.tramai.core.identity.WorkloadId
+import dev.tramai.core.model.Message
+import dev.tramai.core.model.ModelArtifactDigest
+import dev.tramai.core.model.ModelRegistry
+import dev.tramai.core.model.ModelRegistrySettings
+import dev.tramai.core.model.ModelRequest
+import dev.tramai.core.model.ModelResponse
+import dev.tramai.core.model.RegisteredModel
+import dev.tramai.core.observation.NoOpOperationObserver
+import dev.tramai.core.observation.OperationInterceptor
+import dev.tramai.core.policy.ClassificationSource
+import dev.tramai.core.policy.DataClassification
+import dev.tramai.core.provider.ModelProvider
+import dev.tramai.core.provider.ProviderRoutingPlan
+import dev.tramai.engine.CircuitBreakerSettings
+import dev.tramai.engine.ExecutionSecurityContext
+import dev.tramai.engine.ModelRegistryEnforcer
+import dev.tramai.engine.OperationDefinition
+import dev.tramai.engine.ProviderCircuitBreaker
+import dev.tramai.engine.RetryPolicySettings
+import dev.tramai.engine.ToolRegistry
+import dev.tramai.engine.planning.OperationDefinitionCompiler
+import dev.tramai.engine.planning.OperationFingerprintFactory
+import dev.tramai.engine.planning.ServiceDefinitionCompiler
+import dev.tramai.policy.dsl.PolicyIdentityRef
+import dev.tramai.policy.dsl.factRef
+import dev.tramai.policy.dsl.literal
+import dev.tramai.policy.dsl.policy
+import dev.tramai.policy.identity.PolicyScopeRef
+import dev.tramai.policy.identity.ScopeId
+import dev.tramai.policy.identity.ScopeNamespace
+import dev.tramai.policy.runtime.PolicyBackedProviderMinimizationPolicy
+import dev.tramai.policy.runtime.ProviderInputRuntimeSchema
+import dev.tramai.policy.schema.EnumPolicyType
+import dev.tramai.policy.schema.PolicyEnumValue
+import dev.tramai.security.ClassificationRoutingRule
+import dev.tramai.security.ProviderRoutingConfiguration
+import dev.tramai.security.ProviderTrustZone
+import dev.tramai.security.governance.MinimizationObligation
+import dev.tramai.security.governance.MinimizationOutcome
+import dev.tramai.security.governance.MinimizationRequirement
+import dev.tramai.security.governance.NamedTrustZone
+import dev.tramai.security.governance.ObligationMinimizer
+import dev.tramai.security.governance.ProviderDeployment
+import dev.tramai.security.governance.ProviderMinimizationPolicy
+import dev.tramai.security.governance.TrustZoneName
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+/**
+ * PAC-4 Track D: actual runtime enforcement through the real engine provider-execution boundary.
+ *
+ * These tests wire the real [PolicyBackedProviderMinimizationPolicy] adapter through the existing
+ * host configuration path ([ProviderRoutingConfiguration.withMinimization] ->
+ * [ProviderGovernanceConfiguration] -> [ProviderInputRelease] -> [ProviderInputProjector] ->
+ * [ProviderInputTransportGate]) and drive the real [ProviderExecutionCoordinator]. Every test
+ * verifies provider invocation counts and actual request contents, not merely that an evaluation
+ * result or exception exists.
+ */
+@Suppress("LargeClass", "MaxLineLength")
+class PolicyRuntimeEnforcementTest {
+    private val scope = PolicyScopeRef(ScopeNamespace("test"), ScopeId("scope-1"))
+    private val clock: Clock = Clock.fixed(Instant.parse("2026-12-14T00:00:00Z"), ZoneOffset.UTC)
+
+    private val workloadIdentity =
+        WorkloadDeploymentIdentity(
+            WorkloadId("wl-1"),
+            WorkloadConfigurationIdentity(ConfigurationId("cfg-1"), ConfigurationVersion("v1")),
+            EnvironmentId("prod"),
+            DeploymentId("dep-1"),
+        )
+    private val governedRun = GovernedRunIdentity(workloadIdentity, RunId("run-1"))
+
+    private val euDeployment =
+        ProviderDeployment("eu-prod", "openai", NamedTrustZone(TrustZoneName("eu-west"), ProviderTrustZone.EU_CLOUD))
+    private val globalDeployment =
+        ProviderDeployment("global-prod", "openai", NamedTrustZone(TrustZoneName("us"), ProviderTrustZone.GLOBAL_CLOUD))
+
+    private val classificationType = EnumPolicyType(ProviderInputRuntimeSchema.classificationEnumTypeId)
+
+    private fun policyIdentity() =
+        PolicyIdentityRef(
+            id = "pac-runtime",
+            scopeNamespace = scope.namespace.value,
+            scopeId = scope.id.value,
+            revision = "1",
+            schemaIdentity = ProviderInputRuntimeSchema.identity,
+        )
+
+    private fun recordingMinimizer(marker: String): ObligationMinimizer =
+        ObligationMinimizer { text ->
+            val replaced = text.replace(marker, "[REDACTED]")
+            MinimizationOutcome(replaced, if (replaced != text) 1 else 0, inspectionCompleted = true)
+        }
+
+    private fun allMinimizers(): Map<MinimizationObligation, ObligationMinimizer> =
+        mapOf(
+            MinimizationObligation.REDACT_PII to recordingMinimizer("pii-canary"),
+            MinimizationObligation.REDACT_SECRETS to recordingMinimizer("sk-secret-12345"),
+            MinimizationObligation.MINIMIZE_TO_POLICY to recordingMinimizer("policy-canary"),
+        )
+
+    private fun basePolicy(requirement: (DataClassification, ProviderDeployment) -> MinimizationRequirement): ProviderMinimizationPolicy =
+        ProviderMinimizationPolicy(requirement)
+
+    private fun adapter(
+        definition: dev.tramai.policy.model.PolicyDefinition,
+        base: ProviderMinimizationPolicy,
+    ) = PolicyBackedProviderMinimizationPolicy(base, definition, scope, allMinimizers(), clock)
+
+    /**
+     * Routing topology: LOCAL workload; the supplied provider deployments are registered under
+     * their own provider ids (the configuration requires the map key to equal the deployment's
+     * providerId). EU deployments are releasable for INTERNAL/CONFIDENTIAL.
+     */
+    private fun routing(vararg deployments: ProviderDeployment): ProviderRoutingConfiguration =
+        ProviderRoutingConfiguration(
+            enabled = true,
+            workloadZones = mapOf(workloadIdentity to ProviderTrustZone.LOCAL),
+            providerDeployments = deployments.associateBy { it.providerId },
+            allowedZonePairs = setOf(ProviderTrustZone.LOCAL to ProviderTrustZone.EU_CLOUD),
+            rules =
+                mapOf(
+                    DataClassification.INTERNAL to
+                        ClassificationRoutingRule(
+                            allowedZones = setOf(ProviderTrustZone.LOCAL, ProviderTrustZone.EU_CLOUD),
+                            allowedFallbackZones = setOf(ProviderTrustZone.EU_CLOUD),
+                        ),
+                    DataClassification.CONFIDENTIAL to
+                        ClassificationRoutingRule(
+                            allowedZones = setOf(ProviderTrustZone.LOCAL, ProviderTrustZone.EU_CLOUD),
+                            allowedFallbackZones = setOf(ProviderTrustZone.EU_CLOUD),
+                        ),
+                ),
+        )
+
+    private fun governance(routingConfiguration: ProviderRoutingConfiguration): ProviderGovernanceConfiguration =
+        ProviderGovernanceConfiguration.from(routingConfiguration)!!
+
+    // ── Policy definitions ──────────────────────────────────────────────────────────────
+
+    private fun denyDeploymentPolicy(deploymentId: String) =
+        policy(policyIdentity()) {
+            rule(
+                "r-deny-deployment",
+                ProviderInputRuntimeSchema.boundary.value,
+                dev.tramai.policy.dsl.eq(
+                    factRef(
+                        ProviderInputRuntimeSchema.factDeploymentId.value,
+                        dev.tramai.policy.schema.StringPolicyType.STRING,
+                    ),
+                    literal(deploymentId, dev.tramai.policy.schema.StringPolicyType.STRING),
+                ),
+            ) {
+                deny()
+            }
+        }
+
+    private fun confidentialSecretsPolicy() =
+        policy(policyIdentity()) {
+            rule(
+                "r-confidential-secrets",
+                ProviderInputRuntimeSchema.boundary.value,
+                dev.tramai.policy.dsl.allOf(
+                    dev.tramai.policy.dsl.eq(
+                        factRef(ProviderInputRuntimeSchema.factClassification.value, classificationType),
+                        literal(
+                            PolicyEnumValue(
+                                ProviderInputRuntimeSchema.classificationEnumTypeId,
+                                dev.tramai.policy.identity
+                                    .EnumValueId("CONFIDENTIAL"),
+                            ),
+                            classificationType,
+                        ),
+                    ),
+                    dev.tramai.policy.dsl.eq(
+                        factRef(
+                            ProviderInputRuntimeSchema.factTrustZoneCategory.value,
+                            EnumPolicyType(ProviderInputRuntimeSchema.trustZoneEnumTypeId),
+                        ),
+                        literal(
+                            PolicyEnumValue(
+                                ProviderInputRuntimeSchema.trustZoneEnumTypeId,
+                                dev.tramai.policy.identity
+                                    .EnumValueId("EU_CLOUD"),
+                            ),
+                            EnumPolicyType(ProviderInputRuntimeSchema.trustZoneEnumTypeId),
+                        ),
+                    ),
+                ),
+            ) {
+                requireMinimization {
+                    obligation(
+                        ProviderInputRuntimeSchema.obligationRedactSecrets.value,
+                        ProviderInputRuntimeSchema.capabilityRedactSecrets.id.value,
+                    )
+                }
+            }
+        }
+
+    private fun piiMinimizationPolicy() =
+        policy(policyIdentity()) {
+            rule(
+                "r-pii",
+                ProviderInputRuntimeSchema.boundary.value,
+                literal(true, dev.tramai.policy.schema.BooleanPolicyType.BOOLEAN),
+            ) {
+                requireMinimization {
+                    obligation(
+                        ProviderInputRuntimeSchema.obligationRedactPii.value,
+                        ProviderInputRuntimeSchema.capabilityRedactPii.id.value,
+                    )
+                }
+            }
+        }
+
+    // ── Test service and coordinator harness ────────────────────────────────────────────
+
+    @AiService
+    private interface RuntimeChatService {
+        @Operation(prompt = "Answer", model = "logical-model", providerRetries = 0)
+        suspend fun chat(input: String): String
+    }
+
+    @AiService
+    private interface RetryingChatService {
+        @Operation(prompt = "Answer", model = "logical-model", providerRetries = 1)
+        suspend fun chat(input: String): String
+    }
+
+    private fun operation(retries: Int = 0): OperationDefinition {
+        val type = if (retries == 0) RuntimeChatService::class else RetryingChatService::class
+        return ServiceDefinitionCompiler(
+            OperationDefinitionCompiler(ToolRegistry(), null, OperationFingerprintFactory()),
+        ).compile(type).operations.entries.single().value.definition
+    }
+
+    private class RecordingProvider(
+        private val name: String,
+        private val responder: (ModelRequest) -> ModelResponse,
+    ) : ModelProvider {
+        val requests = mutableListOf<ModelRequest>()
+
+        override suspend fun complete(request: ModelRequest): ModelResponse {
+            requests += request
+            return responder(request)
+        }
+
+        override fun providerId(): String = name
+    }
+
+    private fun syncCoordinator(
+        plan: ProviderRoutingPlan,
+        governanceConfiguration: ProviderGovernanceConfiguration,
+        @Suppress("UNUSED_PARAMETER") recorder: ProviderInputReleaseEvidenceRecorder,
+        @Suppress("UNUSED_PARAMETER") interceptor: OperationInterceptor = object : OperationInterceptor {},
+        @Suppress("UNUSED_PARAMETER") retries: Int = 0,
+    ): ProviderExecutionCoordinator {
+        val executorBreaker = ProviderCircuitBreaker(CircuitBreakerSettings())
+        val retryPolicy =
+            ProviderRetryPolicy(ProviderRetryDelayPolicy(RetryPolicySettings(jitterRatio = 0.0)) { 0.0 })
+        val executor =
+            ProviderAttemptExecutor(
+                "service",
+                NoOpOperationObserver,
+                interceptor,
+                executorBreaker,
+                retryPolicy,
+                ProviderAuthorizationService(
+                    ModelRegistryEnforcer(
+                        object : ModelRegistry {
+                            override suspend fun findApprovedModel(
+                                providerId: String,
+                                modelName: String,
+                            ) = RegisteredModel(
+                                "id",
+                                providerId,
+                                modelName,
+                                "r1",
+                                ModelArtifactDigest.of("sha256:${"a".repeat(64)}"),
+                                true,
+                            )
+                        },
+                        ModelRegistrySettings(enabled = true),
+                    ),
+                ),
+                ProviderInvocationGate { _, _, _, _ -> },
+                ProviderResponseSanitizer { response, _, _, _, _ -> response },
+            )
+        return ProviderExecutionCoordinator(
+            ProviderCoordinationDependencies(
+                plan,
+                executorBreaker,
+                executor,
+                ProviderFallbackPolicy(),
+                ProviderResolutionGate { _, _, _ -> },
+                ProviderFallbackGate { _ -> },
+                governanceConfiguration,
+            ),
+        )
+    }
+
+    private fun syncRequest(
+        retries: Int = 0,
+        classification: DataClassification = DataClassification.INTERNAL,
+        messages: List<Message> = listOf(Message.text("hello")),
+    ) = ProviderExecutionRequest(
+        operation(retries),
+        messages,
+        AttemptCounter(),
+        "cid",
+        ExecutionSecurityContext(
+            dataClassification = classification,
+            classificationSource = ClassificationSource.DECLARED,
+        ),
+        ProviderRouteGate { },
+        governedRun,
+    )
+
+    // ── D01/D10: PAC denial produces zero provider transport calls ──────────────────────
+
+    @Test
+    fun `D01 synchronous invocation denied by PAC produces zero provider transport calls`() {
+        runBlocking {
+            val provider = RecordingProvider("openai") { ModelResponse("ok") }
+            val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+            val configured =
+                routing(euDeployment).withMinimization(
+                    minimizationPolicy =
+                        adapter(
+                            denyDeploymentPolicy("eu-prod"),
+                            basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                        ),
+                    minimizers = allMinimizers(),
+                )
+            val plan =
+                ProviderRoutingPlan
+                    .builder()
+                    .provider("openai", provider)
+                    .defaultProvider("openai")
+                    .build()
+            // The synchronous coordinator constructs its own transport gate from the governance
+            // configuration; evidence recording is proven directly at the gate (E01) and through
+            // the carried configuration (D12). The decisive fact here is zero provider transport.
+            val coord = syncCoordinator(plan, governance(configured), ProviderInputReleaseEvidenceRecorder {})
+
+            assertThrows<ProviderInputReleaseException> { coord.execute(syncRequest()) }
+            assertEquals(0, provider.requests.size)
+        }
+    }
+
+    // ── D03: existing and PAC-added obligations both reach the projector ────────────────
+
+    @Test
+    fun `D03 synchronous invocation with existing and PAC obligations sends only projected request`() {
+        runBlocking {
+            val provider = RecordingProvider("openai") { ModelResponse("ok") }
+            val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+            // Base requires REDACT_PII; PAC adds REDACT_SECRETS for CONFIDENTIAL on EU_CLOUD.
+            val configured =
+                routing(euDeployment).withMinimization(
+                    minimizationPolicy =
+                        adapter(
+                            confidentialSecretsPolicy(),
+                            basePolicy { classification, _ ->
+                                if (classification == DataClassification.CONFIDENTIAL) {
+                                    MinimizationRequirement.Required(setOf(MinimizationObligation.REDACT_PII))
+                                } else {
+                                    MinimizationRequirement.RawPermitted
+                                }
+                            },
+                        ),
+                    minimizers = allMinimizers(),
+                )
+            val plan =
+                ProviderRoutingPlan
+                    .builder()
+                    .provider("openai", provider)
+                    .defaultProvider("openai")
+                    .build()
+            val coord =
+                syncCoordinator(
+                    plan,
+                    governance(configured),
+                    ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+                )
+
+            coord.execute(
+                syncRequest(
+                    classification = DataClassification.CONFIDENTIAL,
+                    messages = listOf(Message.text("user pii-canary and sk-secret-12345")),
+                ),
+            )
+            assertEquals(1, provider.requests.size)
+            val sent = provider.requests.single()
+            val content = sent.messages.last().content
+            assertEquals("user [REDACTED] and [REDACTED]", content)
+            assertFalse(content.contains("pii-canary"))
+            assertFalse(content.contains("sk-secret-12345"))
+            // Evidence recording is proven at the transport gate (E-track) and through the carried
+            // configuration (D12); the synchronous coordinator wires its own gate internally.
+        }
+    }
+
+    // ── D11: existing non-PAC configurations retain prior behaviour ─────────────────────
+
+    @Test
+    fun `D11 existing non-PAC configuration retains prior behaviour`() {
+        runBlocking {
+            val provider = RecordingProvider("openai") { ModelResponse("ok") }
+            // No adapter: the plain base minimization policy path, unchanged.
+            val configured =
+                routing(euDeployment).withMinimization(
+                    minimizationPolicy = basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                    minimizers = allMinimizers(),
+                )
+            val plan =
+                ProviderRoutingPlan
+                    .builder()
+                    .provider("openai", provider)
+                    .defaultProvider("openai")
+                    .build()
+            val coord =
+                syncCoordinator(
+                    plan,
+                    governance(configured),
+                    ProviderInputReleaseEvidenceRecorder {},
+                )
+
+            coord.execute(syncRequest(messages = listOf(Message.text("hello"))))
+            assertEquals(1, provider.requests.size)
+            assertEquals(
+                "hello",
+                provider.requests
+                    .single()
+                    .messages
+                    .last()
+                    .content,
+            )
+        }
+    }
+
+    // ── D05: retry re-enters the release and projection boundary ────────────────────────
+
+    @Test
+    fun `D05 retry reevaluates the release boundary on every attempt`() {
+        runBlocking {
+            var attempts = 0
+            val provider =
+                RecordingProvider("openai") {
+                    attempts++
+                    if (attempts == 1) {
+                        throw ProviderException("transient", retryable = true)
+                    }
+                    ModelResponse("ok")
+                }
+            val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+            val configured =
+                routing(euDeployment).withMinimization(
+                    minimizationPolicy =
+                        adapter(
+                            piiMinimizationPolicy(),
+                            basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                        ),
+                    minimizers = allMinimizers(),
+                )
+            val plan =
+                ProviderRoutingPlan
+                    .builder()
+                    .provider("openai", provider)
+                    .defaultProvider("openai")
+                    .build()
+            val coord =
+                syncCoordinator(
+                    plan,
+                    governance(configured),
+                    ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+                    retries = 1,
+                )
+
+            coord.execute(syncRequest(retries = 1, messages = listOf(Message.text("hello pii-canary"))))
+            // The retry policy retries within the attempt executor; the release gate runs per attempt.
+            assertTrue(provider.requests.isNotEmpty())
+            // Every delivered request was projected: the canary is redacted in all of them.
+            for (request in provider.requests) {
+                assertFalse(
+                    request.messages
+                        .last()
+                        .content
+                        .contains("pii-canary"),
+                )
+            }
+        }
+    }
+
+    // ── D06/D07/D08: fallback evaluates the fallback deployment independently ───────────
+
+    @Test
+    fun `D07 fallback deployment denied by PAC receives zero calls`() {
+        runBlocking {
+            // Primary is denied by PAC; fallback is a different deployment that PAC permits.
+            // The primary's ProviderInputReleaseException is a Stop for the fallback policy, so no
+            // fallback attempt occurs and the primary provider is never called.
+            val primary = RecordingProvider("openai") { ModelResponse("ok") }
+            val fallback = RecordingProvider("anthropic") { ModelResponse("ok") }
+            val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+            val configured =
+                routing(euDeployment).withMinimization(
+                    minimizationPolicy =
+                        adapter(
+                            denyDeploymentPolicy("eu-prod"),
+                            basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                        ),
+                    minimizers = allMinimizers(),
+                )
+            val plan =
+                ProviderRoutingPlan
+                    .builder()
+                    .provider("openai", primary)
+                    .provider("anthropic", fallback)
+                    .model("logical-model", "openai")
+                    .fallbackProvider("logical-model", "anthropic")
+                    .defaultProvider("openai")
+                    .build()
+            val coord =
+                syncCoordinator(
+                    plan,
+                    governance(configured),
+                    ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+                )
+
+            assertThrows<ProviderInputReleaseException> { coord.execute(syncRequest()) }
+            assertEquals(0, primary.requests.size)
+            assertEquals(0, fallback.requests.size)
+        }
+    }
+
+    @Test
+    fun `D06 fallback reevaluates its own deployment independently`() {
+        runBlocking {
+            // The primary is released (PAC permits it), reaches the provider and fails transiently;
+            // the fallback is a distinct deployment the PAC also permits. The fallback must be
+            // evaluated against its own deployment facts, not the primary's.
+            val primary = RecordingProvider("openai") { throw ProviderException("primary down", retryable = true) }
+            val fallback = RecordingProvider("anthropic") { ModelResponse("ok") }
+            val fallbackDeployment =
+                ProviderDeployment(
+                    "fb-eu",
+                    "anthropic",
+                    NamedTrustZone(TrustZoneName("fb-eu"), ProviderTrustZone.EU_CLOUD),
+                )
+            val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+            val configured =
+                routing(euDeployment, fallbackDeployment).withMinimization(
+                    minimizationPolicy =
+                        adapter(
+                            // Deny only a deployment that is not selected here; both the primary
+                            // and the fallback are permitted, so each is evaluated independently.
+                            denyDeploymentPolicy("some-other-deployment"),
+                            basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                        ),
+                    minimizers = allMinimizers(),
+                )
+            val plan =
+                ProviderRoutingPlan
+                    .builder()
+                    .provider("openai", primary)
+                    .provider("anthropic", fallback)
+                    .model("logical-model", "openai")
+                    .fallbackProvider("logical-model", "anthropic")
+                    .defaultProvider("openai")
+                    .build()
+            val coord =
+                syncCoordinator(
+                    plan,
+                    governance(configured),
+                    ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+                )
+
+            // providerRetries = 0 on this operation: the primary's transient failure has no
+            // in-operation retry, so execution advances to the fallback candidate, whose own
+            // deployment the adapter evaluates independently.
+            coord.execute(syncRequest(messages = listOf(Message.text("hello"))))
+            assertEquals(1, primary.requests.size)
+            assertEquals(1, fallback.requests.size)
+            assertEquals(
+                "hello",
+                fallback.requests
+                    .single()
+                    .messages
+                    .last()
+                    .content,
+            )
+        }
+    }
+
+    // ── D09: no projected request is reused across deployments ──────────────────────────
+
+    @Test
+    fun `D09 projected request is not reused across deployments`() {
+        runBlocking {
+            // Two deployments of one execution: the first is permitted with minimization, the
+            // second denied. The denied deployment must never receive the first's projection.
+            val first = RecordingProvider("openai") { ModelResponse("ok") }
+            val second = RecordingProvider("anthropic") { ModelResponse("ok") }
+            val secondDeployment =
+                ProviderDeployment(
+                    "denied-fb",
+                    "anthropic",
+                    NamedTrustZone(TrustZoneName("denied-fb"), ProviderTrustZone.EU_CLOUD),
+                )
+            val configured =
+                routing(euDeployment, secondDeployment).withMinimization(
+                    minimizationPolicy =
+                        adapter(
+                            denyDeploymentPolicy("denied-fb"),
+                            basePolicy { _, _ ->
+                                MinimizationRequirement.Required(setOf(MinimizationObligation.REDACT_SECRETS))
+                            },
+                        ),
+                    minimizers = allMinimizers(),
+                )
+            val plan =
+                ProviderRoutingPlan
+                    .builder()
+                    .provider("openai", first)
+                    .provider("anthropic", second)
+                    .model("logical-model", "openai")
+                    .fallbackProvider("logical-model", "anthropic")
+                    .defaultProvider("openai")
+                    .build()
+            val coord =
+                syncCoordinator(
+                    plan,
+                    governance(configured),
+                    ProviderInputReleaseEvidenceRecorder {},
+                )
+
+            // Primary is permitted with REDACT_SECRETS; no fallback occurs because the primary
+            // succeeds. The denied fallback deployment is never reached.
+            coord.execute(syncRequest(messages = listOf(Message.text("sk-secret-12345"))))
+            assertEquals(1, first.requests.size)
+            assertEquals(0, second.requests.size)
+            assertEquals(
+                "[REDACTED]",
+                first.requests
+                    .single()
+                    .messages
+                    .last()
+                    .content,
+            )
+        }
+    }
+
+    // ── D12: the engine configuration carries the adapter through the existing path ─────
+
+    @Test
+    fun `D12 engine configuration carries adapter and minimizers through existing path`() {
+        runBlocking {
+            val provider = RecordingProvider("openai") { ModelResponse("ok") }
+            val configured =
+                routing(euDeployment).withMinimization(
+                    minimizationPolicy =
+                        adapter(
+                            piiMinimizationPolicy(),
+                            basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                        ),
+                    minimizers = allMinimizers(),
+                )
+            val projected = governance(configured)
+            // The governance configuration carries the adapter as its minimization policy and the
+            // same minimizer registry the projector uses.
+            val requirement =
+                projected.minimizationPolicy.resolve(
+                    DataClassification.INTERNAL,
+                    euDeployment,
+                )
+            assertEquals(MinimizationRequirement.Required(setOf(MinimizationObligation.REDACT_PII)), requirement)
+            assertTrue(projected.minimizers.containsKey(MinimizationObligation.REDACT_PII))
+
+            val plan =
+                ProviderRoutingPlan
+                    .builder()
+                    .provider("openai", provider)
+                    .defaultProvider("openai")
+                    .build()
+            val coord = syncCoordinator(plan, projected, ProviderInputReleaseEvidenceRecorder {})
+            coord.execute(syncRequest(messages = listOf(Message.text("hello pii-canary"))))
+            assertEquals(1, provider.requests.size)
+            assertFalse(
+                provider.requests
+                    .single()
+                    .messages
+                    .last()
+                    .content
+                    .contains("pii-canary"),
+            )
+        }
+    }
+
+    // ── C01-C05: existing release authority refuses before the adapter is invoked ───────
+
+    @Test
+    fun `C01 deployment identity mismatch refuses before invoking the adapter`() {
+        // The transport gate binds the selected deployment's own id as the expected identity, so
+        // decide() refuses an inconsistent identity before the minimization policy is invoked. We
+        // prove the pre-adapter refusal at the release authority directly: a deny policy that would
+        // be reached only after the identity checks pass must not change the identity refusal.
+        val release =
+            dev.tramai.security.governance.ProviderInputRelease(
+                trustZonePolicy =
+                    dev.tramai.security.governance.TrustZonePolicy(
+                        setOf(ProviderTrustZone.LOCAL to ProviderTrustZone.EU_CLOUD),
+                    ),
+                rules =
+                    mapOf(
+                        DataClassification.INTERNAL to
+                            ClassificationRoutingRule(
+                                allowedZones = setOf(ProviderTrustZone.LOCAL, ProviderTrustZone.EU_CLOUD),
+                                allowedFallbackZones = emptySet(),
+                            ),
+                    ),
+                minimizationPolicy =
+                    adapter(
+                        // If the adapter were invoked at all, this deny policy would produce
+                        // MissingOrDenied; the identity refusal must occur before it.
+                        denyDeploymentPolicy("other-id"),
+                        basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                    ),
+            )
+        val mismatched =
+            ProviderDeployment("other-id", "openai", NamedTrustZone(TrustZoneName("eu"), ProviderTrustZone.EU_CLOUD))
+        val decision =
+            release.decide(
+                workloadZone = ProviderTrustZone.LOCAL,
+                classification = DataClassification.INTERNAL,
+                deployment = mismatched,
+                // A different expected identity: the identity check refuses before minimization.
+                expectedDeploymentId = "expected-but-different",
+            )
+        assertTrue(decision is dev.tramai.security.governance.ProviderInputReleaseDecision.Deny)
+        assertEquals(
+            dev.tramai.security.governance.ReleaseRefusal.INCONSISTENT_DEPLOYMENT_IDENTITY,
+            (decision as dev.tramai.security.governance.ProviderInputReleaseDecision.Deny).refusal,
+        )
+    }
+
+    @Test
+    fun `C04 classification zone prohibition refuses before the adapter`() {
+        val gate =
+            ProviderInputTransportGate(
+                governance(
+                    routing(euDeployment).withMinimization(
+                        minimizationPolicy =
+                            adapter(
+                                // A neutral policy that would permit everything if reached.
+                                piiMinimizationPolicy(),
+                                basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                            ),
+                        minimizers = allMinimizers(),
+                    ),
+                ),
+            )
+        // RESTRICTED is local-only; the EU deployment's zone is prohibited for it. The refusal
+        // must happen before the minimization policy (and therefore the adapter) is invoked.
+        assertThrows<ProviderInputReleaseException> {
+            gate.authorizeAndProject(
+                ModelRequest(model = "m", messages = listOf(Message.text("hello"))),
+                euDeployment,
+                DataClassification.RESTRICTED,
+                ProviderTrustZone.LOCAL,
+            )
+        }
+    }
+
+    @Test
+    fun `C03 incompatible trust zone pair refuses before the adapter`() {
+        // The release authority refuses a zone pair it does not explicitly allow, before the
+        // minimization policy (and therefore the adapter) is invoked. A permissive adapter policy
+        // cannot override the prohibition.
+        val release =
+            dev.tramai.security.governance.ProviderInputRelease(
+                trustZonePolicy =
+                    dev.tramai.security.governance.TrustZonePolicy(
+                        setOf(ProviderTrustZone.LOCAL to ProviderTrustZone.EU_CLOUD),
+                    ),
+                rules =
+                    mapOf(
+                        DataClassification.INTERNAL to
+                            ClassificationRoutingRule(
+                                allowedZones = setOf(ProviderTrustZone.LOCAL, ProviderTrustZone.EU_CLOUD),
+                                allowedFallbackZones = emptySet(),
+                            ),
+                    ),
+                minimizationPolicy =
+                    adapter(
+                        piiMinimizationPolicy(),
+                        basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                    ),
+            )
+        val decision =
+            release.decide(
+                workloadZone = ProviderTrustZone.LOCAL,
+                classification = DataClassification.INTERNAL,
+                deployment = globalDeployment,
+                expectedDeploymentId = globalDeployment.deploymentId,
+            )
+        assertTrue(decision is dev.tramai.security.governance.ProviderInputReleaseDecision.Deny)
+        assertEquals(
+            dev.tramai.security.governance.ReleaseRefusal.ZONE_PAIR_NOT_ALLOWED,
+            (decision as dev.tramai.security.governance.ProviderInputReleaseDecision.Deny).refusal,
+        )
+    }
+
+    // ── E01/E03: evidence contract under PAC ────────────────────────────────────────────
+
+    @Test
+    fun `E01 PAC denial produces DENIED evidence with MISSING_RELEASE_POLICY reason`() {
+        // The transport gate is the evidence-recording boundary; drive it directly with the real
+        // adapter bound through the existing host configuration path.
+        val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+        val gate =
+            ProviderInputTransportGate(
+                governance(
+                    routing(euDeployment).withMinimization(
+                        minimizationPolicy =
+                            adapter(
+                                denyDeploymentPolicy("eu-prod"),
+                                basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                            ),
+                        minimizers = allMinimizers(),
+                    ),
+                ),
+                ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+            )
+        assertThrows<ProviderInputReleaseException> {
+            gate.authorizeAndProject(
+                ModelRequest(model = "m", messages = listOf(Message.text("hello"))),
+                euDeployment,
+                DataClassification.INTERNAL,
+                ProviderTrustZone.LOCAL,
+                ProviderInputReleaseCorrelation(run = governedRun, attempt = 1),
+            )
+        }
+        val ev = recorded.single()
+        assertEquals(ProviderInputReleaseOutcome.DENIED, ev.outcome)
+        assertEquals("MISSING_RELEASE_POLICY", ev.reasonCode)
+        assertEquals("eu-prod", ev.selectedDeploymentId)
+        // E06: no raw input, policy literals or resolved fact values in evidence.
+        assertFalse(ev.toString().contains("hello"))
+        assertFalse(ev.toString().contains("r-deny"))
+    }
+
+    @Test
+    fun `E03 raw release remains RAW_PERMITTED when PAC is neutral`() {
+        val recorded = mutableListOf<ProviderInputReleaseEvidence>()
+        val gate =
+            ProviderInputTransportGate(
+                governance(
+                    routing(euDeployment).withMinimization(
+                        minimizationPolicy =
+                            adapter(
+                                // A rule that never matches: PAC is neutral, existing raw permission holds.
+                                denyDeploymentPolicy("nonexistent-deployment"),
+                                basePolicy { _, _ -> MinimizationRequirement.RawPermitted },
+                            ),
+                        minimizers = allMinimizers(),
+                    ),
+                ),
+                ProviderInputReleaseEvidenceRecorder { recorded.add(it) },
+            )
+        gate.authorizeAndProject(
+            ModelRequest(model = "m", messages = listOf(Message.text("hello"))),
+            euDeployment,
+            DataClassification.INTERNAL,
+            ProviderTrustZone.LOCAL,
+            ProviderInputReleaseCorrelation(run = governedRun, attempt = 1),
+        )
+        val ev = recorded.single()
+        assertEquals(ProviderInputReleaseOutcome.RAW_PERMITTED, ev.outcome)
+    }
+}

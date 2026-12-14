@@ -108,3 +108,40 @@ passed. PAC-4 runtime integration, production readiness, stable artifact compati
 policy-module publication remain **unauthorized**; a PAC-4 provider-input runtime integration plan
 is to be prepared against the merged codebase and requires explicit owner approval before any
 runtime implementation. Owner-controlled merge authorization is preserved.
+
+## PAC-4 provider-input runtime integration record (experimental)
+
+The owner authorized the PAC-4 provider-input runtime integration as an **experimental**
+development milestone. The implementation adds one thin adapter module and preserves every existing
+authority. The authoritative decision record for the integration is
+[PAC-4 Integration Plan §10](../design/POLICY-AS-CODE-PAC-4-INTEGRATION-PLAN.md); the decisions it
+records are summarized here.
+
+1. [x] **Adapter placement (D01):** one new thin module `tramai-policy-runtime`
+   (`dev.tramai.policy.runtime`), explicitly authorized as an exception to the earlier
+   single-module standalone architecture. `tramai-policy` remains the single owner of policy
+   expressions, schema, validation, evaluation and canonicalization.
+2. [x] **Dependency direction (D02):** the adapter depends only on `tramai-policy` and
+   `tramai-security`; no production dependency is added from `tramai-engine`, `tramai-security` or
+   `tramai-core` to `tramai-policy` or `tramai-policy-runtime`. The engine's use of the adapter is
+   test-scoped only and never enters production classpaths or published metadata. The standalone
+   policy module retains zero production dependencies on other TramAI modules.
+3. [x] **Existing governance authoritative (D03):** the adapter is an additive
+   `ProviderMinimizationPolicy` wrapper. It contributes restrictions only and never replaces or
+   weakens `ProviderInputRelease`, `ProviderInputProjector` or `ProviderInputTransportGate`.
+4. [x] **Experimental refusal attribution (D04):** the existing coarse
+   `ReleaseRefusal.MISSING_RELEASE_POLICY` reason is accepted. PAC denial, indeterminate evaluation
+   and evaluation failure are indistinguishable from missing/incomplete minimization policy in the
+   existing evidence. No new refusal enums, evidence fields, telemetry channels or audit stores are
+   added, and no rule-level or policy-digest attribution is claimed.
+5. [x] **Explicit opt-in and binding (D05):** one immutable validated policy per adapter instance,
+   bound to one exact scope, boundary, schema identity and revision/digest. No dynamic selection,
+   auto-activation, registry, discovery, watcher, remote retrieval or hot-reload.
+6. [x] **Supported obligation mapping (D06):** only the parameterless minimization vocabulary
+   (`redact-pii`, `redact-secrets`, `minimize-to-policy`) maps to the existing runtime obligations.
+   Unsupported or parameterized obligations are rejected before binding.
+
+The module remains **internal-only**, excluded from publication and the BOM, and the 0.7 release
+scope is unchanged. Production readiness, stable artifact compatibility, policy-module publication
+and complete PAC-specific audit attribution remain **unauthorized**. Owner-controlled merge
+authorization is preserved; no autonomous merge.
