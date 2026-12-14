@@ -1,6 +1,6 @@
 # ADR-022: Keep Policy-as-Code Declarative and Constraint-Producing
 
-- **Status:** accepted; PAC-0 through PAC-4 experimental development closure records are complete
+- **Status:** accepted; PAC-0 through PAC-4 closure records are complete
 - **Date:** 2026-12-11
 - **Task:** PAC-0
 - **Target:** TramAI 0.8 candidate track; not a 0.7 release change
