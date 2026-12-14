@@ -3,7 +3,9 @@
 - **Release:** TramAI `0.7.0` — Governed AI Control Plane
 - **Integration Branch:** `release/0.7.0`
 - **Master Promotion Base:** `0f19b01a46d1dddd65fbc14ca7bbc62408d21a2b`
-- **Status:** `IN PROGRESS` (Certification artifacts and dispositions prepared; final exact-head `G0–G9` and `PR #400` CI verdicts recorded upon merge)
+- **Status:** `RC5 scope certification and master promotion complete` — PR `#400` merged on 2026-12-09; its head was `a0b097ec8858ce2f17a46dfa888a1274aca605bd`, merge commit `3a3cfc80ff5c52f05b088ab5c7e0b9e56b5931f3`. The exact PR run recorded all required release gates as successful. This certifies the RC5 source scope and integration; it does not mean TramAI `0.7.0` has been tagged or published.
+
+The later release-cut PR `#633` is a separate candidate at `d00106758de4cfc3d661e84a869a4f5eaeca9063`. Its exact-head checks passed, but the PR remains open and now conflicts with its advanced `master` base. Its signed bundle and external published-artifact consumer checks are not complete. See [the campaign closure baseline](../../releases/campaign-closure-2026-12-14.md) for the current release recommendation and evidence.
 
 ---
 
@@ -41,7 +43,7 @@
 ## 3. Open-Issue Disposition
 
 - **Closed with Verification Evidence:** `#568` (PR `#625`), `#411` (PR `#626` + `WorkerShutdownCoordinatorTest`), `#509` & `#515` (PR `#627`), `#418` (`8/8` + `2/2`), `#421` (`2/2`).
-- **RC4 Promotion-Bound:** `#414` (consolidated `api-migrations.yml` in PR `#630`), `#511` (separated tooling/runtime promotion in PRs `#624`, `#629`, `#630`) — close upon `PR #400` exact-head green CI.
+- **Closed on promotion:** `#414` (consolidated `api-migrations.yml` in PR `#630`) and `#511` (separated tooling/runtime promotion in PRs `#624`, `#629`, `#630`) were closed after PR `#400` merged with the exact integration gates successful.
 - **Open / Deferred (Non-Blocking):** `#416` (accepted bounded `0.7.0` risk, `0.8.0`), `#571` (enum schema fix `f4a2cb1a` landed on `release/0.7.0`; external KTConf demo repo re-run unconfirmed), `#524` (`0.8.0` attestation), `#510` (future API registry), `#347` (compiler-warning hardening).
 
 ---
