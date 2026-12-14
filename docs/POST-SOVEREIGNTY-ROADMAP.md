@@ -2,8 +2,8 @@
 
 > **Status:** Active roadmap — defines the next phase after Sovereign Lab Evidence Handoff v1.
 >
-> Release train: TramAI 0.6.0
-> Release status: Release candidate prepared — publication pending  
+> Release train: TramAI 0.7.0
+> Release status: 0.7.0 release prepared — publication in progress  
 > Baseline: TramAI 0.4.0 completed and published the Sovereign Runtime and Sovereign Evidence Handoff milestones.
 
 ---
