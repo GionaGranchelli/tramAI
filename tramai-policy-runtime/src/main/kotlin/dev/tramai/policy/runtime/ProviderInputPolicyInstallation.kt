@@ -33,6 +33,7 @@ import java.time.Clock
  * inconsistently. Deliberate misuse of lower-level trusted APIs remains outside this guarantee, and
  * the adapter does not independently establish tenant isolation.
  */
+@Suppress("LongParameterList")
 public fun installProviderInputPolicy(
     routing: ProviderRoutingConfiguration,
     base: ProviderMinimizationPolicy,

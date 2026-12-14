@@ -95,7 +95,11 @@ class ProviderInputPolicyInstallationTest {
 
     private fun piiPolicy(): PolicyDefinition =
         policy(policyIdentity()) {
-            rule("r-pii", ProviderInputRuntimeSchema.boundary.value, literal(true, dev.tramai.policy.schema.BooleanPolicyType.BOOLEAN)) {
+            rule(
+                "r-pii",
+                ProviderInputRuntimeSchema.boundary.value,
+                literal(true, dev.tramai.policy.schema.BooleanPolicyType.BOOLEAN),
+            ) {
                 requireMinimization {
                     obligation(
                         ProviderInputRuntimeSchema.obligationRedactPii.value,

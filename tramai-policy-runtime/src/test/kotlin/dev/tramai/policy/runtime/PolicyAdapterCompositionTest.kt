@@ -248,6 +248,7 @@ class PolicyAdapterCompositionTest {
     // bound, so the real evaluator cannot resolve the deployment-id fact and returns Indeterminate
     // with INVALID_FACT_VALUE diagnostics; the adapter must fail closed. The 4,096-byte boundary
     // case resolves cleanly and preserves the base requirement.
+    @Suppress("LongMethod")
     @Test
     fun `A11 indeterminate evaluation fails closed through composition`() {
         val definition =
@@ -576,7 +577,7 @@ class PolicyAdapterCompositionTest {
 
     // ── R03: interruption and cancellation preservation ─────────────────────────────────
 
-    private fun throwingBase(error: Throwable): ProviderMinimizationPolicy = ProviderMinimizationPolicy { _, _ -> throw error }
+    private fun throwingBase(error: Throwable) = ProviderMinimizationPolicy { _: Any, _: Any -> throw error }
 
     private fun clockThrowing(error: Throwable): Clock =
         object : Clock() {

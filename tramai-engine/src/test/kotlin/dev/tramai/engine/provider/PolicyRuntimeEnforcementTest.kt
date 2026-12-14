@@ -647,6 +647,7 @@ class PolicyRuntimeEnforcementTest {
 
     // ── D09: no projected request is reused across deployments ──────────────────────────
 
+    @Suppress("LongMethod")
     @Test
     fun `D09 projected request is not reused across deployments`() {
         runBlocking {
@@ -1421,6 +1422,7 @@ class PolicyRuntimeEnforcementTest {
      * Runs one scenario through the real host configuration path for one policy definition and
      * returns the decisive enforcement outcome.
      */
+    @Suppress("LongMethod")
     private suspend fun runRoute(
         definition: dev.tramai.policy.model.PolicyDefinition,
         deployments: List<ProviderDeployment>,
@@ -1494,18 +1496,38 @@ class PolicyRuntimeEnforcementTest {
         }
     }
 
+    /**
+     * Runs one scenario through both authoring routes and returns the (DSL, JSON) outcome pair.
+     * Route B is the canonical JSON round-trip of [definition].
+     */
+    private suspend fun runEquivalenceRoute(
+        definition: dev.tramai.policy.model.PolicyDefinition,
+        deployments: List<ProviderDeployment>,
+        target: ProviderDeployment,
+        classification: DataClassification,
+    ): Pair<RouteOutcome, RouteOutcome> {
+        val codec =
+            dev.tramai.policy.serialization
+                .PolicyJsonCodec()
+        val jsonDefinition = codec.decode(codec.encode(definition))
+        assertEquals(definition.revision, jsonDefinition.revision)
+        return Pair(
+            runRoute(definition, deployments, target, classification),
+            runRoute(jsonDefinition, deployments, target, classification),
+        )
+    }
+
+    @Suppress("LongMethod")
     @Test
     fun `R04 DSL and JSON policy routes produce equivalent runtime enforcement`() {
         runBlocking {
-            // Route A: the original DSL definition. Route B: the canonical JSON round-trip of it.
             val dslDefinition = transportEquivalencePolicy()
+
+            // The two authoring routes bind the same immutable revision and digest.
             val codec =
                 dev.tramai.policy.serialization
                     .PolicyJsonCodec()
             val jsonDefinition = codec.decode(codec.encode(dslDefinition))
-
-            // The two authoring routes bind the same immutable revision and digest.
-            assertEquals(dslDefinition.revision, jsonDefinition.revision)
             val dslAdapter =
                 PolicyBackedProviderMinimizationPolicy(
                     transportEquivalenceConfidentialBase(),
@@ -1522,19 +1544,18 @@ class PolicyRuntimeEnforcementTest {
                     allMinimizers(),
                     clock,
                 )
+            assertEquals(dslDefinition.revision, jsonDefinition.revision)
             assertEquals(dslAdapter.policyDigest, jsonAdapter.policyDigest)
-
-            val deniedDeployment =
-                ProviderDeployment(
-                    "denied-fb",
-                    "anthropic",
-                    NamedTrustZone(TrustZoneName("denied-fb"), ProviderTrustZone.EU_CLOUD),
-                )
 
             // Scenario 1 — permitted CONFIDENTIAL EU deployment: existing REDACT_PII plus PAC
             // REDACT_SECRETS, both canaries redacted, MINIMIZED evidence.
-            val dslS1 = runRoute(dslDefinition, listOf(euDeployment), euDeployment, DataClassification.CONFIDENTIAL)
-            val jsonS1 = runRoute(jsonDefinition, listOf(euDeployment), euDeployment, DataClassification.CONFIDENTIAL)
+            val (dslS1, jsonS1) =
+                runEquivalenceRoute(
+                    dslDefinition,
+                    listOf(euDeployment),
+                    euDeployment,
+                    DataClassification.CONFIDENTIAL,
+                )
             assertEquals("user [REDACTED] [REDACTED]", dslS1.projectedContent)
             assertEquals(dslS1.projectedContent, jsonS1.projectedContent)
             assertEquals(1, dslS1.providerCalls)
@@ -1548,16 +1569,15 @@ class PolicyRuntimeEnforcementTest {
 
             // Scenario 2 — PAC-denied deployment: zero provider calls, DENIED evidence with the
             // existing coarse refusal reason.
-            val dslS2 =
-                runRoute(
-                    dslDefinition,
-                    listOf(deniedDeployment),
-                    deniedDeployment,
-                    DataClassification.INTERNAL,
+            val deniedDeployment =
+                ProviderDeployment(
+                    "denied-fb",
+                    "anthropic",
+                    NamedTrustZone(TrustZoneName("denied-fb"), ProviderTrustZone.EU_CLOUD),
                 )
-            val jsonS2 =
-                runRoute(
-                    jsonDefinition,
+            val (dslS2, jsonS2) =
+                runEquivalenceRoute(
+                    dslDefinition,
                     listOf(deniedDeployment),
                     deniedDeployment,
                     DataClassification.INTERNAL,
@@ -1582,16 +1602,9 @@ class PolicyRuntimeEnforcementTest {
                     "openai",
                     NamedTrustZone(TrustZoneName("us"), ProviderTrustZone.GLOBAL_CLOUD),
                 )
-            val dslS3 =
-                runRoute(
+            val (dslS3, jsonS3) =
+                runEquivalenceRoute(
                     dslDefinition,
-                    listOf(euDeployment, prohibitedDeployment),
-                    prohibitedDeployment,
-                    DataClassification.INTERNAL,
-                )
-            val jsonS3 =
-                runRoute(
-                    jsonDefinition,
                     listOf(euDeployment, prohibitedDeployment),
                     prohibitedDeployment,
                     DataClassification.INTERNAL,
@@ -1605,7 +1618,7 @@ class PolicyRuntimeEnforcementTest {
             assertNotNull(dslS3.refusal)
             assertEquals(dslS3.refusal?.let { it::class }, jsonS3.refusal?.let { it::class })
             assertNotEquals(
-                dev.tramai.engine.provider.ProviderInputReleaseException::class,
+                ProviderInputReleaseException::class,
                 dslS3.refusal?.let { it::class },
             )
             // Any release evidence recorded for this route is the existing evidence, never a
