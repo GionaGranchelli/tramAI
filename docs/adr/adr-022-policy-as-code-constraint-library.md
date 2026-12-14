@@ -145,3 +145,22 @@ The module remains **internal-only**, excluded from publication and the BOM, and
 scope is unchanged. Production readiness, stable artifact compatibility, policy-module publication
 and complete PAC-specific audit attribution remain **unauthorized**. Owner-controlled merge
 authorization is preserved; no autonomous merge.
+
+## PAC-4 closure (CLOSED)
+
+**PAC-4 and PAC-4-R1 are CLOSED.** The owner independently reviewed head `bc5988a7`, accepted the
+integration as an experimental provider-input runtime integration, closed all five independent
+review findings (R01–R05), and granted explicit merge authorization on 2026-12-14. PR #641 was
+squash-merged to master as commit `6c1c6842` on integration base `b59a33b8` (the implementation
+branch was rebased onto that baseline first; the PAC-4 content is byte-identical to the reviewed
+head). Exact-head CI: 30/30 pass.
+
+The resulting master commit `6c1c6842` is the **qualified experimental provider-input Policy-as-Code
+integration baseline**. All acceptance evidence and disclosed limitations are preserved in the
+[PAC-4 qualification report](../design/POLICY-AS-CODE-PAC-4-QUALIFICATION-REPORT.md) (§1–§10).
+
+Authorization boundaries unchanged and still unauthorized: production readiness, stable artifact
+compatibility, publication of `tramai-policy` or `tramai-policy-runtime`, BOM inclusion, dynamic
+policy activation, multi-tenant policy selection, additional governance integrations, and any change
+to the `release/0.7.0` scope. No PAC-5 or other implementation milestone is authorized by this
+closure.

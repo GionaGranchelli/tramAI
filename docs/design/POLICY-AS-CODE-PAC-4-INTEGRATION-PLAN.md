@@ -1,7 +1,8 @@
 # PAC-4 — Provider-Input Runtime Integration Plan
 
-> **Status:** IMPLEMENTED under explicit owner authorization (PAC-4 task, this branch). The plan
-> below is the original planning record; §10 records the owner-approved decisions as implemented.
+> **Status:** CLOSED under explicit owner authorization (PAC-4 + PAC-4-R1 accepted and merged).
+> The plan below is the original planning record; §10 records the owner-approved decisions as
+> implemented and §11 records the owner acceptance and closure.
 > **Baseline:** qualified standalone Policy-as-Code development baseline, master `28b95774`
 > (PR #640, reviewed head `da4a3611`).
 > **Decision record:** [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md); integration
@@ -234,3 +235,27 @@ The runtime evidence cannot distinguish a PAC denial from a missing minimization
 carries no policy identity or matched-rule attribution. This limitation is accepted for the
 experimental integration and must be resolved through a separately approved evidence-contract
 evolution before any production or publication claim.
+
+## 11. Owner acceptance and closure (CLOSED)
+
+**PAC-4 and PAC-4-R1 are CLOSED.** The owner independently reviewed head `bc5988a7`, accepted the
+integration as an experimental provider-input runtime integration, closed all five independent
+review findings (R01–R05, recorded in the
+[qualification report §10](./POLICY-AS-CODE-PAC-4-QUALIFICATION-REPORT.md)), and granted explicit
+merge authorization on 2026-12-14.
+
+- **Reviewed implementation head:** `bc5988a7` (pre-rebase), rebased onto integration base
+  `b59a33b8` as `a6965f40` with byte-identical PAC-4 content.
+- **Actual master base:** `b59a33b8083a4b88be0552842ed3cc1db0cf64dc` (master advanced to `c06d887f`
+  via PR #644 between rebase and merge; the squash-merge landed on that base — disjoint scope).
+- **Resulting squash-merge commit:** `6c1c684254cfae0b27d4253ea02b135688e7d653` (PR #641).
+- **Mandatory verification:** exact-head CI 30/30 pass, 0 fail; local `spotlessCheck`,
+  `verifyStaticAnalysis`, `verifyCompilerWarnings`, `verify060Architecture`, dependency isolation,
+  module manifest/matrix/doc gates PASSED; module tests 51 + 1099 + 1358 + 216 = 0 failures.
+
+Master commit `6c1c6842` is the **qualified experimental provider-input Policy-as-Code integration
+baseline**. All acceptance evidence and disclosed limitations are preserved in the qualification
+report. The authorization boundaries of §9 are unchanged: no production readiness, no stable
+artifact compatibility, no publication of `tramai-policy`/`tramai-policy-runtime`, no BOM
+inclusion, no dynamic policy activation, no multi-tenant policy selection, no additional governance
+integrations, no `release/0.7.0` scope change, and no PAC-5 or other implementation milestone.

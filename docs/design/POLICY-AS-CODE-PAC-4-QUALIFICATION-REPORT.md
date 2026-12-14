@@ -267,3 +267,31 @@ runtime equivalence: identical projected content, provider call counts and meani
 fields across both routes for all three scenarios. Interruption tests: R03-B/R03-E discriminating
 (fail pre-fix, pass post-fix); R03-A/C/D/F pin preserved behaviour. Installation tests: R05-A..E
 all pass.
+
+## 11. Owner acceptance and closure (CLOSED)
+
+**PAC-4 and PAC-4-R1 are CLOSED.** The owner independently reviewed head `bc5988a7`, accepted the
+integration as an experimental provider-input runtime integration, closed all five independent
+review findings (R01–R05), and granted explicit merge authorization on 2026-12-14.
+
+### Merge record
+
+| Fact | Value |
+|---|---|
+| Reviewed implementation head | `bc5988a7bfb11e0422f8f325e7618d333f304bcb` |
+| Rebased head (PAC-4 content byte-identical) | `a6965f40b9f62441f73a2dff35bb2bd69d03f7b3` |
+| Integration base at rebase | `b59a33b8083a4b88be0552842ed3cc1db0cf64dc` (master; intervening PRs #642/#643 disjoint from PAC-4 scope) |
+| Actual master base at merge | `c06d887f5b2ea7c1b599880938c743eacb589718` (master advanced via PR #644 between rebase and merge; disjoint spring/example scope) |
+| Resulting squash-merge commit | `6c1c684254cfae0b27d4253ea02b135688e7d653` (PR #641, merged 2026-12-14T13:57:16Z) |
+| Exact-head CI | 30/30 pass, 0 fail (two earlier transient runs failed on flaky tests in trees byte-identical to master: `JdbcClaimDeadlockStressTest`, `WorkflowAgentCliProcessEffectEvidenceTest` C12, build-logic wiring/dry-run tests; all reproduced green on rerun and at the pristine base; none in PAC-4-touched code) |
+| Local mandatory gates | `spotlessCheck`, `verifyStaticAnalysis` (0 new findings), `verifyCompilerWarnings`, `verify060Architecture` PASSED; module tests `tramai-policy-runtime` 51, `tramai-engine` 1099, `tramai-security` 1358, `tramai-policy` 216 = 0 failures, 0 errors |
+
+Master commit `6c1c6842` is the **qualified experimental provider-input Policy-as-Code integration
+baseline**. All acceptance evidence (§1–§10) and disclosed limitations above are preserved.
+
+### Authorization boundaries after closure (unchanged)
+
+Still unauthorized: production readiness; stable artifact compatibility; publication of
+`tramai-policy` or `tramai-policy-runtime`; BOM inclusion; dynamic policy activation; multi-tenant
+policy selection; additional governance integrations; changes to the `release/0.7.0` scope. No
+PAC-5 or other implementation milestone is authorized by this closure.
