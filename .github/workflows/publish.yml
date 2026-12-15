@@ -162,9 +162,20 @@ jobs:
             fi
           fi
 
+      - name: Require signing inputs for release local-dry-run
+        if: env.TRAMAI_PUBLISH_MODE == 'local-dry-run' && env.TRAMAI_IS_RELEASE_VERSION == 'true'
+        shell: bash
+        run: |
+          if [[ -z "$TRAMAI_SIGNING_KEY" || -z "$TRAMAI_SIGNING_PASSWORD" ]]; then
+            echo "::error::Release local-dry-run requires TRAMAI_SIGNING_KEY and TRAMAI_SIGNING_PASSWORD."
+            exit 1
+          fi
+
       - name: Verify build (local-dry-run)
         env:
           ORG_GRADLE_PROJECT_tramaiVersion: ${{ env.TRAMAI_VERSION }}
+          ORG_GRADLE_PROJECT_signingKey: ${{ env.TRAMAI_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingPassword: ${{ env.TRAMAI_SIGNING_PASSWORD }}
         run: |
           if [[ "$TRAMAI_CAN_REMOTE_PUBLISH" == "true" ]]; then
             echo "Skipping local-dry-run: remote publish is configured and will run instead."
@@ -177,6 +188,19 @@ jobs:
           ./gradlew -p examples/kotlin-springboot-example smokeTest --no-configuration-cache
           ./gradlew -p examples/sovereign-runtime-consumer-smoke test --no-configuration-cache \
             -PsovereignRuntimeVerificationRepo="$GITHUB_WORKSPACE/build/sovereign-runtime-release-verification-repo"
+
+      - name: Upload local release evidence
+        if: always() && env.TRAMAI_PUBLISH_MODE == 'local-dry-run' && env.TRAMAI_IS_RELEASE_VERSION == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tramai-local-release-evidence-${{ env.TRAMAI_VERSION }}-${{ github.sha }}
+          path: |
+            build/sovereign-runtime-release/
+            build/sovereign-runtime-release-verification-repo/
+            **/build/reports/tests/test/
+            **/build/test-results/test/
+          if-no-files-found: warn
+          retention-days: 90
 
       - name: Verify build (remote-release)
         env:
