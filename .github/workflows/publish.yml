@@ -261,9 +261,8 @@ jobs:
           chmod 700 "$SOURCE_GNUPGHOME"
           trap 'rm -rf "$SOURCE_GNUPGHOME"' EXIT
 
-          GNUPGHOME="$SOURCE_GNUPGHOME" gpg --batch --import <<'EOF'
-          ${{ env.TRAMAI_SIGNING_KEY }}
-          EOF
+          printf '%s' "$TRAMAI_SIGNING_KEY" \
+            | GNUPGHOME="$SOURCE_GNUPGHOME" gpg --batch --no-tty --import >/dev/null
 
           SIGNING_FINGERPRINT="$(
             GNUPGHOME="$SOURCE_GNUPGHOME" gpg --batch --with-colons --list-secret-keys \

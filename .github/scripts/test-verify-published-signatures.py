@@ -187,6 +187,23 @@ class VerifyPublishedSignaturesTest(unittest.TestCase):
         self.assertIn("SHA-256 does not match bundle manifest", result.stderr)
         self.assertFalse(self.report.exists())
 
+    def test_tampered_artifact_with_updated_manifest_digest_fails_signature(self) -> None:
+        artifact = self.module_dir / "tramai-demo-0.7.0.jar"
+        tampered_content = artifact.read_bytes() + b"tampered"
+        artifact.write_bytes(tampered_content)
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        artifact_rel = artifact.relative_to(self.repository).as_posix()
+        manifest["modules"][0]["checksums"][artifact_rel] = (
+            f"sha256:{hashlib.sha256(tampered_content).hexdigest()}"
+        )
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+
+        result = self.invoke()
+
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Invalid detached signature: tramai-demo-0.7.0.jar.asc", result.stderr)
+        self.assertFalse(self.report.exists())
+
     def test_invalid_detached_signature_fails_closed(self) -> None:
         signature = self.module_dir / "tramai-demo-0.7.0.module.asc"
         signature.write_text("not an OpenPGP signature\n", encoding="utf-8")
