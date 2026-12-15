@@ -14,7 +14,7 @@ Spring Boot server: workflow/worker/audit/schedule HTTP endpoints, webhook verif
 
 ### Public entry points
 
-This module is **not published for external consumption** — there is **no published consumer API**. Authoritative classification (layer, maturity, publishability, release) is in `module-catalog.yml` / the module matrix. The following are repository-facing JVM-public entry points only (visible in `tramai-server/api/tramai-server.api`, not for external consumption):
+This module is **published** as `dev.tramai:tramai-server` with **preview** API stability, and is a transitive `api` dependency of `tramai-platform`. Authoritative classification (layer, maturity, publishability, release) is in `module-catalog.yml` / the module matrix. The following JVM-public entry points (visible in `tramai-server/api/tramai-server.api`) are the intended consumption surface; the standalone routes do not implement caller authentication or authorization and must be placed behind a trusted authentication perimeter by the exposing application:
 
 - `TramaiServerApplication` — server entry point
 - Controllers: `WorkflowController`, `WorkerController`, `AuditController`, `ScheduleController`
@@ -96,18 +96,23 @@ Workflows defined with `tramai-orchestration` run inside a JVM process. Without 
 | View schedule status | ✅ `GET /schedules`, `GET /schedules/events` (SSE) |
 | Audit API operations | ✅ `GET /audit` |
 
-### How to include (repository-internal)
+### How to include
 
-`tramai-server` is **not published** — it is composed inside the TramAI monorepo as a Gradle project dependency (e.g. by `tramai-mcp`, `tramai-platform`, deployment packaging, and example applications). There is no external Maven coordinate and the BOM does not manage it. In-repo Spring Boot composition looks like:
+`tramai-server` is published as `dev.tramai:tramai-server` (preview API stability) and is also composed inside the TramAI monorepo as a Gradle project dependency (e.g. by `tramai-mcp`, `tramai-platform`, deployment packaging, and example applications). External consumption follows the existing TramAI coordinate convention:
 
 ```kotlin
-// within the TramAI monorepo (build.gradle.kts of a server host)
+// external consumer (build.gradle.kts)
+// tramaiVersion is the canonical version property (see gradle.properties)
+val tramaiVersion: String by project
 dependencies {
-    implementation(project(":tramai-server"))
-    implementation(project(":tramai-orchestration"))
+    implementation(platform("dev.tramai:tramai-bom:$tramaiVersion"))
+    implementation("dev.tramai:tramai-server")
+    implementation("dev.tramai:tramai-orchestration")
     // your workflow definitions
 }
 ```
+
+In-repo Spring Boot composition uses the equivalent project dependencies:
 
 Workflows are registered via the `WorkflowRegistration` functional interface:
 
