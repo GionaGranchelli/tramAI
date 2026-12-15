@@ -41,7 +41,7 @@
 | tramai-rag | higher-capabilities | preview | preview | Yes | capabilities | included |
 | tramai-scheduler | higher-capabilities | preview | preview | Yes | capabilities | included |
 | tramai-security | governance-security | preview | preview | Yes | security | included |
-| tramai-server | operations-observability | internal | internal | No | runtime | internal_only |
+| tramai-server | operations-observability | preview | preview | Yes | observability | included |
 | tramai-sovereign | governance-security | preview | preview | Yes | security | included |
 | tramai-spring | framework-integrations | preview | preview | Yes | framework | included |
 | tramai-spring-boot-starter | framework-integrations | preview | preview | Yes | framework | included |
