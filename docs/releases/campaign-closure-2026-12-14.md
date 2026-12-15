@@ -14,7 +14,7 @@ Evidence labels in this report follow the repository protocol: **VERIFIED** mean
 | Workstream | Disposition | Remaining requirement |
 |---|---|---|
 | 0.7.0 release | **CONDITIONAL CANDIDATE / NO-GO TO PUBLISH** | Resolve exact release-commit/branch procedure; complete signing and post-publication external consumer checks; owner authorization. |
-| PARS | **UNRESOLVED; source not found** | Locate the authoritative campaign source or have the owner identify its location. No dependency can be ruled out from the missing specification. |
+| PARS | **UNIDENTIFIED; no release dependency identified/evidenced** | No PARS dependency on the selected RC5 release scope is evidenced in available artifacts. The authoritative source remains unavailable, so the campaign's own requirements and broader dependencies cannot be fully assessed. |
 | PAC-0–4 | **EXPERIMENTALLY CLOSED** | Keep unsupported capabilities and publication limits explicit; PAC-5 requires future authorization. |
 | Studio 3.0 | **SOURCE CAMPAIGN CLOSED; internal-only** | External dashboard artifact installation is not an acceptance target under the owner’s internal-only distribution decision. |
 | Governance findings | **CLASSIFIED BELOW** | Preserve bounded-risk disclosures; defer approved future work to its stated track. |
@@ -57,7 +57,7 @@ Steps 1–5 are a **proposed execution sequence**, not actions already performed
 | Track A — Release closure / orchestrator | RC5 promotion `a0b097e` → master merge `3a3cfc8`; PR #633 `d001067` exact-head checks all passed. On exact candidate `d00106758de4cfc3d661e84a869a4f5eaeca9063`, JDK 21 `verify060Architecture`, `verifySovereignRuntimePublication`, `verifySovereignRuntimeSignedBundle`, `publishToMavenLocal`, Spring Boot `smokeTest`, and sovereign verification-repository consumer `test` all passed locally. The signed-bundle task had no signing credentials; the manifest remains `signaturesPresent=false`. This is **REMOTELY and LOCALLY VERIFIED**, not externally published or signed. | Owner selects immutable commit and authorizes release; complete signing and Central consumer proof. |
 | Track B — Studio 3.0 / `/root/studio_audit` | PRs #634 (head `880aa04`, merge `2c2be7f`), #642 (`37b088a` → `5c85722`), #643 (`493979c` → `b59a33b`), and #644 (`c994190` → `c06d887`) are merged; their check rollups had no failures (one neutral check on #642 and #644). Current master is `aef6cce`. Source E2E, graph/waterfall projections, protected payload disclosure, and JDBC V1–V13 upgrade proof are recorded in the readiness report. Dashboard catalogue remains `internal`. | Keep internal distribution decision; retain source proof and explicit non-claim of published-dashboard installation. |
 | Track C — PAC / `/root/pac_audit` | PRs #636–#641 are merged: merge SHAs `062da8d`, `6bbb597`, `1754ba3`, `d84d36b`, `28b9577`, and `6c1c684`. Their exact check rollups were successful. ADR-022 records PAC-0 acceptance and bounded later authorizations. PAC-3 standalone and PAC-4 provider-input reports define experimental qualification scope. `tramai-policy` remains isolated; `tramai-policy-runtime` is internal-only and outside the 0.7 BOM/publication. | No PAC-5, visual editor, stable API or publication without new authorization. Preserve limitations in the linked docs reconciliation. |
-| Track D — PARS / `/root/pars_ground_truth` | No authoritative specification found in tracked repository files, local attachment names/content, Git branch names/history, or GitHub issue/PR search. Two archived Codex session records matched only within encrypted `encrypted_content` strings; they provide no readable specification or acceptance evidence. **Inaccessible / unidentified**, not “complete” and not inferred. | Owner identifies the source location if PARS is an intended campaign. Until then its dependencies and release impact remain unknown. |
+| Track D — PARS / `/root/pars_ground_truth` | No authoritative specification found in tracked repository files, local attachment names/content, Git branch names/history, or GitHub issue/PR search. Two archived Codex session records matched only within encrypted `encrypted_content` strings; they provide no readable specification or acceptance evidence. **Unidentified**, not “complete” and not inferred. No dependency on the selected RC5 release scope is identified/evidenced; the missing source prevents full campaign requirements and dependency analysis. | Owner may identify the source location if PARS denotes an intended active campaign; no release dependency is established by available evidence. |
 | Independent governance review / `/root/governance_review` | Specialized governance review classified #524, #416, #510, #635, #571 and #347; current issue bodies and RC5 certification were rechecked on 2026-12-14. | Continue only the already-approved work; no gate or baseline relaxation. |
 
 ### Local campaign worktrees
@@ -119,10 +119,10 @@ PAC-0 → PAC-1 → PAC-2 → PAC-3 (experimental standalone, closed)
 Studio PR #634 + #642 + #643 + #644 (merged, source-qualified)
                  └── external dashboard artifact install is excluded by internal-only policy
 
-PARS source (not found) ── dependency on all tracks unknown; owner/location evidence needed
+PARS unidentified ── no dependency on selected RC5 scope identified/evidenced; campaign-wide assessment limited by unavailable specification
 ```
 
-The immediate release critical path is candidate disposition → signed artifact qualification → owner authorization → tag and remote publication → external Central resolution. PARS must be identified before claiming that no campaign dependency is hidden.
+The immediate release critical path is candidate disposition → signed artifact qualification → owner authorization → tag and remote publication → external Central resolution. PARS is not a demonstrated release dependency on available evidence; its unavailable specification limits campaign-wide assessment but does not add a known RC5 release blocker.
 
 ## Release-process simplification
 
