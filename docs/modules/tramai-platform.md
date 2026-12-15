@@ -26,7 +26,7 @@ Verify against `tramai-platform/api/tramai-platform.api`.
 
 ### Significant dependencies
 
-- `api(tramai-orchestration)`; `implementation(tramai-server)`; Spring JDBC/web/security-crypto, Flyway, Jackson, coroutines (implementation) — see [module-catalog.yml](../../config/quality/module-catalog.yml)
+- `api(tramai-orchestration)`; `api(tramai-server)`; Spring JDBC/web/security-crypto, Flyway, Jackson, coroutines (implementation) — see [module-catalog.yml](../../config/quality/module-catalog.yml)
 
 ### Lifecycle ownership
 
@@ -290,6 +290,12 @@ fun interface WebhookAdapter {
 4. **Tenant isolation** — what data they can see (`team_id`, `project_id` filters)
 5. **Plugin extensibility** — what capabilities are available at runtime (`PluginManager`)
 6. **Audit** — what happened and who did it (`AuditLogService`)
+
+`tramai-server` is distributed as a **preview** dependency of `tramai-platform`
+(`dev.tramai:tramai-server`, `api` scope) because the platform API exposes its
+run response, detail, page, registry and store contracts. The standalone server
+routes do not implement caller authentication or authorization; applications
+exposing them must place them behind a trusted authentication perimeter.
 
 This separation means each concern can be tested independently, swapped, or extended without changing the workflow execution core.
 

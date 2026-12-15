@@ -285,11 +285,12 @@ modules:
     apiStability: preview
 
   - path: ":tramai-server"
-    <<: *internal
-    rationale: "HTTP API surface (workflow registry, workers, audit) with webhooks, OpenAPI and SSE endpoints."
+    description: "Workflow HTTP server, registry, run contracts, workers, audit, webhooks and SSE endpoints."
+    <<: *operations
+    rationale: "Published runtime dependency of tramai-platform; applications exposing its standalone HTTP routes must provide an authentication perimeter because those routes do not implement caller authentication or authorization."
     layer: operations-observability
-    publishability: internal
-    apiStability: internal
+    publishability: published
+    apiStability: preview
 
   - path: ":tramai-sovereign"
     description: "Secure embedded runtime profile for sovereign TramAI deployments."
