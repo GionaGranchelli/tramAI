@@ -5,6 +5,24 @@
 **Release-cut PR:** [#633](https://github.com/GionaGranchelli/tramAI/pull/633), head `d00106758de4cfc3d661e84a869a4f5eaeca9063`  
 **Documentation reconciliation PR:** [#650](https://github.com/GionaGranchelli/tramAI/pull/650), latest completed CI evidence reviewed at head `cafb3a85696ec4eaf4e5ead56e8d36fa339d53c5`.
 
+## RC6 final qualification addendum — 2026-12-15
+
+This addendum supersedes the earlier candidate-specific release and #416 dispositions below where they differ. It records the exact final local candidate and the latest remote evidence; it does not authorize publication.
+
+**Candidate:** `d27c37fa9254ac372c7212ee86ecc66943b6d461` (`rc6/final-candidate-truthful`), based on release baseline `a0b097ec8858ce2f17a46dfa888a1274aca605bd`. It contains release workflow/evidence, metadata and documentation corrections only: 16 files, +691/−36; no production module source, public API dump, module catalogue, BOM, or build-logic source changes. The branch is local and unpushed. PR #633 remains open and dirty against master; no tag or 0.7.0 artifact is published.
+
+**Canonical gate — FAILED with a reproduced host limitation.** On Corretto 21.0.5, the exact command `./gradlew verifyPr --no-configuration-cache --no-parallel -PchangeClass=ci-workflow -PchangePolicyBase=a0b097ec8858ce2f17a46dfa888a1274aca605bd` ran 1,296 build-logic tests and failed only `CompilerWarningsBaselineModelTest.compiler boot failure fails closed()`. The fixture writes to hard-coded `/tmp`; this host reports zero free `/tmp` inodes and the test fails with `FileNotFoundException`. A matched release-base control reproduces the same failure identity and cause. The other six sovereign archive tests pass when their temporary root is redirected. `CompilerWarningsWiringTest` (C7) passes 17/17 on d27. Do not claim `verifyPr` passed; the test defect/environment interaction remains unresolved at the gate level.
+
+**Documentation contract — VERIFIED** on d27 with Corretto 21.0.5: `./gradlew verifyModuleDocContract --no-configuration-cache --no-parallel` succeeded. The release scope manifest and complete gate log are retained at `/home/gionag/tmp/rc6-release-scope-manifest.md` and `/home/gionag/tmp/rc6-d27-verifyPr.log` in the qualification workspace.
+
+**Issue #416 — bounded project scope, no deployment-isolation claim.** Owner-merged PR #631 (`61226afccd480499ec9d87f75675ec3796bf982e`) records bounded acceptance; PR #628 (`7b8bf517e450220aac2fa93d91e1cee56005e`) documents the operational assumption and future identity-key scope. The effective normal key is `(teamId, projectId, workflowName, idempotencyKey)`. No unique project-to-`WorkloadDeploymentIdentity` mapping is proven or enforced, and the platform service has no such guard. Therefore 0.7's accepted contract is project-scoped idempotency under one logical deployment per store as an operating limitation; it does not guarantee deployment-level isolation. Sharing one store across deployments is unsupported and can collide. Multi-deployment support requires a trusted deployment identity in scope or an enforced binding before that contract is claimed.
+
+**Publication blocker — platform dependency closure.** `tramai-platform:0.7.0` is in the publication catalogue/BOM, while its runtime POM depends on internal-only `tramai-server:0.7.0`. The exact d27 external staged-consumer probe cannot resolve that dependency from the staged repository or Maven Central. Owner decision is required to close/package the dependency, remove platform from the 0.7 publication/BOM, or defer release. No catalogue or BOM edit has been made.
+
+**Signing and remote CI — incomplete.** Local signing verifier and fixture tests pass, but there is no production-key signed bundle or trusted remote dry run. GitHub has no `tramai-release` protected environment; an authorized trusted release environment and credentials are prerequisites. PR #651's rerun still fails static-analysis contract tests and architecture dependency resolution; PR #650's rerun likewise fails static-analysis contract tests and architecture, and its sovereign workflow cannot resolve blank-version Spring dependencies. These are remote failures and are not represented as local passes.
+
+**Disposition:** NO-GO to publish. Required owner decisions are the platform publication/dependency scope and, after qualification blockers are closed, approval of the immutable release SHA and tag/publication. No remote publish, tag, or merge was performed.
+
 Evidence labels in this report follow the repository protocol: **VERIFIED** means reproduced at the stated source or exact commit; **FAILED** records a failed command/check; **NOT RUN** and **NOT APPLICABLE** are explicit.
 
 ## Executive verdict
