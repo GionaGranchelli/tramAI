@@ -599,4 +599,4 @@ The following invariants remain normative. The PAC-3 and PAC-4 reports define th
 - Every supported native expression and constraint has enough schema structure for future visual editing.
 - No 0.7 release gate depends on this work, and integration placement is governed through 0.8.
 
-These criteria guide later implementation and do not claim that the module or runtime integration already exists.
+This checklist preserves the original qualification criteria. PAC-3 and PAC-4 closure reports record which criteria were demonstrated for the implemented experimental scope; they do not establish production readiness or authorize publication.
