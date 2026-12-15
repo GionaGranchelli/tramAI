@@ -30,18 +30,25 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Repository-level release secrets are intentionally not used here. The
+    # protected environment is the only credential source for this workflow.
+    # Configure required reviewers and restrict deployment refs to the
+    # protected release branch and v* tags before adding environment secrets.
+    environment: tramai-release
     permissions:
       contents: read
     env:
-      TRAMAI_PUBLISH_RELEASE_URL: ${{ secrets.TRAMAI_PUBLISH_RELEASE_URL }}
-      TRAMAI_PUBLISH_SNAPSHOT_URL: ${{ secrets.TRAMAI_PUBLISH_SNAPSHOT_URL }}
-      TRAMAI_PUBLISH_USERNAME: ${{ secrets.TRAMAI_PUBLISH_USERNAME }}
-      TRAMAI_PUBLISH_PASSWORD: ${{ secrets.TRAMAI_PUBLISH_PASSWORD }}
-      TRAMAI_SIGNING_KEY: ${{ secrets.TRAMAI_SIGNING_KEY }}
-      TRAMAI_SIGNING_PASSWORD: ${{ secrets.TRAMAI_SIGNING_PASSWORD }}
-      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
+      TRAMAI_PUBLISH_RELEASE_URL: ${{ secrets.TRAMAI_RELEASE_PUBLISH_RELEASE_URL }}
+      TRAMAI_PUBLISH_SNAPSHOT_URL: ${{ secrets.TRAMAI_RELEASE_PUBLISH_SNAPSHOT_URL }}
+      TRAMAI_PUBLISH_USERNAME: ${{ secrets.TRAMAI_RELEASE_PUBLISH_USERNAME }}
+      TRAMAI_PUBLISH_PASSWORD: ${{ secrets.TRAMAI_RELEASE_PUBLISH_PASSWORD }}
+      TRAMAI_SIGNING_KEY: ${{ secrets.TRAMAI_RELEASE_SIGNING_KEY }}
+      TRAMAI_SIGNING_PASSWORD: ${{ secrets.TRAMAI_RELEASE_SIGNING_PASSWORD }}
+      TRAMAI_SIGNING_PUBLIC_KEY: ${{ vars.TRAMAI_RELEASE_SIGNING_PUBLIC_KEY }}
+      TRAMAI_SIGNING_FINGERPRINT: ${{ vars.TRAMAI_RELEASE_SIGNING_FINGERPRINT }}
+      SONAR_HOST_URL: ${{ secrets.TRAMAI_RELEASE_SONAR_HOST_URL }}
+      SONAR_TOKEN: ${{ secrets.TRAMAI_RELEASE_SONAR_TOKEN }}
+      SONAR_PROJECT_KEY: ${{ secrets.TRAMAI_RELEASE_SONAR_PROJECT_KEY }}
 
     steps:
       - name: Checkout
@@ -131,7 +138,7 @@ jobs:
           # --- CAN_REMOTE_PUBLISH gate (includes Sonar) ---
           CAN_PUBLISH=false
           if [[ "$PUBLISH_MODE" == "remote-release" && "$REMOTE_CONFIRMED" == "true" && "$IS_RELEASE" == "true" ]]; then
-            if [[ -n "$TRAMAI_PUBLISH_RELEASE_URL" && -n "$TRAMAI_PUBLISH_USERNAME" && -n "$TRAMAI_PUBLISH_PASSWORD" && -n "$TRAMAI_SIGNING_KEY" && -n "$TRAMAI_SIGNING_PASSWORD" && -n "$SONAR_HOST_URL" && -n "$SONAR_TOKEN" ]]; then
+            if [[ -n "$TRAMAI_PUBLISH_RELEASE_URL" && -n "$TRAMAI_PUBLISH_USERNAME" && -n "$TRAMAI_PUBLISH_PASSWORD" && -n "$TRAMAI_SIGNING_KEY" && -n "$TRAMAI_SIGNING_PASSWORD" && -n "$TRAMAI_SIGNING_PUBLIC_KEY" && -n "$TRAMAI_SIGNING_FINGERPRINT" && -n "$SONAR_HOST_URL" && -n "$SONAR_TOKEN" ]]; then
               CAN_PUBLISH=true
             fi
           fi
@@ -162,12 +169,15 @@ jobs:
             fi
           fi
 
+      - name: Test release signature verifier
+        run: python3 .github/scripts/test-verify-published-signatures.py
+
       - name: Require signing inputs for release local-dry-run
         if: env.TRAMAI_PUBLISH_MODE == 'local-dry-run' && env.TRAMAI_IS_RELEASE_VERSION == 'true'
         shell: bash
         run: |
-          if [[ -z "$TRAMAI_SIGNING_KEY" || -z "$TRAMAI_SIGNING_PASSWORD" ]]; then
-            echo "::error::Release local-dry-run requires TRAMAI_SIGNING_KEY and TRAMAI_SIGNING_PASSWORD."
+          if [[ -z "$TRAMAI_SIGNING_KEY" || -z "$TRAMAI_SIGNING_PASSWORD" || -z "$TRAMAI_SIGNING_PUBLIC_KEY" || -z "$TRAMAI_SIGNING_FINGERPRINT" ]]; then
+            echo "::error::Release local-dry-run requires protected-environment signing key, password, public key, and fingerprint inputs."
             exit 1
           fi
 
@@ -189,18 +199,13 @@ jobs:
           ./gradlew -p examples/sovereign-runtime-consumer-smoke test --no-configuration-cache \
             -PsovereignRuntimeVerificationRepo="$GITHUB_WORKSPACE/build/sovereign-runtime-release-verification-repo"
 
-      - name: Upload local release evidence
-        if: always() && env.TRAMAI_PUBLISH_MODE == 'local-dry-run' && env.TRAMAI_IS_RELEASE_VERSION == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: tramai-local-release-evidence-${{ env.TRAMAI_VERSION }}-${{ github.sha }}
-          path: |
-            build/sovereign-runtime-release/
-            build/sovereign-runtime-release-verification-repo/
-            **/build/reports/tests/test/
-            **/build/test-results/test/
-          if-no-files-found: warn
-          retention-days: 90
+      - name: Independently verify signed release bundle
+        if: env.TRAMAI_PUBLISH_MODE == 'local-dry-run' && env.TRAMAI_IS_RELEASE_VERSION == 'true'
+        run: |
+          python3 .github/scripts/verify-published-signatures.py \
+            --repository build/sovereign-runtime-release-verification-repo \
+            --manifest build/sovereign-runtime-release/bundle-manifest.json \
+            --report build/sovereign-runtime-release/signature-verification.json
 
       - name: Verify build (remote-release)
         env:
@@ -272,6 +277,12 @@ jobs:
 
           echo "Resolved signing key fingerprint: $SIGNING_FINGERPRINT"
 
+          EXPECTED_SIGNING_FINGERPRINT="${TRAMAI_SIGNING_FINGERPRINT^^}"
+          if [[ "$SIGNING_FINGERPRINT" != "$EXPECTED_SIGNING_FINGERPRINT" ]]; then
+            echo "::error::Configured release signing key does not match the protected environment fingerprint."
+            exit 1
+          fi
+
           FOUND_KEY=false
           for KEYSERVER in hkps://keys.openpgp.org hkps://keyserver.ubuntu.com; do
             LOOKUP_GNUPGHOME="$(mktemp -d)"
@@ -291,6 +302,32 @@ jobs:
             echo "::error::Signing key $SIGNING_FINGERPRINT is not available from the Sonatype-supported public keyservers checked by this workflow. Publish the public key before retrying."
             exit 1
           fi
+
+      - name: Verify signed bundle before remote release
+        if: env.TRAMAI_CAN_REMOTE_PUBLISH == 'true'
+        env:
+          ORG_GRADLE_PROJECT_tramaiVersion: ${{ env.TRAMAI_VERSION }}
+          ORG_GRADLE_PROJECT_signingKey: ${{ env.TRAMAI_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingPassword: ${{ env.TRAMAI_SIGNING_PASSWORD }}
+        run: |
+          ./gradlew verifySovereignRuntimeSignedBundle --no-configuration-cache
+          python3 .github/scripts/verify-published-signatures.py \
+            --repository build/sovereign-runtime-release-verification-repo \
+            --manifest build/sovereign-runtime-release/bundle-manifest.json \
+            --report build/sovereign-runtime-release/signature-verification.json
+
+      - name: Upload release evidence
+        if: always() && env.TRAMAI_IS_RELEASE_VERSION == 'true' && (env.TRAMAI_PUBLISH_MODE == 'local-dry-run' || env.TRAMAI_CAN_REMOTE_PUBLISH == 'true')
+        uses: actions/upload-artifact@v4
+        with:
+          name: tramai-local-release-evidence-${{ env.TRAMAI_VERSION }}-${{ github.sha }}
+          path: |
+            build/sovereign-runtime-release/
+            build/sovereign-runtime-release-verification-repo/
+            **/build/reports/tests/test/
+            **/build/test-results/test/
+          if-no-files-found: warn
+          retention-days: 90
 
       - name: Publish to configured repository
         env:
