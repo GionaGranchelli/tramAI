@@ -46,9 +46,9 @@ Detailed design: [`design/WORKFLOW-DX-AND-DSL.md`](design/WORKFLOW-DX-AND-DSL.md
 - organization extension vocabulary without redefining core TramAI semantics;
 - restrictive constraint composition;
 - evidence suitable for simulation/testing/reconstruction.
-- PAC-1: one standalone `tramai-policy` module containing the immutable canonical policy model and schema/expression/constraint descriptors, with zero production dependencies on other TramAI modules. This is a declarative foundation, not a second policy engine or governance authority.
-- The module's release target is 0.8. The current 0.7.0-SNAPSHOT line keeps it internal-only and out of published artifacts and the BOM; release inclusion for 0.8 is reconciled in the module catalogue when the 0.8 release line is established.
-- PAC-2/PAC-3 DSL, validator, evaluator, codec and standalone qualification, and PAC-4 runtime integration, require separate implementation authorization and their own verification. This PAC-1 roadmap item does not authorize those milestones.
+- PAC-0 through PAC-4 are closed: PAC-0 contract acceptance, PAC-1 canonical model/module delivery, PAC-2 experimental library baseline, PAC-3 qualified standalone library and PAC-4 qualified experimental provider-input integration. See [ADR-022](adr/adr-022-policy-as-code-constraint-library.md) and the [PAC-4 qualification report](design/POLICY-AS-CODE-PAC-4-QUALIFICATION-REPORT.md).
+- `tramai-policy` and `tramai-policy-runtime` remain internal-only and excluded from publication and the BOM; the 0.7 release scope is unchanged. Inclusion in a later release requires an explicit release-catalogue decision.
+- Production readiness, stable artifact compatibility, publication, BOM inclusion, dynamic activation, multi-tenant policy selection and PAC-5 remain unauthorized or deferred. PAC evaluation is not itself enforcement evidence; existing runtime governance remains authoritative.
 
 Detailed design: [`design/GOVERNANCE-VOCABULARY-AND-FACTS.md`](design/GOVERNANCE-VOCABULARY-AND-FACTS.md).
 

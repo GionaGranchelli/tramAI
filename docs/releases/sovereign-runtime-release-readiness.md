@@ -6,8 +6,8 @@ Studio 3.0 was merged to `master` at `2c2be7f9b5a77417e5dd8e7b433b1f9affb7c435`.
 That merge establishes the feature baseline; it does not by itself establish
 external consumer installation or final public-release readiness.
 
-This status was re-audited against current `origin/master` at
-`c4479bce85b3fd34c7135c9ad3f9b0cb80c6c5e8`. The dashboard module remains
+This status was re-audited against `origin/master` at
+`aef6ccea752ce0321f464291ad84694d54f57510`. The dashboard module remains
 classified `internal` in `config/quality/module-catalog.yml` and is not
 published as a Maven artifact. The owner decision for this campaign is to keep
 it internal. External dashboard installation from published artifacts is

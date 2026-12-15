@@ -3,7 +3,9 @@
 - **Release:** TramAI `0.7.0` — Governed AI Control Plane
 - **Integration Branch:** `release/0.7.0`
 - **Master Promotion Base:** `0f19b01a46d1dddd65fbc14ca7bbc62408d21a2b`
-- **Status:** `IN PROGRESS` (Certification artifacts and dispositions prepared; final exact-head `G0–G9` and `PR #400` CI verdicts recorded upon merge)
+- **Status:** `RC5 scope certification and master promotion complete` — PR `#400` merged on 2026-12-09; its head was `a0b097ec8858ce2f17a46dfa888a1274aca605bd`, merge commit `3a3cfc80ff5c52f05b088ab5c7e0b9e56b5931f3`. The exact PR run recorded all required release gates as successful. This certifies the RC5 source scope and integration; it does not mean TramAI `0.7.0` has been tagged or published.
+
+The later release-cut PR `#633` is a separate candidate at `d00106758de4cfc3d661e84a869a4f5eaeca9063`. Its exact-head checks passed, but the PR remains open and now conflicts with its advanced `master` base. Its signed bundle and external published-artifact consumer checks are not complete. See [the campaign closure baseline](../../releases/campaign-closure-2026-12-14.md) for the current release recommendation and evidence.
 
 ---
 
@@ -29,8 +31,9 @@
 - **Finding:** `model_attempt_observations` records attempt-level metadata without an automated in-library TTL/purge scheduler in `0.7.0`.
 - **0.7.0 Disposition (Bounded Accepted Limitation):** Bounded to the `0.7.0` operational deployment boundary where operators govern storage retention/rotation at the PostgreSQL/filesystem persistence layer alongside `audit_outbox` / `audit_events`. Automated retention/TTL enforcement is targeted for `0.8.0`.
 
-### 2.2 `#416` — `WorkflowRunStore` Single-Deployment Boundary
-- **Disposition (Owner-Ratified Bounded Risk Acceptance):** `0.7.0` supports strictly one logical workload deployment per `WorkflowRunStore` instance (enforced by `ServerConfiguration` single-bean wiring and `TenantWorkflowRunStores` per-`(teamId, projectId)` isolation in `docs/modules/tramai-server.md`, PR `#628`). Multi-deployment sharing of a single `WorkflowRunStore` is explicitly unsupported in `0.7.0`; deployment-scoped `IdempotencyKey` / `RunKey` (`WorkloadDeploymentIdentity`) is deferred to `0.8.0` under Issue `#416`.
+### 2.2 `#416` — `WorkflowRunStore` Idempotency Scope
+- **Owner-Ratified Bound:** For `tramai-server`, `0.7.0` configures one `ServerGovernance` deployment identity and one default singleton `WorkflowRunStore` per Spring context. Cross-deployment store sharing is unsupported; deployment-scoped `IdempotencyKey` / `RunKey` (`WorkloadDeploymentIdentity`) is deferred to `0.8.0` under Issue `#416`.
+- **Qualification Limit:** This does not establish one deployment per platform project. `TenantWorkflowRunStores` keys stores by `(teamId, projectId)`, `PlatformWorkflowService` accepts no deployment identity, and its isolation test proves separation between teams only. `WorkflowRunStore` itself keys idempotency by `(workflowName, idempotencyKey)` with no deployment dimension. Treat the platform behavior as project-scoped idempotency; do not claim deployment isolation within a project. Whether the owner intends each project to represent exactly one logical deployment remains unverified. Keep #416 open until that boundary is explicit or deployment-scoped keys are implemented; re-evaluate before supporting multiple deployments in one project or sharing stores across deployments.
 
 ### 2.3 `RC3` / `R1` — Repository Ruleset Boundary
 - **Active Enforcement:** `Protect Master` (`17116579`) and `Protect Release 0.7.0` (`29133828`) both actively require 9 status checks including `independent-gate-enrollment (verifyIndependentCiGateEnrollment)` and `quality (governance-integration, verifyModuleMatrixDrift verifyModuleDocContract verifyNoPublishe...`.
@@ -41,8 +44,8 @@
 ## 3. Open-Issue Disposition
 
 - **Closed with Verification Evidence:** `#568` (PR `#625`), `#411` (PR `#626` + `WorkerShutdownCoordinatorTest`), `#509` & `#515` (PR `#627`), `#418` (`8/8` + `2/2`), `#421` (`2/2`).
-- **RC4 Promotion-Bound:** `#414` (consolidated `api-migrations.yml` in PR `#630`), `#511` (separated tooling/runtime promotion in PRs `#624`, `#629`, `#630`) — close upon `PR #400` exact-head green CI.
-- **Open / Deferred (Non-Blocking):** `#416` (accepted bounded `0.7.0` risk, `0.8.0`), `#571` (enum schema fix `f4a2cb1a` landed on `release/0.7.0`; external KTConf demo repo re-run unconfirmed), `#524` (`0.8.0` attestation), `#510` (future API registry), `#347` (compiler-warning hardening).
+- **Closed on promotion:** `#414` (consolidated `api-migrations.yml` in PR `#630`) and `#511` (separated tooling/runtime promotion in PRs `#624`, `#629`, `#630`) were closed after PR `#400` merged with the exact integration gates successful.
+- **Open / Deferred:** `#416` (server boundary accepted; platform project-to-deployment boundary unverified; do not claim deployment isolation), `#571` (enum schema fix `f4a2cb1a` landed on `release/0.7.0`; external KTConf demo repo re-run unconfirmed), `#524` (`0.8.0` attestation), `#510` (future API registry), `#347` (compiler-warning hardening).
 
 ---
 
