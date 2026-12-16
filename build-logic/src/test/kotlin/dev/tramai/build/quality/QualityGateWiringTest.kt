@@ -26,10 +26,11 @@ import kotlin.test.assertTrue
  * the lifecycle wiring.
  */
 class QualityGateWiringTest {
-    private val repositoryRoot: File = File(
-        System.getProperty("tramai.repositoryRoot")
-            ?: error("tramai.repositoryRoot system property not set (wired by build-logic/build.gradle.kts)"),
-    )
+    private val repositoryRoot: File =
+        File(
+            System.getProperty("tramai.repositoryRoot")
+                ?: error("tramai.repositoryRoot system property not set (wired by build-logic/build.gradle.kts)"),
+        )
 
     private val rootBuild: String = File(repositoryRoot, "build.gradle.kts").readText()
     private val releasePlugin: String =
@@ -42,8 +43,10 @@ class QualityGateWiringTest {
      * and the single-line form used in the build scripts are matched. The
      * closing brace is intentionally not required.
      */
-    private fun joinPattern(lifecycle: String, gate: String): Regex =
-        Regex("""tasks\.named\("$lifecycle"\)\s*\{\s*dependsOn\("$gate"\)""")
+    private fun joinPattern(
+        lifecycle: String,
+        gate: String,
+    ): Regex = Regex("""tasks\.named\("$lifecycle"\)\s*\{\s*dependsOn\("$gate"\)""")
 
     @Test
     fun `check lifecycle owns every repository quality gate`() {
