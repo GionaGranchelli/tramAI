@@ -644,36 +644,42 @@ class ServerGovernedRunAttributionTest {
     @Test
     fun `competing deployment bindings cannot both succeed on one store`() {
         val fixture = Fixture()
-        val a = fixture.controller(ServerGovernance.of(deployment(), registered()))
-        val seed = a.runWorkflow(FAST, "seed", idempotencyKey = null)
-        // Wait for the seeded run to finish so the execution counter is stable before
-        // the concurrency assertion below; the workflow runs asynchronously.
-        fixture.waitForStatus(FAST, seed.workflowId, WorkflowRunStatus.COMPLETED)
-        assertThat(fixture.fastExecutions.get()).isEqualTo(1)
-
-        // Two independently valid governed deployments race to establish ownership of the
-        // same store. Exactly one may win; the other is rejected before touching run data.
-        val b =
-            fixture.controller(
-                ServerGovernance.of(deployment(deploymentId = "eu-central-frankfurt-01"), registered()),
-            )
+        // Two independently valid governed deployments, each registered on its own authority.
+        // The store is fresh and unassigned; no controller touches it before the race, so this
+        // exercises concurrent initial ownership establishment rather than sequential rejection.
+        val identityA = deployment()
+        val identityB = deployment(deploymentId = "eu-central-frankfurt-01")
+        val a = fixture.controller(ServerGovernance.of(identityA, registered(identityA)))
+        val b = fixture.controller(ServerGovernance.of(identityB, registered(identityB)))
         val threads = 2
         val ready = CountDownLatch(threads)
         val go = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(threads)
         val outcomes = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val failures = CopyOnWriteArrayList<Throwable>()
+        // Each racer uses a distinct idempotency key so the ownership race is isolated from
+        // run-creation collision; the only conflict may come from store ownership.
+        val keyA = "race-key-a"
+        val keyB = "race-key-b"
+        val winnerLabel =
+            java.util.concurrent.atomic
+                .AtomicReference("")
         try {
-            listOf(a, b).forEach { controller ->
+            listOf(a to "a", b to "b").forEach { (controller, label) ->
                 executor.submit {
                     ready.countDown()
                     go.await()
-                    outcomes +=
-                        try {
-                            controller.runWorkflow(FAST, "race", idempotencyKey = null).workflowId
-                            "owned"
-                        } catch (expected: WorkflowConflictException) {
-                            "rejected"
-                        }
+                    try {
+                        val key = if (label == "a") keyA else keyB
+                        controller.runWorkflow(FAST, "race", idempotencyKey = key)
+                        winnerLabel.set(label)
+                        outcomes += "owned"
+                    } catch (expected: WorkflowConflictException) {
+                        outcomes += "rejected"
+                    } catch (unexpected: Throwable) {
+                        failures += unexpected
+                        outcomes += "rejected"
+                    }
                 }
             }
             ready.await()
@@ -683,31 +689,42 @@ class ServerGovernedRunAttributionTest {
         } finally {
             executor.shutdownNow()
         }
-
-        // Exactly one deployment establishes ownership; the other is rejected.
+        // Propagate any unexpected thread failure instead of masking it as a rejection.
+        assertThat(failures).isEmpty()
+        // Exactly one deployment establishes ownership of the fresh store; the other is rejected.
         assertThat(outcomes.count { it == "owned" }).isEqualTo(1)
         assertThat(outcomes.count { it == "rejected" }).isEqualTo(1)
-        // A remains the sole owner and still functions; the seeded run executed exactly once.
-        assertThat(a.listRuns(FAST, offset = 0, limit = 10).runs).isNotEmpty
-        assertThat(fixture.runStore.list(FAST, offset = 0, limit = 50)).hasSize(2)
+        // Wait for the winning run to reach a terminal state before the execution assertion.
+        val winnerKey = if (winnerLabel.get() == "a") keyA else keyB
+        val winnerRunId = fixture.runStore.findByIdempotencyKey(FAST, winnerKey)!!.workflowId
+        fixture.waitForStatus(FAST, winnerRunId, WorkflowRunStatus.COMPLETED)
+        // Exactly one run record and exactly one execution.
+        assertThat(fixture.runStore.list(FAST, offset = 0, limit = 50)).hasSize(1)
+        assertThat(fixture.fastExecutions.get()).isEqualTo(1)
+        // The losing deployment remains rejected even after the winner has completed.
+        val loser = if (winnerLabel.get() == "a") b else a
+        assertThrows<WorkflowConflictException> {
+            loser.runWorkflow(FAST, "race", idempotencyKey = "race-key-loser")
+        }
     }
 
     @Test
     fun `a governed controller cannot adopt a store that already holds unattributed records`() {
         val fixture = Fixture()
-        // Populate the store through its public API without ever claiming governed ownership.
-        val ungoverned = fixture.controller(ServerGovernance.UNSET)
-        val seeded = ungoverned.runWorkflow(FAST, "pre-existing", idempotencyKey = null)
-        fixture.waitForStatus(FAST, seeded.workflowId, WorkflowRunStatus.COMPLETED)
+        // Populate the store directly, without any controller access, so ownership is never
+        // assigned and no deployment can be implied by the seeding.
+        fixture.runStore.create(FAST, "pre-existing", definitionVersion = "1.0.0", idempotencyKey = null)
         val recordsBefore = fixture.runStore.list(FAST, offset = 0, limit = 50)
+        assertThat(recordsBefore).hasSize(1)
 
+        // No controller has touched the store yet; ownership is still unassigned.
         // A governed controller attempting its first access must be rejected, not adopt the records.
         val governed = fixture.controller(ServerGovernance.of(deployment(), registered()))
         assertThrows<WorkflowConflictException> {
             governed.runWorkflow(FAST, "intruder", idempotencyKey = null)
         }
         assertThrows<WorkflowConflictException> {
-            governed.getRun(FAST, seeded.workflowId)
+            governed.getRun(FAST, "pre-existing")
         }
 
         // The rejected assignment left ownership unassigned and the existing records unchanged.
@@ -716,6 +733,12 @@ class ServerGovernedRunAttributionTest {
         assertThat(recordsAfter.map { it.workflowId }).containsExactlyInAnyOrderElementsOf(
             recordsBefore.map { it.workflowId },
         )
+
+        // A subsequent legitimate ungoverned access still succeeds: the store was not claimed
+        // by the rejected governed attempt and remains usable by an ungoverned operation.
+        val ungoverned = fixture.controller(ServerGovernance.UNSET)
+        ungoverned.getRun(FAST, "pre-existing")
+        assertThat(ungoverned.listRuns(FAST, offset = 0, limit = 10).runs).hasSize(1)
     }
 
     @Test
