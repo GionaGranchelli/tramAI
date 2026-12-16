@@ -9,22 +9,14 @@ import kotlin.test.assertTrue
  * 10.1c D-series wiring contract (review round): `check`/`verifyPr` own the
  * dependency-hygiene gate.
  *
- * d10 asserts the verifyPr wiring statically: verifyPr's dry-run graph is so
- * large (55 module test subtrees + 116 compiler-gate compile tasks) that the
- * bounded-stream graph proof for the LAST dependency reliably exceeds the
- * shared harness window. The task-graph inclusion itself is proven end-to-end
- * by d9 (`check --dry-run`) — verifyPr depends on check's wiring by construction
- * and the static assertion pins the verifyPr join.
+ * The lifecycle joins for this gate (check and verifyPr owning
+ * verifyDependencyHygiene) are asserted deterministically by the consolidated
+ * static wiring contract in QualityGateWiringTest; d10 below pins the verifyPr
+ * join at the build-script level.
  */
 class DependencyHygieneWiringTest : StaticAnalysisContractTestBase() {
-    @Test
-    fun `d9 check owns dependency gate`() {
-        val run = gradleUntil(":verifyDependencyHygiene", "--no-build-cache", "check", "--dry-run")
-        assertTrue(
-            run.output.contains(":verifyDependencyHygiene"),
-            "check's task graph must contain :verifyDependencyHygiene. Output: ${run.output.take(1500)}",
-        )
-    }
+    // D9 (check owns the dependency gate) moved to the consolidated static
+    // wiring contract in QualityGateWiringTest.
 
     @Test
     fun `d10 verifyPr owns dependency gate`() {
