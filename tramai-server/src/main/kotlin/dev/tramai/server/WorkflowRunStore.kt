@@ -92,6 +92,7 @@ class WorkflowRunStore(
         synchronized(monitor) {
             val governed = identity != null
             if (!ownershipAssigned) {
+                rejectGovernedAdoptionOfPopulatedStore(governed)
                 ownershipAssigned = true
                 ownerIdentity = identity
                 ownerIsGoverned = governed
@@ -112,6 +113,22 @@ class WorkflowRunStore(
                         "'$ownerIdentity'; it cannot be shared with deployment '$identity'",
                 )
             }
+        }
+    }
+
+    /**
+     * Rejects governed ownership of a store that already holds unattributed records.
+     *
+     * Those records belong to no deployment; silently adopting them would let a new
+     * governed deployment read or replay another operation's runs. Ungoverned access
+     * stays permitted so a plain server can still use its own store.
+     */
+    private fun rejectGovernedAdoptionOfPopulatedStore(governed: Boolean) {
+        if (governed && (runs.isNotEmpty() || idempotencyKeys.isNotEmpty())) {
+            throw WorkflowConflictException(
+                "WorkflowRunStore already holds unattributed run records and " +
+                    "cannot be adopted by a governed deployment",
+            )
         }
     }
 
@@ -289,7 +306,8 @@ class WorkflowRunStore(
                         ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
                 if (record.status.isTerminal()) {
                     throw WorkflowConflictException(
-                        "Workflow '$workflowName' run '$workflowId' is ${record.status.wireName} and cannot be cancelled",
+                        "Workflow '$workflowName' run '$workflowId' is " +
+                            "${record.status.wireName} and cannot be cancelled",
                     )
                 }
                 record.executionJob.also { record.executionJob = null }

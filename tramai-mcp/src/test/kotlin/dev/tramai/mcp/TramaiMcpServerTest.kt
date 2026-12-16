@@ -397,10 +397,38 @@ class McpGovernedDiscoveryTest
             assertThat(status.toString()).contains(run.workflowId)
         }
 
+        @Test
+        fun `authorized discovery of a nonexistent run reports not_found, not an internal error`() {
+            // The owning (governed) controller's handlers, discovering by id only.
+            val handlers =
+                McpToolHandlers(
+                    registry = registry,
+                    runStore = runStore,
+                    workflowController = workflowController,
+                    objectMapper = objectMapper,
+                    structuredOutputHandler = JacksonStructuredOutputHandler(objectMapper),
+                )
+            // A genuine lookup miss must keep the resolver's "not_found" errorType; the
+            // expanded catch boundary must not remap it to "internal_error".
+            val statusError =
+                org.junit.jupiter.api.Assertions.assertThrows(ToolExecutionException::class.java) {
+                    handlers.getWorkflowStatus(workflowId = "no-such-run-416", workflowName = null)
+                }
+            assertThat(statusError.errorType).isEqualTo("not_found")
+
+            val resumeError =
+                org.junit.jupiter.api.Assertions.assertThrows(ToolExecutionException::class.java) {
+                    handlers.resumeWorkflow(workflowId = "no-such-run-416", workflowName = null)
+                }
+            assertThat(resumeError.errorType).isEqualTo("not_found")
+        }
+
         @TestConfiguration(proxyBeanMethods = false)
         class GovernedWorkflowConfiguration {
             @Bean
-            fun governedWorkflows(objectMapper: ObjectMapper): WorkflowRegistration =
+            fun governedWorkflows(
+                @Suppress("UNUSED_PARAMETER") objectMapper: ObjectMapper,
+            ): WorkflowRegistration =
                 WorkflowRegistration { registry ->
                     registry.register(
                         workflow =

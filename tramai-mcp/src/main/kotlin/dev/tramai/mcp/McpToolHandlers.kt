@@ -23,7 +23,7 @@ import kotlinx.serialization.json.putJsonArray
 
 class McpToolHandlers(
     private val registry: WorkflowRegistry,
-    private val runStore: WorkflowRunStore,
+    @Suppress("unused") private val runStore: WorkflowRunStore,
     private val workflowController: WorkflowController,
     private val objectMapper: ObjectMapper,
     private val structuredOutputHandler: JacksonStructuredOutputHandler,
@@ -111,8 +111,9 @@ class McpToolHandlers(
             try {
                 workflowController.getRun(name = name, id = workflowId)
                 return name
-            } catch (error: WorkflowRunNotFoundException) {
-                // Not this workflow's run; keep looking.
+            } catch (ignored: WorkflowRunNotFoundException) {
+                // Not this workflow's run; keep looking. A genuine miss is expected here,
+                // so the exception is intentionally ignored and discovery continues.
             }
         }
         throw ToolExecutionException(
@@ -128,9 +129,15 @@ class McpToolHandlers(
     private fun schemaObject(type: kotlin.reflect.KType): JsonObject =
         Json.parseToJsonElement(structuredOutputHandler.generateSchema(type)).jsonObject
 
-    private fun toJsonObject(value: Any): JsonObject = Json.parseToJsonElement(objectMapper.writeValueAsString(value)).jsonObject
+    private fun toJsonObject(value: Any): JsonObject {
+        val json = objectMapper.writeValueAsString(value)
+        return Json.parseToJsonElement(json).jsonObject
+    }
 
-    private fun fromJson(element: JsonElement): JsonNode = objectMapper.readTree(Json.encodeToString(JsonElement.serializer(), element))
+    private fun fromJson(element: JsonElement): JsonNode {
+        val encoded = Json.encodeToString(JsonElement.serializer(), element)
+        return objectMapper.readTree(encoded)
+    }
 
     private fun toolFailure(error: RuntimeException): ToolExecutionException =
         when (error) {
@@ -150,6 +157,13 @@ class McpToolHandlers(
             is IllegalArgumentException,
             -> {
                 ToolExecutionException(error.message ?: "Workflow request is invalid", "invalid_request")
+            }
+
+            // A ToolExecutionException built by the resolver already carries the correct
+            // errorType (for example "not_found"); preserve it instead of remapping the
+            // lookup miss to an internal error.
+            is ToolExecutionException -> {
+                error
             }
 
             else -> {

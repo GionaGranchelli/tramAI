@@ -645,17 +645,77 @@ class ServerGovernedRunAttributionTest {
     fun `competing deployment bindings cannot both succeed on one store`() {
         val fixture = Fixture()
         val a = fixture.controller(ServerGovernance.of(deployment(), registered()))
-        a.runWorkflow(FAST, "seed", idempotencyKey = null)
+        val seed = a.runWorkflow(FAST, "seed", idempotencyKey = null)
+        // Wait for the seeded run to finish so the execution counter is stable before
+        // the concurrency assertion below; the workflow runs asynchronously.
+        fixture.waitForStatus(FAST, seed.workflowId, WorkflowRunStatus.COMPLETED)
+        assertThat(fixture.fastExecutions.get()).isEqualTo(1)
 
+        // Two independently valid governed deployments race to establish ownership of the
+        // same store. Exactly one may win; the other is rejected before touching run data.
         val b =
             fixture.controller(
                 ServerGovernance.of(deployment(deploymentId = "eu-central-frankfurt-01"), registered()),
             )
-        // B's very first access to the store is rejected: A owns it.
-        assertThrows<WorkflowConflictException> { b.runWorkflow(FAST, "seed", idempotencyKey = null) }
-        // A remains the sole owner and still functions.
-        assertThat(a.listRuns(FAST, offset = 0, limit = 10).runs).hasSize(1)
-        assertThat(fixture.fastExecutions.get()).isEqualTo(1)
+        val threads = 2
+        val ready = CountDownLatch(threads)
+        val go = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(threads)
+        val outcomes = java.util.Collections.synchronizedList(mutableListOf<String>())
+        try {
+            listOf(a, b).forEach { controller ->
+                executor.submit {
+                    ready.countDown()
+                    go.await()
+                    outcomes +=
+                        try {
+                            controller.runWorkflow(FAST, "race", idempotencyKey = null).workflowId
+                            "owned"
+                        } catch (expected: WorkflowConflictException) {
+                            "rejected"
+                        }
+                }
+            }
+            ready.await()
+            go.countDown()
+            executor.shutdown()
+            assertThat(executor.awaitTermination(30, TimeUnit.SECONDS)).isTrue()
+        } finally {
+            executor.shutdownNow()
+        }
+
+        // Exactly one deployment establishes ownership; the other is rejected.
+        assertThat(outcomes.count { it == "owned" }).isEqualTo(1)
+        assertThat(outcomes.count { it == "rejected" }).isEqualTo(1)
+        // A remains the sole owner and still functions; the seeded run executed exactly once.
+        assertThat(a.listRuns(FAST, offset = 0, limit = 10).runs).isNotEmpty
+        assertThat(fixture.runStore.list(FAST, offset = 0, limit = 50)).hasSize(2)
+    }
+
+    @Test
+    fun `a governed controller cannot adopt a store that already holds unattributed records`() {
+        val fixture = Fixture()
+        // Populate the store through its public API without ever claiming governed ownership.
+        val ungoverned = fixture.controller(ServerGovernance.UNSET)
+        val seeded = ungoverned.runWorkflow(FAST, "pre-existing", idempotencyKey = null)
+        fixture.waitForStatus(FAST, seeded.workflowId, WorkflowRunStatus.COMPLETED)
+        val recordsBefore = fixture.runStore.list(FAST, offset = 0, limit = 50)
+
+        // A governed controller attempting its first access must be rejected, not adopt the records.
+        val governed = fixture.controller(ServerGovernance.of(deployment(), registered()))
+        assertThrows<WorkflowConflictException> {
+            governed.runWorkflow(FAST, "intruder", idempotencyKey = null)
+        }
+        assertThrows<WorkflowConflictException> {
+            governed.getRun(FAST, seeded.workflowId)
+        }
+
+        // The rejected assignment left ownership unassigned and the existing records unchanged.
+        val recordsAfter = fixture.runStore.list(FAST, offset = 0, limit = 50)
+        assertThat(recordsAfter).hasSize(recordsBefore.size)
+        assertThat(recordsAfter.map { it.workflowId }).containsExactlyInAnyOrderElementsOf(
+            recordsBefore.map { it.workflowId },
+        )
     }
 
     @Test
