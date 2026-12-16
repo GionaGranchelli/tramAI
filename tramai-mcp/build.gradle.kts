@@ -28,6 +28,7 @@ dependencies {
 
     testImplementation(libs.assertj.core)
     testImplementation(libs.h2database)
+    testImplementation(project(":tramai-control-plane"))
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.spring.boot.starter.web)
