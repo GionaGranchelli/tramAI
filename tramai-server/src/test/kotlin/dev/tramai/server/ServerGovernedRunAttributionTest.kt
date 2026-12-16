@@ -457,17 +457,26 @@ class ServerGovernedRunAttributionTest {
     }
 
     @Test
-    fun `a legacy run stays legacy even on a governed server`() {
+    fun `a governed server cannot continue a legacy run on a store owned by an ungoverned operation`() {
         val fixture = Fixture()
-        val (_, runId) = startDelayed(fixture, ServerGovernance.UNSET)
+        val (ungoverned, runId) = startDelayed(fixture, ServerGovernance.UNSET)
         assertThat(
             runBlocking { fixture.persistenceOf(DELAYED).recoverGovernedRun(DELAYED, runId) },
         ).isNull()
 
+        // Mixed store ownership (issue #416): the store was claimed by the ungoverned
+        // operation, so a governed controller sharing it is rejected before it can touch
+        // the legacy run.
         val governed = fixture.controller(ServerGovernance.of(deployment(), registered()))
         Thread.sleep(DELAY_MS + 50)
-        governed.resumeWorkflow(DELAYED, runId)
+        assertThrows<WorkflowConflictException> { governed.resumeWorkflow(DELAYED, runId) }
 
+        // The rejected attempt leaves the legacy run unchanged...
+        assertThat(fixture.runStore.get(DELAYED, runId).status).isEqualTo(WorkflowRunStatus.DELAYED)
+        assertThat(fixture.delayedSteps).isEmpty()
+
+        // ...and its original ungoverned controller can still continue it.
+        ungoverned.resumeWorkflow(DELAYED, runId)
         fixture.waitForStatus(DELAYED, runId, WorkflowRunStatus.COMPLETED)
         assertThat(fixture.delayedSteps).containsExactly("seed")
     }
@@ -520,5 +529,160 @@ class ServerGovernedRunAttributionTest {
                 authority = null,
             )
         }
+    }
+
+    // ─── #416 deployment-isolation regression tests (RED phase) ─────────────────
+    // These tests demonstrate the defect described in issue #416: a WorkflowRunStore
+    // shared across deployments does NOT isolate idempotency or run access by
+    // deployment identity. They are expected to FAIL until the isolation mechanism
+    // is implemented (TASK 05c). Do not "fix" them by weakening the assertions.
+
+    @Test
+    fun `a conflicting deployment cannot replay an idempotency key from a shared run store`() {
+        val fixture = Fixture()
+        val controllerA = fixture.controller(ServerGovernance.of(deployment(), registered()))
+        val first = controllerA.runWorkflow(FAST, "seed", idempotencyKey = "shared-key")
+        fixture.waitForStatus(FAST, first.workflowId, WorkflowRunStatus.COMPLETED)
+
+        // Deployment B shares the same store. The conflicting deployment must be
+        // rejected before it can receive deployment A's run identity or result.
+        val controllerB =
+            fixture.controller(
+                ServerGovernance.of(deployment(deploymentId = "eu-central-frankfurt-01"), registered()),
+            )
+        assertThrows<WorkflowConflictException> {
+            controllerB.runWorkflow(FAST, "seed", idempotencyKey = "shared-key")
+        }
+
+        // A's original run is unchanged and executed exactly once.
+        assertThat(fixture.runStore.get(FAST, first.workflowId).status)
+            .isEqualTo(WorkflowRunStatus.COMPLETED)
+        assertThat(fixture.fastExecutions.get()).isEqualTo(1)
+        assertThat(fixture.runStore.findByIdempotencyKey(FAST, "shared-key")?.workflowId)
+            .isEqualTo(first.workflowId)
+    }
+
+    @Test
+    fun `a conflicting deployment cannot directly read a governed run through a shared store`() {
+        val fixture = Fixture()
+        val controllerA = fixture.controller(ServerGovernance.of(deployment(), registered()))
+        val run = controllerA.runWorkflow(FAST, "seed", idempotencyKey = null)
+        fixture.waitForStatus(FAST, run.workflowId, WorkflowRunStatus.COMPLETED)
+
+        // Deployment B knows the run id but belongs to a different deployment.
+        // Direct access must be rejected before any run data is returned, and must
+        // not depend on an idempotency-key collision.
+        val controllerB =
+            fixture.controller(
+                ServerGovernance.of(deployment(deploymentId = "eu-central-frankfurt-01"), registered()),
+            )
+        assertThrows<WorkflowConflictException> { controllerB.getRun(FAST, run.workflowId) }
+        assertThat(fixture.runStore.get(FAST, run.workflowId).status)
+            .isEqualTo(WorkflowRunStatus.COMPLETED)
+    }
+
+    @Test
+    fun `an ungoverned controller cannot replay a governed idempotency key through a shared store`() {
+        val fixture = Fixture()
+        val controllerA = fixture.controller(ServerGovernance.of(deployment(), registered()))
+        val first = controllerA.runWorkflow(FAST, "seed", idempotencyKey = "governed-key")
+        fixture.waitForStatus(FAST, first.workflowId, WorkflowRunStatus.COMPLETED)
+
+        // Manual construction WITHOUT assigning serverGovernance: the default UNSET
+        // path must still be rejected when it shares a store with a governed run.
+        val ungoverned =
+            WorkflowController(
+                registry = fixture.registry,
+                runStore = fixture.runStore,
+                workflowExecutionScope = fixture.scope,
+                signatureVerifier = PassthroughSignatureVerifier,
+            )
+        assertThrows<WorkflowConflictException> {
+            ungoverned.runWorkflow(FAST, "seed", idempotencyKey = "governed-key")
+        }
+
+        assertThat(fixture.runStore.get(FAST, first.workflowId).status)
+            .isEqualTo(WorkflowRunStatus.COMPLETED)
+        assertThat(fixture.fastExecutions.get()).isEqualTo(1)
+    }
+
+    // ─── #416 store-ownership coverage ───────────────────────────────────────────
+
+    @Test
+    fun `an ungoverned operation remains fully functional with its own store`() {
+        val fixture = Fixture()
+        val ungoverned = fixture.controller(ServerGovernance.UNSET)
+        val first = ungoverned.runWorkflow(FAST, "seed", idempotencyKey = "plain-key")
+        fixture.waitForStatus(FAST, first.workflowId, WorkflowRunStatus.COMPLETED)
+
+        // Same-owner replay works; a second ungoverned controller on the same store works.
+        val retry = ungoverned.runWorkflow(FAST, "seed", idempotencyKey = "plain-key")
+        assertThat(retry.workflowId).isEqualTo(first.workflowId)
+        val other = fixture.controller(ServerGovernance.UNSET)
+        assertThat(other.getRun(FAST, first.workflowId).workflowId).isEqualTo(first.workflowId)
+        assertThat(fixture.fastExecutions.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `an ungoverned store cannot subsequently be claimed by a governed controller`() {
+        val fixture = Fixture()
+        val ungoverned = fixture.controller(ServerGovernance.UNSET)
+        ungoverned.runWorkflow(FAST, "seed", idempotencyKey = null)
+
+        val governed = fixture.controller(ServerGovernance.of(deployment(), registered()))
+        assertThrows<WorkflowConflictException> { governed.runWorkflow(FAST, "seed", idempotencyKey = null) }
+        assertThrows<WorkflowConflictException> {
+            governed.getRun(
+                FAST,
+                ungoverned.runWorkflow(FAST, "x", idempotencyKey = null).workflowId,
+            )
+        }
+        // The ungoverned owner still functions afterwards.
+        assertThat(ungoverned.listRuns(FAST, offset = 0, limit = 10).runs).isNotEmpty
+    }
+
+    @Test
+    fun `competing deployment bindings cannot both succeed on one store`() {
+        val fixture = Fixture()
+        val a = fixture.controller(ServerGovernance.of(deployment(), registered()))
+        a.runWorkflow(FAST, "seed", idempotencyKey = null)
+
+        val b =
+            fixture.controller(
+                ServerGovernance.of(deployment(deploymentId = "eu-central-frankfurt-01"), registered()),
+            )
+        // B's very first access to the store is rejected: A owns it.
+        assertThrows<WorkflowConflictException> { b.runWorkflow(FAST, "seed", idempotencyKey = null) }
+        // A remains the sole owner and still functions.
+        assertThat(a.listRuns(FAST, offset = 0, limit = 10).runs).hasSize(1)
+        assertThat(fixture.fastExecutions.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `a conflicting binding leaves the original owner and its records unchanged`() {
+        val fixture = Fixture()
+        val a = fixture.controller(ServerGovernance.of(deployment(), registered()))
+        val run = a.runWorkflow(FAST, "seed", idempotencyKey = "owner-key")
+        fixture.waitForStatus(FAST, run.workflowId, WorkflowRunStatus.COMPLETED)
+        val before = a.getRun(FAST, run.workflowId)
+
+        val b =
+            fixture.controller(
+                ServerGovernance.of(deployment(deploymentId = "eu-central-frankfurt-01"), registered()),
+            )
+        // Multiple conflicting operations: replay, direct read, list, cancel, SSE.
+        assertThrows<WorkflowConflictException> { b.runWorkflow(FAST, "seed", idempotencyKey = "owner-key") }
+        assertThrows<WorkflowConflictException> { b.getRun(FAST, run.workflowId) }
+        assertThrows<WorkflowConflictException> { b.listRuns(FAST, offset = 0, limit = 10) }
+        assertThrows<WorkflowConflictException> { b.cancelRun(FAST, run.workflowId) }
+        assertThrows<WorkflowConflictException> { b.getRunEvents(FAST, run.workflowId, since = null) }
+
+        // A's records are byte-identical to before the conflict.
+        val after = a.getRun(FAST, run.workflowId)
+        assertThat(after.workflowId).isEqualTo(before.workflowId)
+        assertThat(after.status).isEqualTo(before.status)
+        assertThat(fixture.runStore.findByIdempotencyKey(FAST, "owner-key")?.workflowId)
+            .isEqualTo(run.workflowId)
+        assertThat(fixture.fastExecutions.get()).isEqualTo(1)
     }
 }

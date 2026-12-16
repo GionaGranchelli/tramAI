@@ -365,6 +365,8 @@ Team (id, name)
 
 A `ConcurrentHashMap` keyed by `(teamId, projectId)` holds per-tenant `WorkflowRunStore` instances. Each store is created lazily on first access and contains only the runs for that tenant. This provides **runtime-level isolation** — a workflow run in team-A/project-X cannot be listed or viewed from team-B/project-Y, even with a valid API key.
 
+**Deployment-level isolation is not enforced on this path (issue #416).** Idempotency on the platform path remains scoped to `(teamId, projectId, workflowName, idempotencyKey)`. Because `TenantWorkflowRunStores` has no deployment-identity source, two governed deployments that share one project store can still collide on an idempotency key and observe each other's runs; the standalone server's immutable store-ownership enforcement (see `tramai-server`) does **not** apply here, since the platform path carries no `WorkloadDeploymentIdentity`. Issue #416 is therefore **not** fully resolved. The trusted boundary on this path is the in-process application: platform callers are authenticated and scoped by the platform's API-key and tenant machinery, and deployment isolation within a shared project store is an operational assumption, not a runtime guarantee. Resolving #416 on this path requires threading a deployment identity into `IdempotencyKey` and `TenantWorkflowRunStores` (a `0.8.0` candidate).
+
 **API key scoping:**
 
 Every API key is bound to exactly one `(teamId, projectId)`. Authentication resolves the principal, and `PlatformWorkflowService` passes these IDs through to:
