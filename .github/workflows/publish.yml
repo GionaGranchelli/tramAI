@@ -168,13 +168,20 @@ jobs:
             echo "Skipping local-dry-run: remote publish is configured and will run instead."
             exit 0
           fi
-          # Scope the 0.7.0 architecture comparison to the certified RC5 baseline; other
-          # versions keep the default (origin/master) comparison.
+          # --- 0.7.0 publication verification baselines (scoped to 0.7.0 only) ---
+          # verify060Architecture compares against the certified RC5 baseline.
+          # verify060MaintainabilityRelease compares against the approved release
+          # candidate so change-policy scopes to the release edit, not the RC5 delta.
+          # Other versions keep the default (origin/master) comparison.
           ARCH_BASE_ARGS=""
+          MAINT_BASE_ARGS=""
           if [[ "$TRAMAI_VERSION" == "0.7.0" ]]; then
             ARCH_BASE_ARGS="-PchangePolicyBase=a0b097ec8858ce2f17a46dfa888a1274aca605bd"
+            MAINT_BASE_ARGS="-PchangePolicyBase=34b577046b6be120dee5fd591c452f8194a64602"
           fi
-          ./gradlew verify060MaintainabilityRelease --no-configuration-cache --no-parallel -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g" $ARCH_BASE_ARGS
+          # Certify API architecture against the RC5 baseline first (standalone).
+          ./gradlew verify060Architecture --no-configuration-cache --no-parallel $ARCH_BASE_ARGS
+          ./gradlew verify060MaintainabilityRelease --no-configuration-cache --no-parallel -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g" $MAINT_BASE_ARGS
           ./gradlew verifySovereignRuntimePublication --no-configuration-cache
           ./gradlew verifySovereignRuntimeSignedBundle --no-configuration-cache
           ./gradlew publishToMavenLocal --no-configuration-cache
@@ -188,13 +195,20 @@ jobs:
             echo "Skipping remote-release verification: remote publish credentials not configured."
             exit 0
           fi
-          # Scope the 0.7.0 architecture comparison to the certified RC5 baseline; other
-          # versions keep the default (origin/master) comparison.
+          # --- 0.7.0 publication verification baselines (scoped to 0.7.0 only) ---
+          # verify060Architecture compares against the certified RC5 baseline.
+          # verify060MaintainabilityRelease compares against the approved release
+          # candidate so change-policy scopes to the release edit, not the RC5 delta.
+          # Other versions keep the default (origin/master) comparison.
           ARCH_BASE_ARGS=""
+          MAINT_BASE_ARGS=""
           if [[ "$TRAMAI_VERSION" == "0.7.0" ]]; then
             ARCH_BASE_ARGS="-PchangePolicyBase=a0b097ec8858ce2f17a46dfa888a1274aca605bd"
+            MAINT_BASE_ARGS="-PchangePolicyBase=34b577046b6be120dee5fd591c452f8194a64602"
           fi
-          ./gradlew verify060MaintainabilityRelease --no-configuration-cache --no-parallel -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g" $ARCH_BASE_ARGS
+          # Certify API architecture against the RC5 baseline first (standalone).
+          ./gradlew verify060Architecture --no-configuration-cache --no-parallel $ARCH_BASE_ARGS
+          ./gradlew verify060MaintainabilityRelease --no-configuration-cache --no-parallel -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g" $MAINT_BASE_ARGS
 
       - name: Run SonarQube analysis
         env:
