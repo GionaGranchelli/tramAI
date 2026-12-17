@@ -11,7 +11,7 @@ identity authentication (T1), event-origin authenticity (S19), the live `provide
 the automated cross-process CI gate recorded in section 9.
 
 - Base commit: `052cc27fb9979a4b5fb467d06c6eed3ba87176d3` (`release/0.7.0` tip, the 0.7.4c3 squash of PR #534)
-- Task branch: `task/0.7.4d-materialized-governance-read-model`, worktree `/home/gionag/tramai-d1`
+- Task branch: `task/0.7.4d-materialized-governance-read-model`, worktree `<worktree>/tramai-d1`
 - Change class: `runtime-behaviour`
 - Predecessor: PR #534 — 0.7.4c3, **QUALIFIED — VERIFIED COVERAGE SEMANTICS**
 - Baseline evidence: `evidence/0.7.4d-materialized-read-model/baseline.txt`

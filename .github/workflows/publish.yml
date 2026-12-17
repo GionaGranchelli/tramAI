@@ -180,7 +180,11 @@ jobs:
             MAINT_BASE_ARGS="-PchangePolicyBase=34b577046b6be120dee5fd591c452f8194a64602"
           fi
           # Certify API architecture against the RC5 baseline first (standalone).
-          ./gradlew verify060Architecture --no-configuration-cache --no-parallel $ARCH_BASE_ARGS
+          # This additional RC5 certification runs only for 0.7.0; other versions
+          # are covered by the verify060MaintainabilityRelease dependency below.
+          if [[ -n "$ARCH_BASE_ARGS" ]]; then
+            ./gradlew verify060Architecture --no-configuration-cache --no-parallel -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g" $ARCH_BASE_ARGS
+          fi
           ./gradlew verify060MaintainabilityRelease --no-configuration-cache --no-parallel -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g" $MAINT_BASE_ARGS
           ./gradlew verifySovereignRuntimePublication --no-configuration-cache
           ./gradlew verifySovereignRuntimeSignedBundle --no-configuration-cache
@@ -207,7 +211,11 @@ jobs:
             MAINT_BASE_ARGS="-PchangePolicyBase=34b577046b6be120dee5fd591c452f8194a64602"
           fi
           # Certify API architecture against the RC5 baseline first (standalone).
-          ./gradlew verify060Architecture --no-configuration-cache --no-parallel $ARCH_BASE_ARGS
+          # This additional RC5 certification runs only for 0.7.0; other versions
+          # are covered by the verify060MaintainabilityRelease dependency below.
+          if [[ -n "$ARCH_BASE_ARGS" ]]; then
+            ./gradlew verify060Architecture --no-configuration-cache --no-parallel -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g" $ARCH_BASE_ARGS
+          fi
           ./gradlew verify060MaintainabilityRelease --no-configuration-cache --no-parallel -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g" $MAINT_BASE_ARGS
 
       - name: Run SonarQube analysis
