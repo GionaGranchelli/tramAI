@@ -2,9 +2,9 @@
 
 > **This is a historical roadmap retained for existing links.** It documents the original sovereign-enterprise product thesis and milestone plan from early 2025–2026.
 
-> **Current roadmap:** [Post-Sovereignty Roadmap](docs/POST-SOVEREIGNTY-ROADMAP.md)
-> **Canonical product positioning:** [Product Positioning](docs/product/positioning.md)
-> **Historical thesis:** [docs/security/PRODUCT-THESIS.md](docs/security/PRODUCT-THESIS.md) (retained for link compatibility; superseded by the positioning document)
+> **Current roadmap:** [Post-Sovereignty Roadmap](../POST-SOVEREIGNTY-ROADMAP.md)
+> **Canonical product positioning:** [Product Positioning](../product/positioning.md)
+> **Historical thesis:** [docs/security/PRODUCT-THESIS.md](../security/PRODUCT-THESIS.md) (retained for link compatibility; superseded by the positioning document)
 
 TramAI is evolving from a typed AI integration library into a governed AI workflow runtime for JVM enterprises.
 
@@ -321,4 +321,4 @@ The following items are intentionally deferred until the sovereign runtime has b
 
 ---
 
-*Roadmap adopted June 2026. See [README.md](README.md) for the current stable library release and [SECURITY-MODEL.md](docs/security/SECURITY-MODEL.md) for the current threat model.*
+*Roadmap adopted June 2026. See [README.md](../../README.md) for the current stable library release and [SECURITY-MODEL.md](../security/SECURITY-MODEL.md) for the current threat model.*

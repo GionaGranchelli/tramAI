@@ -1,12 +1,12 @@
 # TramAI Roadmap
 
-> **Current cross-release roadmap:** [TramAI 0.7.0 → 0.10.0](docs/LONG-TERM-ROADMAP-0.7-0.10.md)  
+> **Current cross-release roadmap:** [TramAI 0.7.0 → 0.11.0](docs/LONG-TERM-ROADMAP-0.7-0.11.md)
 > **Active release cut:** [TramAI 0.7.0 — Governed AI Control Plane](docs/ROADMAP-0.7.0-RELEASE-CUT.md)  
 > **Current stable release:** TramAI 0.6.0
 
 TramAI's roadmap authority is intentionally split by purpose:
 
-1. [`docs/LONG-TERM-ROADMAP-0.7-0.10.md`](docs/LONG-TERM-ROADMAP-0.7-0.10.md) owns the cross-release product sequence.
+1. [`docs/LONG-TERM-ROADMAP-0.7-0.11.md`](docs/LONG-TERM-ROADMAP-0.7-0.11.md) owns the cross-release product sequence.
 2. Release-specific roadmap files under `docs/` own the authoritative scope for each release.
 3. [`docs/design/`](docs/design/) contains supporting architecture and design material; design notes do not expand a release unless the release roadmap explicitly adopts that work.
 
