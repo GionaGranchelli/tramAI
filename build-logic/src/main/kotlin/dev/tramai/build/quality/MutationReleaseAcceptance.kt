@@ -149,12 +149,7 @@ object MutationReleaseAcceptanceLoader {
     private fun required(
         raw: Map<*, *>,
         name: String,
-    ): String = required(raw, name, -1)
-
-    private fun required(
-        raw: Map<*, *>,
-        name: String,
-        index: Int,
+        index: Int = -1,
     ): String {
         val where = if (index >= 0) "identities[$index].$name" else name
         return raw[name]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
