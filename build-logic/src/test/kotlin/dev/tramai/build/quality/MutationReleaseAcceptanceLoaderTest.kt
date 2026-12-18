@@ -38,6 +38,18 @@ class MutationReleaseAcceptanceLoaderTest {
     }
 
     @Test
+    fun `nondeterministicSurvivor kind is accepted`(
+        @TempDir root: File,
+    ) {
+        write(root, ledger(identity("b".repeat(64)), kind = "nondeterministicSurvivor"))
+        val loaded = MutationReleaseAcceptanceLoader.load(rootFile(root))!!
+        assertEquals(
+            "nondeterministicSurvivor",
+            loaded.identities.getValue("b".repeat(64)).kind,
+        )
+    }
+
+    @Test
     fun `non-canonical identity fails`(
         @TempDir root: File,
     ) {

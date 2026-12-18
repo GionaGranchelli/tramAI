@@ -137,3 +137,47 @@ Decision Date:                              2026-12-18
 With the repository owner's explicit ratification, the 0.7.0 release may proceed with the
 pre-existing mutation-authority drift accepted in a bounded, version-scoped manner. The full
 authority refresh remains a tracked prerequisite before 0.7.1.
+
+## 7. TASK 08k — Nondeterministic tool-limitation survivor (fcd8be9f)
+
+A single mutation survivor required a narrow, version-scoped acceptance beyond the historical
+drift set above.
+
+**The mutant.** Identity
+`fcd8be9fcb8113827bde6eff319d77c9b741937cb841665f27596298a9326870`
+(`dev.tramai.core.provider.ProviderFailuresKt#readErrorBodyPreview`, family `retry`, module
+`:tramai-core`, `ConditionalsBoundaryMutator`, line 270). It is a boundary mutation on the
+UTF-8 trim-loop guard.
+
+**Why it is nondeterministic.** The mutant carries a `tool-limitation` classification whose own
+reason records that the mutated guard makes the loop non-terminating and that "PIT scores the
+resulting hang as TIMED_OUT in all three canonical probes." PIT is nondeterministic on a hang:
+the committed authority (`5856530e`) and the certified RC5 measurement score it
+`TIMED_OUT` / `NON_KILLED`, but a fresh 0.7.0 release-candidate measurement can score it `KILLED`
+when the hang does not reproduce. That flip makes the retained `tool-limitation` classification
+look stale, tripping:
+
+- **M05** — "approved survivor … is now KILLED but its stale classification is retained"; and
+- **M29** — "classification for … is invalid — the classified mutant is KILLED in the candidate
+  population, not a survivor."
+
+`ProviderFailures.kt` is unchanged in the release lineage (RC5..HEAD), so this is measurement
+nondeterminism, not a code regression. The tool-limitation classification is correct and is
+preserved byte-for-byte.
+
+**The acceptance.** The `mutation-release-acceptance.yml` ledger gains a third kind,
+`nondeterministicSurvivor`, which downgrades **M05 and M29 only**, and **only when the fresh
+canonical measurement records the named identity as `KILLED`**. The acceptance is hard-scoped to
+0.7.0 exactly like the historical drift set: the eligible version is a compile-time constant, the
+ledger is honoured only for 0.7.0, and every other version fails closed.
+
+**What is NOT relaxed.** Every other mutation diagnostic and gate remains blocking by construction:
+M01 (KILLED→NON_KILLED regression), M31/M32/M33, the M34 population-digest mismatch, all
+analyzer/semantics/schema/family/target diagnostics, and any identity not named in the ledger. The
+`removal` and `newSurvivor` kinds ignore the candidate outcome entirely, so the new outcome
+parameter can never widen them. The fresh canonical measurement still runs and is never replaced.
+
+**Verification.** Focused unit tests cover the discrimination: `nondeterministicSurvivor` accepts
+M05/M29 only when the outcome is `KILLED`; it rejects M05/M29 for any other outcome (including
+absent); it rejects M21/M06/M01 even when KILLED; and `removal`/`newSurvivor` are unaffected by the
+outcome argument. The `fcd8be9f` identity is asserted explicitly.

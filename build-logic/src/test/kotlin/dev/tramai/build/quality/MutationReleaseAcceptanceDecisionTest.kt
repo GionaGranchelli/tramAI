@@ -267,4 +267,89 @@ class MutationReleaseAcceptanceDecisionTest {
             )
         assertFalse(acc.accepts(d))
     }
+
+    // ---- TASK 08k: nondeterministicSurvivor accepts M05/M29 only when KILLED ----
+
+    private fun m05(id: String) =
+        failure(
+            DiagnosticCode.MUTATION_RATCHET_CLASSIFICATION_INVALID,
+            "M05: approved survivor $id is now KILLED but its stale classification is retained. " +
+                "Removing the mutant requires removing the classification (M04).",
+            id,
+        )
+
+    private fun m29(id: String) =
+        failure(
+            DiagnosticCode.MUTATION_RATCHET_CLASSIFICATION_INVALID,
+            "M29: classification for $id is invalid — the classified mutant is KILLED in the " +
+                "candidate population, not a survivor.",
+            id,
+        )
+
+    @Test
+    fun `nondeterministicSurvivor accepts M05 and M29 only when the mutant is KILLED`() {
+        val acc = acceptance(releaseId to "nondeterministicSurvivor")
+        assertTrue(acc.accepts(m05(releaseId), "KILLED"))
+        assertTrue(acc.accepts(m29(releaseId), "KILLED"))
+    }
+
+    @Test
+    fun `nondeterministicSurvivor does NOT accept M05 or M29 when the outcome is not KILLED`() {
+        val acc = acceptance(releaseId to "nondeterministicSurvivor")
+        for (outcome in listOf("NON_KILLED", "TIMED_OUT", "SURVIVED", null)) {
+            assertFalse(acc.accepts(m05(releaseId), outcome), "M05 must block for outcome=$outcome")
+            assertFalse(acc.accepts(m29(releaseId), outcome), "M29 must block for outcome=$outcome")
+        }
+    }
+
+    @Test
+    fun `nondeterministicSurvivor does NOT accept other diagnostic classes even when KILLED`() {
+        val acc = acceptance(releaseId to "nondeterministicSurvivor")
+        val m21 =
+            failure(
+                DiagnosticCode.MUTATION_RATCHET_TARGET_DRIFT,
+                "M21: $releaseId exists in the base authority but is absent from the candidate.",
+                releaseId,
+            )
+        val m06 =
+            failure(
+                DiagnosticCode.MUTATION_RATCHET_NEW_SURVIVOR,
+                "M06: $releaseId is a NEW NON_KILLED identity.",
+                releaseId,
+            )
+        val m01 =
+            failure(
+                DiagnosticCode.MUTATION_RATCHET_REGRESSION,
+                "M01: $releaseId regressed from KILLED to NON_KILLED.",
+                releaseId,
+            )
+        assertFalse(acc.accepts(m21, "KILLED"))
+        assertFalse(acc.accepts(m06, "KILLED"))
+        assertFalse(acc.accepts(m01, "KILLED"))
+    }
+
+    @Test
+    fun `removal and newSurvivor kinds ignore the candidate outcome`() {
+        // The outcome argument only ever constrains nondeterministicSurvivor; it must never widen
+        // the other kinds.
+        val removal = acceptance(releaseId to "removal")
+        val m21 =
+            failure(
+                DiagnosticCode.MUTATION_RATCHET_TARGET_DRIFT,
+                "M21: $releaseId absent from the candidate population.",
+                releaseId,
+            )
+        assertTrue(removal.accepts(m21, null))
+        assertTrue(removal.accepts(m21, "KILLED"))
+    }
+
+    @Test
+    fun `the fcd8be9f identity is accepted for M05 and M29 only when KILLED`() {
+        val fcd = "fcd8be9fcb8113827bde6eff319d77c9b741937cb841665f27596298a9326870"
+        val acc = acceptance(fcd to "nondeterministicSurvivor")
+        assertTrue(acc.accepts(m05(fcd), "KILLED"))
+        assertTrue(acc.accepts(m29(fcd), "KILLED"))
+        assertFalse(acc.accepts(m05(fcd), "NON_KILLED"))
+        assertFalse(acc.accepts(m29(fcd), null))
+    }
 }

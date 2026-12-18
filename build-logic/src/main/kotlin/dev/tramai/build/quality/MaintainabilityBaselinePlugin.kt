@@ -952,7 +952,7 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                 verifyTestQualityDiagnostics(
                     project,
                     "Release mutation",
-                    applyReleaseAcceptance(project, diagnostics),
+                    applyReleaseAcceptance(project, diagnostics, current),
                 )
             }
         }
@@ -1680,6 +1680,7 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
     private fun applyReleaseAcceptance(
         project: Project,
         diagnostics: List<VerificationDiagnostic>,
+        candidatePopulation: MutationPopulationBaseline,
     ): List<VerificationDiagnostic> {
         // Requirement: the acceptance is hard-scoped to a single release. The eligible version
         // is a compile-time constant, never read from the ledger, so editing the ledger's
@@ -1687,8 +1688,13 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
         // honoured when it declares exactly this version; any other declared version is rejected
         // (fail-closed) rather than trusted.
         val acceptance = eligibleReleaseAcceptance(project) ?: return diagnostics
+        // The fresh canonical outcome per identity, so the nondeterministicSurvivor acceptance can
+        // downgrade M05/M29 only when the measurement genuinely recorded the mutant as KILLED.
+        val outcomeById = candidatePopulation.mutants.associateBy({ it.identity }, { it.outcome })
         val acceptedDiagnostics =
-            diagnostics.map { diagnostic -> downgradeIfAccepted(diagnostic, acceptance) }
+            diagnostics.map { diagnostic ->
+                downgradeIfAccepted(diagnostic, acceptance, outcomeById[diagnostic.findingId])
+            }
         logReleaseAcceptance(project, acceptance, acceptedDiagnostics, diagnostics)
         return acceptedDiagnostics
     }
@@ -1722,8 +1728,9 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
     private fun downgradeIfAccepted(
         diagnostic: VerificationDiagnostic,
         acceptance: MutationReleaseAcceptance,
+        candidateOutcome: String?,
     ): VerificationDiagnostic {
-        if (!acceptance.accepts(diagnostic)) return diagnostic
+        if (!acceptance.accepts(diagnostic, candidateOutcome)) return diagnostic
         val attribution =
             "Accepted by mutation-release-acceptance.yml " +
                 "(authorizedBy=${acceptance.authorizedBy}, authorizedAt=${acceptance.authorizedAt})."
