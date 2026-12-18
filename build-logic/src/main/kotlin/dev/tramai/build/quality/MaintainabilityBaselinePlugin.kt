@@ -1681,14 +1681,17 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
         project: Project,
         diagnostics: List<VerificationDiagnostic>,
     ): List<VerificationDiagnostic> {
-        val acceptance = MutationReleaseAcceptanceLoader.loadOrNull(project.rootDir) ?: return diagnostics
-        val projectVersion = projectVersion(project)
-        if (projectVersion != acceptance.version) return diagnostics
-        val accepted = acceptance.acceptedIdentities
-        val acceptedDiagnostics =
-            diagnostics.map { diagnostic -> downgradeIfAccepted(diagnostic, acceptance, accepted) }
-        logReleaseAcceptance(project, acceptance, acceptedDiagnostics, diagnostics)
-        return acceptedDiagnostics
+        val acceptance = MutationReleaseAcceptanceLoader.loadOrNull(project.rootDir)
+        return acceptance
+            ?.takeIf { projectVersion(project) == it.version }
+            ?.let { ledger ->
+                val accepted = ledger.acceptedIdentities
+                val acceptedDiagnostics =
+                    diagnostics.map { diagnostic -> downgradeIfAccepted(diagnostic, ledger, accepted) }
+                logReleaseAcceptance(project, ledger, acceptedDiagnostics, diagnostics)
+                acceptedDiagnostics
+            }
+            ?: diagnostics
     }
 
     private fun projectVersion(project: Project): String =

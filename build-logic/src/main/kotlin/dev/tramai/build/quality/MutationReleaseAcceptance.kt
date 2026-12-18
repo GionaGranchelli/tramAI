@@ -54,6 +54,7 @@ data class MutationReleaseAcceptance(
 object MutationReleaseAcceptanceLoader {
     private const val MAX_ALIASES = 20
     private val IDENTITY = Regex("^[0-9a-f]{64}$")
+    private val KIND = Regex("^(removal|newSurvivor)$")
 
     /** Returns null when the ledger is absent (the fail-closed default). */
     fun loadOrNull(repositoryRoot: File): MutationReleaseAcceptance? {
@@ -64,7 +65,7 @@ object MutationReleaseAcceptanceLoader {
 
     fun load(file: File): MutationReleaseAcceptance {
         val raw = parse(file)
-        val schemaVersion = schemaVersion(raw)
+        val schemaVersion = requireSchemaVersion(raw)
         val version = required(raw, "version")
         val reason = required(raw, "reason")
         val authorizedBy = required(raw, "authorizedBy")
@@ -101,7 +102,7 @@ object MutationReleaseAcceptanceLoader {
     private fun requireMapping(value: Any?): Map<*, *> =
         value as? Map<*, *> ?: throw GradleException("mutation-release-acceptance.yml must contain a mapping")
 
-    private fun schemaVersion(raw: Map<*, *>): String {
+    private fun requireSchemaVersion(raw: Map<*, *>): String {
         val value =
             raw["schemaVersion"]?.toString()
                 ?: throw GradleException("mutation-release-acceptance.yml: schemaVersion is required")
@@ -134,43 +135,15 @@ object MutationReleaseAcceptanceLoader {
         val entry =
             item as? Map<*, *>
                 ?: throw GradleException("mutation-release-acceptance.yml: identities[$index] must be a mapping")
-        val identity = requireIdentity(entry, index)
-        val kind = requireKind(entry, index)
         return MutationReleaseAcceptanceEntry(
-            identity = identity,
-            kind = kind,
+            identity = requireCanonical(entry, "identity", index, IDENTITY),
+            kind = requireCanonical(entry, "kind", index, KIND),
             family = required(entry, "family", index),
             module = required(entry, "module", index),
             className = required(entry, "className", index),
             method = required(entry, "method", index),
             reason = required(entry, "reason", index),
         )
-    }
-
-    private fun requireIdentity(
-        entry: Map<*, *>,
-        index: Int,
-    ): String {
-        val identity = required(entry, "identity", index)
-        if (!IDENTITY.matches(identity)) {
-            throw GradleException(
-                "mutation-release-acceptance.yml: identities[$index].identity must be a canonical 64-hex identity",
-            )
-        }
-        return identity
-    }
-
-    private fun requireKind(
-        entry: Map<*, *>,
-        index: Int,
-    ): String {
-        val kind = required(entry, "kind", index)
-        if (kind != "removal" && kind != "newSurvivor") {
-            throw GradleException(
-                "mutation-release-acceptance.yml: identities[$index].kind must be 'removal' or 'newSurvivor'",
-            )
-        }
-        return kind
     }
 
     private fun required(
@@ -186,5 +159,20 @@ object MutationReleaseAcceptanceLoader {
         val where = if (index >= 0) "identities[$index].$name" else name
         return raw[name]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             ?: throw GradleException("mutation-release-acceptance.yml: $where must not be empty")
+    }
+
+    private fun requireCanonical(
+        raw: Map<*, *>,
+        name: String,
+        index: Int,
+        pattern: Regex,
+    ): String {
+        val value = required(raw, name, index)
+        if (!pattern.matches(value)) {
+            throw GradleException(
+                "mutation-release-acceptance.yml: identities[$index].$name is not in the required form",
+            )
+        }
+        return value
     }
 }
