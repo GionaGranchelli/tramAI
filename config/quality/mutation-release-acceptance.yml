@@ -4,12 +4,21 @@
 # drift only. See docs/roadmap/0.7.0/ACCEPTANCE-0.7.0-MUTATION-DRIFT.md.
 #
 # Trust model:
-#   - Applies ONLY when tramaiVersion == 0.7.0 (enforced in verifyReleaseMutation).
+#   - Applies ONLY when tramaiVersion == 0.7.0. The eligible version is a compile-time
+#     constant in the verifier, never read from this file, so changing the version field
+#     below cannot enable acceptance for another release; a non-0.7.0 declaration here is
+#     rejected and the ledger is ignored (fail-closed).
 #   - Every other version, and any identity NOT named here, still fails closed.
-#   - The fresh canonical measurement still runs and must match the recorded
-#     populationDigest; a KILLED->NON_KILLED regression (M01) is NEVER accepted here.
-#   - Each entry names one historically-established identity (M21 removal or M06/M34
-#     new survivor) proven by TASK 08g/08h to be historical code-evolution churn.
+#   - The fresh canonical measurement still runs; this ledger never replaces or suppresses
+#     it. It does NOT verify a population digest itself. A diagnostic is downgraded only
+#     when its identity is named here AND its kind matches the diagnostic class:
+#       kind 'removal'     accepts M21 only;
+#       kind 'newSurvivor' accepts M06 and the historical M34 missing-measurement-proof
+#                          diagnostic only.
+#     M31/M32/M33, the M34 population-digest mismatch, a KILLED->NON_KILLED regression
+#     (M01), and every analyzer/semantics/schema/family/target diagnostic remain blocking.
+#   - Each entry names one historically-established identity proven by TASK 08g/08h to be
+#     historical code-evolution churn.
 #
 schemaVersion: "1"
 version: "0.7.0"

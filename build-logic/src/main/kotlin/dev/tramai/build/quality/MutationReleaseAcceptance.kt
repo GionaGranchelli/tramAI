@@ -45,9 +45,71 @@ data class MutationReleaseAcceptance(
 ) {
     val acceptedIdentities: Set<String> get() = identities.keys
 
+    /**
+     * The single release this acceptance is hard-scoped to is [RELEASE_VERSION]; the eligible
+     * version is never read from the ledger, so editing [version] cannot enable acceptance for
+     * another release.
+     */
+    fun appliesTo(projectVersion: String): Boolean = projectVersion == RELEASE_VERSION
+
+    /**
+     * A diagnostic is accepted only when it is a FAILURE whose canonical identity is named in this
+     * ledger AND the entry [MutationReleaseAcceptanceEntry.kind] matches the diagnostic's
+     * mutation-ratchet class:
+     *
+     *  - `removal`     -> M21 only (a base identity absent from the candidate population).
+     *  - `newSurvivor` -> M06 (new NON_KILLED identity) or the historical M34 missing-measurement
+     *    proof ("no proof of the canonical fresh measurement exists").
+     *
+     * Everything else stays blocking by construction: M01 (KILLED->NON_KILLED regression), M31
+     * (self-authorization), M32 (row mismatch), M33 (analyzer semantics), the M34 population-digest
+     * mismatch, and every analyzer/semantics/schema/family/target diagnostic. Matching uses the
+     * diagnostic's own code and rendered M-number prefix, so an unlisted or differently-classed
+     * violation is never accepted even if its identity happened to appear in the ledger.
+     */
+    fun accepts(diagnostic: VerificationDiagnostic): Boolean {
+        val entry = listedEntry(diagnostic) ?: return false
+        return matchesKind(entry.kind, mutationRatchetClass(diagnostic))
+    }
+
+    /** The ledger entry for a FAILURE diagnostic that carries a listed canonical identity. */
+    private fun listedEntry(diagnostic: VerificationDiagnostic): MutationReleaseAcceptanceEntry? =
+        diagnostic
+            .takeIf { it.severity == DiagnosticSeverity.FAILURE }
+            ?.findingId
+            ?.let { identities[it] }
+
+    /** Whether the ledger [kind] admits the diagnostic's classified mutation-ratchet [mClass]. */
+    private fun matchesKind(
+        kind: String,
+        mClass: MutationRatchetClass?,
+    ): Boolean =
+        when (kind) {
+            "removal" -> {
+                mClass == MutationRatchetClass.M21_REMOVAL
+            }
+
+            "newSurvivor" -> {
+                mClass == MutationRatchetClass.M06_NEW_SURVIVOR ||
+                    mClass == MutationRatchetClass.M34_MISSING_PROOF
+            }
+
+            else -> {
+                false
+            }
+        }
+
     companion object {
         const val SCHEMA_VERSION = "1"
         const val FILE = "config/quality/mutation-release-acceptance.yml"
+
+        /**
+         * The single release this acceptance is hard-scoped to. This is a compile-time constant
+         * and is never read from the ledger, so editing the ledger version field can never
+         * enable acceptance for another release. The ledger is honoured only when it declares
+         * this exact version; any other declared version is rejected (fail-closed).
+         */
+        const val RELEASE_VERSION = "0.7.0"
     }
 }
 
@@ -169,5 +231,46 @@ object MutationReleaseAcceptanceLoader {
             )
         }
         return value
+    }
+}
+
+/**
+ * The mutation-ratchet diagnostic classes the 0.7.0 release acceptance may downgrade. Anything
+ * outside this vocabulary (M01 regression, M31/M32/M33, the M34 population-digest mismatch, and
+ * every analyzer/semantics/schema/family/target diagnostic) is never accepted.
+ */
+enum class MutationRatchetClass {
+    M21_REMOVAL,
+    M06_NEW_SURVIVOR,
+    M34_MISSING_PROOF,
+}
+
+/**
+ * Classifies a mutation-ratchet diagnostic by its rendered M-number prefix and code, disambiguating
+ * the two M34 forms (missing measurement proof vs population-digest mismatch) that share a code.
+ * Returns null for anything outside the accepted drift vocabulary.
+ */
+fun mutationRatchetClass(diagnostic: VerificationDiagnostic): MutationRatchetClass? {
+    val message = diagnostic.message
+    return when {
+        message.startsWith("M21:") &&
+            diagnostic.code == DiagnosticCode.MUTATION_RATCHET_TARGET_DRIFT -> {
+            MutationRatchetClass.M21_REMOVAL
+        }
+
+        message.startsWith("M06:") &&
+            diagnostic.code == DiagnosticCode.MUTATION_RATCHET_NEW_SURVIVOR -> {
+            MutationRatchetClass.M06_NEW_SURVIVOR
+        }
+
+        message.startsWith("M34:") &&
+            diagnostic.code == DiagnosticCode.MUTATION_RATCHET_ADMISSION_MISMATCH &&
+            message.contains("no proof of the canonical fresh measurement exists") -> {
+            MutationRatchetClass.M34_MISSING_PROOF
+        }
+
+        else -> {
+            null
+        }
     }
 }

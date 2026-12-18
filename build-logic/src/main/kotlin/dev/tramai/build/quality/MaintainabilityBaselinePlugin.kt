@@ -1681,17 +1681,36 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
         project: Project,
         diagnostics: List<VerificationDiagnostic>,
     ): List<VerificationDiagnostic> {
+        // Requirement: the acceptance is hard-scoped to a single release. The eligible version
+        // is a compile-time constant, never read from the ledger, so editing the ledger's
+        // `version` field can never enable acceptance for another release. The ledger is only
+        // honoured when it declares exactly this version; any other declared version is rejected
+        // (fail-closed) rather than trusted.
+        val acceptance = eligibleReleaseAcceptance(project) ?: return diagnostics
+        val acceptedDiagnostics =
+            diagnostics.map { diagnostic -> downgradeIfAccepted(diagnostic, acceptance) }
+        logReleaseAcceptance(project, acceptance, acceptedDiagnostics, diagnostics)
+        return acceptedDiagnostics
+    }
+
+    /**
+     * The ledger to honour for this build, or null when the acceptance must not apply: the project
+     * version is not the hard-scoped release, the ledger is absent, or the ledger declares a
+     * different version (fail-closed). A misdeclared version is logged and ignored, never trusted.
+     */
+    private fun eligibleReleaseAcceptance(project: Project): MutationReleaseAcceptance? {
+        if (projectVersion(project) != MutationReleaseAcceptance.RELEASE_VERSION) return null
         val acceptance = MutationReleaseAcceptanceLoader.loadOrNull(project.rootDir)
-        return acceptance
-            ?.takeIf { projectVersion(project) == it.version }
-            ?.let { ledger ->
-                val accepted = ledger.acceptedIdentities
-                val acceptedDiagnostics =
-                    diagnostics.map { diagnostic -> downgradeIfAccepted(diagnostic, ledger, accepted) }
-                logReleaseAcceptance(project, ledger, acceptedDiagnostics, diagnostics)
-                acceptedDiagnostics
-            }
-            ?: diagnostics
+        val versionOk =
+            acceptance?.version == MutationReleaseAcceptance.RELEASE_VERSION
+        if (acceptance != null && !versionOk) {
+            project.logger.warn(
+                "verifyReleaseMutation: ignoring mutation-release-acceptance.yml — it declares " +
+                    "version '${acceptance.version}' but this acceptance is hard-scoped to " +
+                    "${MutationReleaseAcceptance.RELEASE_VERSION}. The ledger is not applied.",
+            )
+        }
+        return acceptance.takeIf { versionOk }
     }
 
     private fun projectVersion(project: Project): String =
@@ -1700,32 +1719,11 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
             .orElse("0.5.0")
             .get()
 
-    private fun isAcceptableDrift(
-        diagnostic: VerificationDiagnostic,
-        accepted: Set<String>,
-    ): Boolean {
-        val id = diagnostic.findingId
-        // M01 (MUTATION_RATCHET_REGRESSION) is deliberately absent from driftCodes: a
-        // KILLED->NON_KILLED regression is never accepted by the release ledger.
-        val driftCodes =
-            setOf(
-                DiagnosticCode.MUTATION_RATCHET_TARGET_DRIFT,
-                DiagnosticCode.MUTATION_RATCHET_NEW_SURVIVOR,
-                DiagnosticCode.MUTATION_RATCHET_ADMISSION_UNAUTHORIZED,
-                DiagnosticCode.MUTATION_RATCHET_ADMISSION_MISMATCH,
-            )
-        return diagnostic.severity == DiagnosticSeverity.FAILURE &&
-            diagnostic.code in driftCodes &&
-            id != null &&
-            id in accepted
-    }
-
     private fun downgradeIfAccepted(
         diagnostic: VerificationDiagnostic,
         acceptance: MutationReleaseAcceptance,
-        accepted: Set<String>,
     ): VerificationDiagnostic {
-        if (!isAcceptableDrift(diagnostic, accepted)) return diagnostic
+        if (!acceptance.accepts(diagnostic)) return diagnostic
         val attribution =
             "Accepted by mutation-release-acceptance.yml " +
                 "(authorizedBy=${acceptance.authorizedBy}, authorizedAt=${acceptance.authorizedAt})."
