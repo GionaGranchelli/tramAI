@@ -1682,15 +1682,28 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
         diagnostics: List<VerificationDiagnostic>,
     ): List<VerificationDiagnostic> {
         val acceptance = MutationReleaseAcceptanceLoader.loadOrNull(project.rootDir) ?: return diagnostics
-        val projectVersion =
-            project.providers
-                .gradleProperty("tramaiVersion")
-                .orElse("0.5.0")
-                .get()
+        val projectVersion = projectVersion(project)
         if (projectVersion != acceptance.version) return diagnostics
         val accepted = acceptance.acceptedIdentities
-        // Codes that describe historical population drift and may be accepted per identity.
-        // M01 (MUTATION_RATCHET_REGRESSION) is deliberately absent: a regression is never accepted.
+        val acceptedDiagnostics =
+            diagnostics.map { diagnostic -> downgradeIfAccepted(diagnostic, acceptance, accepted) }
+        logReleaseAcceptance(project, acceptance, acceptedDiagnostics, diagnostics)
+        return acceptedDiagnostics
+    }
+
+    private fun projectVersion(project: Project): String =
+        project.providers
+            .gradleProperty("tramaiVersion")
+            .orElse("0.5.0")
+            .get()
+
+    private fun isAcceptableDrift(
+        diagnostic: VerificationDiagnostic,
+        accepted: Set<String>,
+    ): Boolean {
+        val id = diagnostic.findingId
+        // M01 (MUTATION_RATCHET_REGRESSION) is deliberately absent from driftCodes: a
+        // KILLED->NON_KILLED regression is never accepted by the release ledger.
         val driftCodes =
             setOf(
                 DiagnosticCode.MUTATION_RATCHET_TARGET_DRIFT,
@@ -1698,39 +1711,47 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                 DiagnosticCode.MUTATION_RATCHET_ADMISSION_UNAUTHORIZED,
                 DiagnosticCode.MUTATION_RATCHET_ADMISSION_MISMATCH,
             )
-        var acceptedCount = 0
-        return diagnostics
-            .map { diagnostic ->
-                val id = diagnostic.findingId
-                if (
-                    diagnostic.severity == DiagnosticSeverity.FAILURE &&
-                    diagnostic.code in driftCodes &&
-                    id != null &&
-                    id in accepted
-                ) {
-                    acceptedCount += 1
-                    VerificationDiagnostic(
-                        code = diagnostic.code,
-                        severity = DiagnosticSeverity.WARNING,
-                        message =
-                            "RELEASE-ACCEPTED (${acceptance.version}): ${diagnostic.message} " +
-                                "Accepted by mutation-release-acceptance.yml (authorizedBy=${acceptance.authorizedBy}, " +
-                                "authorizedAt=${acceptance.authorizedAt}).",
-                        modulePath = diagnostic.modulePath,
-                        findingId = diagnostic.findingId,
-                    )
-                } else {
-                    diagnostic
-                }
-            }.also {
-                if (acceptedCount > 0) {
-                    project.logger.lifecycle(
-                        "verifyReleaseMutation: accepted $acceptedCount pre-existing drift identity(ies) " +
-                            "under the ${acceptance.version} release-acceptance ledger " +
-                            "(authorizedBy=${acceptance.authorizedBy}). All other mutation gates remain enforced.",
-                    )
-                }
+        return diagnostic.severity == DiagnosticSeverity.FAILURE &&
+            diagnostic.code in driftCodes &&
+            id != null &&
+            id in accepted
+    }
+
+    private fun downgradeIfAccepted(
+        diagnostic: VerificationDiagnostic,
+        acceptance: MutationReleaseAcceptance,
+        accepted: Set<String>,
+    ): VerificationDiagnostic {
+        if (!isAcceptableDrift(diagnostic, accepted)) return diagnostic
+        val attribution =
+            "Accepted by mutation-release-acceptance.yml " +
+                "(authorizedBy=${acceptance.authorizedBy}, authorizedAt=${acceptance.authorizedAt})."
+        return VerificationDiagnostic(
+            code = diagnostic.code,
+            severity = DiagnosticSeverity.WARNING,
+            message = "RELEASE-ACCEPTED (${acceptance.version}): ${diagnostic.message} $attribution",
+            modulePath = diagnostic.modulePath,
+            findingId = diagnostic.findingId,
+        )
+    }
+
+    private fun logReleaseAcceptance(
+        project: Project,
+        acceptance: MutationReleaseAcceptance,
+        acceptedDiagnostics: List<VerificationDiagnostic>,
+        original: List<VerificationDiagnostic>,
+    ) {
+        val acceptedCount =
+            acceptedDiagnostics.zip(original).count { (after, before) ->
+                after.severity != before.severity
             }
+        if (acceptedCount > 0) {
+            project.logger.lifecycle(
+                "verifyReleaseMutation: accepted $acceptedCount pre-existing drift identity(ies) " +
+                    "under the ${acceptance.version} release-acceptance ledger " +
+                    "(authorizedBy=${acceptance.authorizedBy}). All other mutation gates remain enforced.",
+            )
+        }
     }
 
     private fun verifyTestQualityDiagnostics(

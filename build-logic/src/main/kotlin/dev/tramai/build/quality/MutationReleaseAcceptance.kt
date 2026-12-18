@@ -134,18 +134,8 @@ object MutationReleaseAcceptanceLoader {
         val entry =
             item as? Map<*, *>
                 ?: throw GradleException("mutation-release-acceptance.yml: identities[$index] must be a mapping")
-        val identity = required(entry, "identity", index)
-        if (!IDENTITY.matches(identity)) {
-            throw GradleException(
-                "mutation-release-acceptance.yml: identities[$index].identity must be a canonical 64-hex identity",
-            )
-        }
-        val kind = required(entry, "kind", index)
-        if (kind != "removal" && kind != "newSurvivor") {
-            throw GradleException(
-                "mutation-release-acceptance.yml: identities[$index].kind must be 'removal' or 'newSurvivor'",
-            )
-        }
+        val identity = requireIdentity(entry, index)
+        val kind = requireKind(entry, index)
         return MutationReleaseAcceptanceEntry(
             identity = identity,
             kind = kind,
@@ -155,6 +145,32 @@ object MutationReleaseAcceptanceLoader {
             method = required(entry, "method", index),
             reason = required(entry, "reason", index),
         )
+    }
+
+    private fun requireIdentity(
+        entry: Map<*, *>,
+        index: Int,
+    ): String {
+        val identity = required(entry, "identity", index)
+        if (!IDENTITY.matches(identity)) {
+            throw GradleException(
+                "mutation-release-acceptance.yml: identities[$index].identity must be a canonical 64-hex identity",
+            )
+        }
+        return identity
+    }
+
+    private fun requireKind(
+        entry: Map<*, *>,
+        index: Int,
+    ): String {
+        val kind = required(entry, "kind", index)
+        if (kind != "removal" && kind != "newSurvivor") {
+            throw GradleException(
+                "mutation-release-acceptance.yml: identities[$index].kind must be 'removal' or 'newSurvivor'",
+            )
+        }
+        return kind
     }
 
     private fun required(

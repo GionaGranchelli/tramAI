@@ -75,7 +75,9 @@ class MutationReleaseAcceptanceLoaderTest {
     fun `unsupported schema version fails`(
         @TempDir root: File,
     ) {
-        val raw = ledger(identity("f".repeat(64)), kind = "removal").replace("schemaVersion: \"1\"", "schemaVersion: \"2\"")
+        val raw =
+            ledger(identity("f".repeat(64)), kind = "removal")
+                .replace("schemaVersion: \"1\"", "schemaVersion: \"2\"")
         write(root, raw)
         assertFailsWith<GradleException> { MutationReleaseAcceptanceLoader.load(rootFile(root)) }
     }
