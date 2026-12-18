@@ -60,16 +60,30 @@ data class MutationReleaseAcceptance(
      *  - `removal`     -> M21 only (a base identity absent from the candidate population).
      *  - `newSurvivor` -> M06 (new NON_KILLED identity) or the historical M34 missing-measurement
      *    proof ("no proof of the canonical fresh measurement exists").
+     *  - `nondeterministicSurvivor` -> M05 (stale tool-limitation classification retained while the
+     *    mutant is KILLED) or M29 (the classified mutant is no longer a NON_KILLED survivor), and
+     *    ONLY when the fresh canonical measurement records the named identity as KILLED. This is the
+     *    TASK 08k nondeterminism acceptance for a tool-limitation survivor that PIT scores as
+     *    TIMED_OUT in some probes and KILLED in others.
      *
      * Everything else stays blocking by construction: M01 (KILLED->NON_KILLED regression), M31
      * (self-authorization), M32 (row mismatch), M33 (analyzer semantics), the M34 population-digest
      * mismatch, and every analyzer/semantics/schema/family/target diagnostic. Matching uses the
      * diagnostic's own code and rendered M-number prefix, so an unlisted or differently-classed
      * violation is never accepted even if its identity happened to appear in the ledger.
+     *
+     * [candidateOutcome] is the canonical outcome the fresh measurement recorded for the diagnostic's
+     * identity, or null when the identity is absent from the candidate population. It is consulted
+     * ONLY by the `nondeterministicSurvivor` kind, which downgrades M05/M29 only when the mutant is
+     * genuinely KILLED; every other kind ignores it. Passing the wrong value can never widen an
+     * acceptance, because the other kinds never read it.
      */
-    fun accepts(diagnostic: VerificationDiagnostic): Boolean {
+    fun accepts(
+        diagnostic: VerificationDiagnostic,
+        candidateOutcome: String? = null,
+    ): Boolean {
         val entry = listedEntry(diagnostic) ?: return false
-        return matchesKind(entry.kind, mutationRatchetClass(diagnostic))
+        return matchesKind(entry.kind, mutationRatchetClass(diagnostic), candidateOutcome)
     }
 
     /** The ledger entry for a FAILURE diagnostic that carries a listed canonical identity. */
@@ -83,6 +97,7 @@ data class MutationReleaseAcceptance(
     private fun matchesKind(
         kind: String,
         mClass: MutationRatchetClass?,
+        candidateOutcome: String?,
     ): Boolean =
         when (kind) {
             "removal" -> {
@@ -92,6 +107,14 @@ data class MutationReleaseAcceptance(
             "newSurvivor" -> {
                 mClass == MutationRatchetClass.M06_NEW_SURVIVOR ||
                     mClass == MutationRatchetClass.M34_MISSING_PROOF
+            }
+
+            "nondeterministicSurvivor" -> {
+                (
+                    mClass == MutationRatchetClass.M05_STALE_CLASSIFICATION ||
+                        mClass == MutationRatchetClass.M29_INVALID_CLASSIFICATION
+                ) &&
+                    candidateOutcome == KILLED_OUTCOME
             }
 
             else -> {
@@ -110,13 +133,16 @@ data class MutationReleaseAcceptance(
          * this exact version; any other declared version is rejected (fail-closed).
          */
         const val RELEASE_VERSION = "0.7.0"
+
+        /** The canonical outcome the nondeterministicSurvivor acceptance requires. */
+        const val KILLED_OUTCOME = "KILLED"
     }
 }
 
 object MutationReleaseAcceptanceLoader {
     private const val MAX_ALIASES = 20
     private val IDENTITY = Regex("^[0-9a-f]{64}$")
-    private val KIND = Regex("^(removal|newSurvivor)$")
+    private val KIND = Regex("^(removal|newSurvivor|nondeterministicSurvivor)$")
 
     /** Returns null when the ledger is absent (the fail-closed default). */
     fun loadOrNull(repositoryRoot: File): MutationReleaseAcceptance? {
@@ -243,6 +269,8 @@ enum class MutationRatchetClass {
     M21_REMOVAL,
     M06_NEW_SURVIVOR,
     M34_MISSING_PROOF,
+    M05_STALE_CLASSIFICATION,
+    M29_INVALID_CLASSIFICATION,
 }
 
 /**
@@ -267,6 +295,16 @@ fun mutationRatchetClass(diagnostic: VerificationDiagnostic): MutationRatchetCla
             diagnostic.code == DiagnosticCode.MUTATION_RATCHET_ADMISSION_MISMATCH &&
             message.contains("no proof of the canonical fresh measurement exists") -> {
             MutationRatchetClass.M34_MISSING_PROOF
+        }
+
+        message.startsWith("M05:") &&
+            diagnostic.code == DiagnosticCode.MUTATION_RATCHET_CLASSIFICATION_INVALID -> {
+            MutationRatchetClass.M05_STALE_CLASSIFICATION
+        }
+
+        message.startsWith("M29:") &&
+            diagnostic.code == DiagnosticCode.MUTATION_RATCHET_CLASSIFICATION_INVALID -> {
+            MutationRatchetClass.M29_INVALID_CLASSIFICATION
         }
 
         else -> {

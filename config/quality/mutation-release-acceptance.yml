@@ -12,9 +12,13 @@
 #   - The fresh canonical measurement still runs; this ledger never replaces or suppresses
 #     it. It does NOT verify a population digest itself. A diagnostic is downgraded only
 #     when its identity is named here AND its kind matches the diagnostic class:
-#       kind 'removal'     accepts M21 only;
-#       kind 'newSurvivor' accepts M06 and the historical M34 missing-measurement-proof
-#                          diagnostic only.
+#       kind 'removal'                  accepts M21 only;
+#       kind 'newSurvivor'              accepts M06 and the historical M34
+#                                       missing-measurement-proof diagnostic only;
+#       kind 'nondeterministicSurvivor' accepts M05/M29 and ONLY when the fresh canonical
+#                                       measurement records the named identity as KILLED
+#                                       (TASK 08k: a tool-limitation survivor that PIT scores
+#                                       as TIMED_OUT in some probes and KILLED in others).
 #     M31/M32/M33, the M34 population-digest mismatch, a KILLED->NON_KILLED regression
 #     (M01), and every analyzer/semantics/schema/family/target diagnostic remain blocking.
 #   - Each entry names one historically-established identity proven by TASK 08g/08h to be
@@ -3742,3 +3746,24 @@ identities:
     status: "SURVIVED"
     outcome: "NON_KILLED"
     reason: "Historical code-evolution churn: new identity in evolved approval/evidence code absent from the stale committed baseline; reproduced on certified RC5; no KILLED->NON_KILLED regression."
+  - identity: "fcd8be9fcb8113827bde6eff319d77c9b741937cb841665f27596298a9326870"
+    kind: nondeterministicSurvivor
+    family: "retry"
+    module: ":tramai-core"
+    className: "dev.tramai.core.provider.ProviderFailuresKt"
+    method: "readErrorBodyPreview"
+    status: "TIMED_OUT"
+    outcome: "NON_KILLED"
+    reason: >-
+      TASK 08k nondeterminism acceptance. This boundary mutant on the UTF-8 trim-loop
+      guard in readErrorBodyPreview carries a tool-limitation classification whose own
+      reason records that PIT scores the resulting hang as TIMED_OUT in the canonical
+      probes. PIT is nondeterministic on this mutant: the committed authority and the
+      certified RC5 measurement score it TIMED_OUT/NON_KILLED, while a fresh 0.7.0 release
+      candidate measurement can score it KILLED when the hang does not reproduce. That
+      flip makes the retained tool-limitation classification look stale (M05/M29) even
+      though neither the production code nor the classification changed. Accepting M05/M29
+      for this exact identity ONLY when the fresh measurement records it KILLED lets the
+      0.7.0 release proceed without relaxing any other gate; the tool-limitation
+      classification is preserved byte-for-byte. ProviderFailures.kt is unchanged in the
+      release lineage, so this is measurement nondeterminism, not a regression.
