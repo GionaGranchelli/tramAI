@@ -1,9 +1,9 @@
 # Post-Sovereignty TramAI Roadmap
 
-> **Status:** Active roadmap — defines the next phase after Sovereign Lab Evidence Handoff v1.
+> **Status:** Historical roadmap — superseded by the [current roadmap](../ROADMAP.md) and the [0.7.0 release cut](ROADMAP-0.7.0-RELEASE-CUT.md).
 >
-> Release train: TramAI 0.6.0
-> Release status: Release candidate prepared — publication pending  
+> Release train: TramAI 0.7.0
+> Release status: TramAI 0.7.0 has been published; the 0.6.0 sequence below is historical.
 > Baseline: TramAI 0.4.0 completed and published the Sovereign Runtime and Sovereign Evidence Handoff milestones.
 
 ---
@@ -433,14 +433,14 @@ Move from optional signature verification to a more formal signing/attestation m
 
 ---
 
-## Remaining 0.6.0 Sequence
+## Historical 0.6.0 Sequence
 
-The 0.6.0 release candidate has been prepared and is pending publication:
+The following table records the 0.6.0 plan at the time this roadmap was written:
 
 | Item | Area | Description | Status |
 |------|------|-------------|--------|
 | Tool-governance usage example | Documentation | Add tool governance usage examples | ✅ Complete — PR #201 |
-| Final 0.6.0 release readiness | Release | Declare RC, verify all acceptance criteria, publish | 🟡 Release prepared — publication pending |
+| Final 0.6.0 release readiness | Release | Declare RC, verify all acceptance criteria, publish | Complete — `v0.6.0` published |
 
 ---
 
