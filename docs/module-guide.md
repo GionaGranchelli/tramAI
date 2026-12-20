@@ -100,20 +100,20 @@ repositories {
 
 dependencies {
     // Always needed
-    implementation("dev.tramai:tramai-core:0.6.0")
-    implementation("dev.tramai:tramai-engine:0.6.0")
+    implementation("dev.tramai:tramai-core:0.7.0")
+    implementation("dev.tramai:tramai-engine:0.7.0")
 
     // Pick ONE provider
-    implementation("dev.tramai:tramai-ollama:0.6.0")   // local models
-    // implementation("dev.tramai:tramai-openai:0.6.0") // OpenAI / compatible APIs
-    // implementation("dev.tramai:tramai-anthropic:0.6.0") // Claude
+    implementation("dev.tramai:tramai-ollama:0.7.0")   // local models
+    // implementation("dev.tramai:tramai-openai:0.7.0") // OpenAI / compatible APIs
+    // implementation("dev.tramai:tramai-anthropic:0.7.0") // Claude
 
     // Optional: structured output
-    implementation("dev.tramai:tramai-structured:0.6.0")
+    implementation("dev.tramai:tramai-structured:0.7.0")
 
     // Pick adapter
-    // implementation("dev.tramai:tramai-standalone:0.6.0")     // No framework
-    // implementation("dev.tramai:tramai-spring-boot-starter:0.6.0") // Spring Boot
+    // implementation("dev.tramai:tramai-standalone:0.7.0")     // No framework
+    // implementation("dev.tramai:tramai-spring-boot-starter:0.7.0") // Spring Boot
     // (legacy "dev.tramai:tramai-spring" exists for 0.5.x Spring apps; new apps use the unified starter)
 }
 ```

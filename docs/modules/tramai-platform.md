@@ -26,7 +26,7 @@ Verify against `tramai-platform/api/tramai-platform.api`.
 
 ### Significant dependencies
 
-- `api(tramai-orchestration)`; `implementation(tramai-server)`; Spring JDBC/web/security-crypto, Flyway, Jackson, coroutines (implementation) — see [module-catalog.yml](../../config/quality/module-catalog.yml)
+- `api(tramai-orchestration)`; `api(tramai-server)`; Spring JDBC/web/security-crypto, Flyway, Jackson, coroutines (implementation) — see [module-catalog.yml](../../config/quality/module-catalog.yml)
 
 ### Lifecycle ownership
 
@@ -291,6 +291,12 @@ fun interface WebhookAdapter {
 5. **Plugin extensibility** — what capabilities are available at runtime (`PluginManager`)
 6. **Audit** — what happened and who did it (`AuditLogService`)
 
+`tramai-server` is distributed as a **preview** dependency of `tramai-platform`
+(`dev.tramai:tramai-server`, `api` scope) because the platform API exposes its
+run response, detail, page, registry and store contracts. The standalone server
+routes do not implement caller authentication or authorization; applications
+exposing them must place them behind a trusted authentication perimeter.
+
 This separation means each concern can be tested independently, swapped, or extended without changing the workflow execution core.
 
 ### Security layer
@@ -358,6 +364,8 @@ Team (id, name)
 **Run store isolation (`TenantWorkflowRunStores`):**
 
 A `ConcurrentHashMap` keyed by `(teamId, projectId)` holds per-tenant `WorkflowRunStore` instances. Each store is created lazily on first access and contains only the runs for that tenant. This provides **runtime-level isolation** — a workflow run in team-A/project-X cannot be listed or viewed from team-B/project-Y, even with a valid API key.
+
+**Deployment-level isolation is not enforced on this path (issue #416).** Idempotency on the platform path remains scoped to `(teamId, projectId, workflowName, idempotencyKey)`. Because `TenantWorkflowRunStores` has no deployment-identity source, two governed deployments that share one project store can still collide on an idempotency key and observe each other's runs; the standalone server's immutable store-ownership enforcement (see `tramai-server`) does **not** apply here, since the platform path carries no `WorkloadDeploymentIdentity`. Issue #416 is therefore **not** fully resolved. The trusted boundary on this path is the in-process application: platform callers are authenticated and scoped by the platform's API-key and tenant machinery, and deployment isolation within a shared project store is an operational assumption, not a runtime guarantee. Resolving #416 on this path requires threading a deployment identity into `IdempotencyKey` and `TenantWorkflowRunStores` (a `0.8.0` candidate).
 
 **API key scoping:**
 

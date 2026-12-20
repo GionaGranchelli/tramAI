@@ -14,7 +14,7 @@ Spring Boot server: workflow/worker/audit/schedule HTTP endpoints, webhook verif
 
 ### Public entry points
 
-This module is **not published for external consumption** — there is **no published consumer API**. Authoritative classification (layer, maturity, publishability, release) is in `module-catalog.yml` / the module matrix. The following are repository-facing JVM-public entry points only (visible in `tramai-server/api/tramai-server.api`, not for external consumption):
+This module is **published** as `dev.tramai:tramai-server` with **preview** API stability, and is a transitive `api` dependency of `tramai-platform`. Authoritative classification (layer, maturity, publishability, release) is in `module-catalog.yml` / the module matrix. The following JVM-public entry points (visible in `tramai-server/api/tramai-server.api`) are the intended consumption surface; the standalone routes do not implement caller authentication or authorization and must be placed behind a trusted authentication perimeter by the exposing application:
 
 - `TramaiServerApplication` — server entry point
 - Controllers: `WorkflowController`, `WorkerController`, `AuditController`, `ScheduleController`
@@ -96,18 +96,23 @@ Workflows defined with `tramai-orchestration` run inside a JVM process. Without 
 | View schedule status | ✅ `GET /schedules`, `GET /schedules/events` (SSE) |
 | Audit API operations | ✅ `GET /audit` |
 
-### How to include (repository-internal)
+### How to include
 
-`tramai-server` is **not published** — it is composed inside the TramAI monorepo as a Gradle project dependency (e.g. by `tramai-mcp`, `tramai-platform`, deployment packaging, and example applications). There is no external Maven coordinate and the BOM does not manage it. In-repo Spring Boot composition looks like:
+`tramai-server` is published as `dev.tramai:tramai-server` (preview API stability) and is also composed inside the TramAI monorepo as a Gradle project dependency (e.g. by `tramai-mcp`, `tramai-platform`, deployment packaging, and example applications). External consumption follows the existing TramAI coordinate convention:
 
 ```kotlin
-// within the TramAI monorepo (build.gradle.kts of a server host)
+// external consumer (build.gradle.kts)
+// tramaiVersion is the canonical version property (see gradle.properties)
+val tramaiVersion: String by project
 dependencies {
-    implementation(project(":tramai-server"))
-    implementation(project(":tramai-orchestration"))
+    implementation(platform("dev.tramai:tramai-bom:$tramaiVersion"))
+    implementation("dev.tramai:tramai-server")
+    implementation("dev.tramai:tramai-orchestration")
     // your workflow definitions
 }
 ```
+
+In-repo Spring Boot composition uses the equivalent project dependencies:
 
 Workflows are registered via the `WorkflowRegistration` functional interface:
 
@@ -388,7 +393,8 @@ The in-memory `WorkflowRunStore` manages all run state within the server process
 
 - **Thread-safe** — all mutations go through `synchronized(monitor)` blocks
 - **Idempotency tracking** — maps `(workflowName, idempotencyKey)` → `RunKey` for duplicate detection
-- **Single-deployment-per-store assumption (`0.7.0`)** — because `WorkflowRunStore` is an in-memory per-process store (and `TenantWorkflowRunStores` in `tramai-platform` isolates per `(teamId, projectId)`), idempotency keys are scoped by `(workflowName, idempotencyKey)` rather than by `WorkloadDeploymentIdentity` / `deploymentId`. Operational implication: each `WorkflowRunStore` instance in `0.7.0` assumes a single logical deployment; sharing one store across multiple deployments would risk cross-deployment idempotency collisions. **Future `0.8.0` resolution:** before `WorkflowRunStore` becomes durable or shared across deployments, `IdempotencyKey` must include deployment identity (`WorkloadDeploymentIdentity` / `deploymentId`) alongside `workflowName` and `idempotencyKey`.
+- **Immutable store ownership (issue #416, enforced in `0.7.0`)** — a `WorkflowRunStore` belongs to exactly one logical operation: either one governed deployment (identified by its complete `WorkloadDeploymentIdentity`) or to an ungoverned operation. Ownership is established by the first controller access and can never be transferred, reset or reassigned; governed and ungoverned ownership cannot be mixed. Every controller entry point that reads or mutates run-store state (execution, webhook, idempotency replay, listing, inspection, resume, cancellation, SSE) verifies ownership **before** any run data is returned or mutated, so a conflicting identity — or an ungoverned controller sharing a governed store — is rejected with `WorkflowConflictException` and never observes another deployment's run identity, data or control operations. An existing ungoverned store cannot be silently promoted to a governed store. Idempotency keys remain scoped by `(workflowName, idempotencyKey)` **within an owned store**; same-deployment idempotent replay (including replay after registration suspension) is unchanged. This enforcement covers the standalone server path where a trusted deployment identity is available. **Remaining limitation:** the `tramai-platform` path (`TenantWorkflowRunStores`, keyed only by `(teamId, projectId)`) has no deployment-identity source, so deployment-level isolation within a shared project store is still not enforced there; issue #416 is therefore **not** fully resolved. Before `WorkflowRunStore` becomes durable or shared across deployments on the platform path, `IdempotencyKey` must include deployment identity (`WorkloadDeploymentIdentity` / `deploymentId`) alongside `workflowName` and `idempotencyKey`.
+- **Trusted in-process boundary** — caller authentication and authorization for the standalone server's HTTP routes remain the hosting application's responsibility; the store-ownership mechanism isolates deployments from each other within a trusted in-process application, it is not an authentication perimeter for untrusted callers.
 - **Event history** — each run maintains a bounded `MutableList<WorkflowRunEvent>` (configurable via `maxHistorySize`)
 - **SSE buffering** — a separate bounded buffer (`sseEventBufferSize`) holds events for replay to late-connecting SSE subscribers
 - **Emitter management** — tracks active `SseEmitter` instances per run; dispatches events in real-time; cleans up dead emitters

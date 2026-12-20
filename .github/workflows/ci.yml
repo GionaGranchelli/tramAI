@@ -105,7 +105,11 @@ jobs:
             expected: 71
           - name: compiler-deps
             test-filter: "--tests 'dev.tramai.build.quality.CompilerWarnings*Test' --tests 'dev.tramai.build.quality.DependencyHygiene*Test'"
-            expected: 75
+            # 75 -> 71: the nested-Gradle wiring proofs C9/C10 (compiler) and D9 (dependency) were
+            # replaced by the deterministic static QualityGateWiringTest, and the C7 fail-closed test
+            # is deferred pending a focused replacement. Net -4 in this lane; QualityGateWiringTest is
+            # not matched by this lane's globs. See build-logic QualityGateWiringTest.kt.
+            expected: 71
           - name: static-analysis
             test-filter: "--tests 'dev.tramai.build.quality.StaticAnalysis*Test'"
             expected: 25

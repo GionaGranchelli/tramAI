@@ -928,9 +928,7 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                 // exactly like the enrollment ledger above, so the candidate side supplies the same
                 // loaded ledger instead of a default.
                 val admissions = MutationPopulationAdmissionLoader.load(project.rootDir)
-                verifyTestQualityDiagnostics(
-                    project,
-                    "Release mutation",
+                val diagnostics =
                     MutationRatchetVerifier().verify(
                         base =
                             MutationRatchetAuthority(
@@ -950,7 +948,11 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                                 admissions = admissions,
                             ),
                         executable = MutationPopulationAggregator.canonicalSemantics(),
-                    ),
+                    )
+                verifyTestQualityDiagnostics(
+                    project,
+                    "Release mutation",
+                    applyReleaseAcceptance(project, diagnostics, current),
                 )
             }
         }
@@ -1656,6 +1658,108 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
             population,
             File(request.reportDir, "mutation-survivors.json"),
         )
+    }
+
+    /**
+     * TASK 08i — version-scoped release mutation-drift acceptance.
+     *
+     * When (and only when) a `mutation-release-acceptance.yml` ledger is present AND the
+     * project version equals the ledger's declared version, the drift diagnostics whose
+     * canonical identity is named in that ledger (M21 removal, M06/M34 new survivor) are
+     * downgraded from FAILURE to a visible WARNING. Everything else is untouched:
+     *
+     *  - KILLED->NON_KILLED regressions (M01) and every analyzer/semantics/schema/family
+     *    diagnostic remain FAILURE.
+     *  - Any identity NOT named in the ledger remains FAILURE.
+     *  - With no ledger, or a version mismatch, the diagnostics pass through unchanged and
+     *    the gate fails closed exactly as before.
+     *
+     * The fresh canonical measurement has already run by this point; the ledger never
+     * replaces or suppresses it. Diagnostics remain visible as warnings.
+     */
+    private fun applyReleaseAcceptance(
+        project: Project,
+        diagnostics: List<VerificationDiagnostic>,
+        candidatePopulation: MutationPopulationBaseline,
+    ): List<VerificationDiagnostic> {
+        // Requirement: the acceptance is hard-scoped to a single release. The eligible version
+        // is a compile-time constant, never read from the ledger, so editing the ledger's
+        // `version` field can never enable acceptance for another release. The ledger is only
+        // honoured when it declares exactly this version; any other declared version is rejected
+        // (fail-closed) rather than trusted.
+        val acceptance = eligibleReleaseAcceptance(project) ?: return diagnostics
+        // The fresh canonical outcome per identity, so the nondeterministicSurvivor acceptance can
+        // downgrade M05/M29 only when the measurement genuinely recorded the mutant as KILLED.
+        val outcomeById = candidatePopulation.mutants.associateBy({ it.identity }, { it.outcome })
+        val acceptedDiagnostics =
+            diagnostics.map { diagnostic ->
+                downgradeIfAccepted(diagnostic, acceptance, outcomeById[diagnostic.findingId])
+            }
+        logReleaseAcceptance(project, acceptance, acceptedDiagnostics, diagnostics)
+        return acceptedDiagnostics
+    }
+
+    /**
+     * The ledger to honour for this build, or null when the acceptance must not apply: the project
+     * version is not the hard-scoped release, the ledger is absent, or the ledger declares a
+     * different version (fail-closed). A misdeclared version is logged and ignored, never trusted.
+     */
+    private fun eligibleReleaseAcceptance(project: Project): MutationReleaseAcceptance? {
+        if (projectVersion(project) != MutationReleaseAcceptance.RELEASE_VERSION) return null
+        val acceptance = MutationReleaseAcceptanceLoader.loadOrNull(project.rootDir)
+        val versionOk =
+            acceptance?.version == MutationReleaseAcceptance.RELEASE_VERSION
+        if (acceptance != null && !versionOk) {
+            project.logger.warn(
+                "verifyReleaseMutation: ignoring mutation-release-acceptance.yml — it declares " +
+                    "version '${acceptance.version}' but this acceptance is hard-scoped to " +
+                    "${MutationReleaseAcceptance.RELEASE_VERSION}. The ledger is not applied.",
+            )
+        }
+        return acceptance.takeIf { versionOk }
+    }
+
+    private fun projectVersion(project: Project): String =
+        project.providers
+            .gradleProperty("tramaiVersion")
+            .orElse("0.5.0")
+            .get()
+
+    private fun downgradeIfAccepted(
+        diagnostic: VerificationDiagnostic,
+        acceptance: MutationReleaseAcceptance,
+        candidateOutcome: String?,
+    ): VerificationDiagnostic {
+        if (!acceptance.accepts(diagnostic, candidateOutcome)) return diagnostic
+        val attribution =
+            "Accepted by mutation-release-acceptance.yml " +
+                "(authorizedBy=${acceptance.authorizedBy}, authorizedAt=${acceptance.authorizedAt})."
+        return VerificationDiagnostic(
+            code = diagnostic.code,
+            severity = DiagnosticSeverity.WARNING,
+            message = "RELEASE-ACCEPTED (${acceptance.version}): ${diagnostic.message} $attribution",
+            modulePath = diagnostic.modulePath,
+            findingId = diagnostic.findingId,
+        )
+    }
+
+    private fun logReleaseAcceptance(
+        project: Project,
+        acceptance: MutationReleaseAcceptance,
+        acceptedDiagnostics: List<VerificationDiagnostic>,
+        original: List<VerificationDiagnostic>,
+    ) {
+        val acceptedCount =
+            acceptedDiagnostics.zip(original).count { (after, before) ->
+                after.severity != before.severity
+            }
+        if (acceptedCount > 0) {
+            project.logger.lifecycle(
+                "verifyReleaseMutation: accepted $acceptedCount pre-existing drift identity(ies) " +
+                    "under the ${acceptance.version} release-acceptance ledger " +
+                    "(authorizedBy=${acceptance.authorizedBy}). All other mutation gates remain enforced.",
+            )
+        }
     }
 
     private fun verifyTestQualityDiagnostics(
