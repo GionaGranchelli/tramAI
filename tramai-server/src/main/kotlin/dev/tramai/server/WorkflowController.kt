@@ -65,6 +65,12 @@ class WorkflowController(
         runStore.requireOwnership(governance.configuredIdentity, allowLegacyContinuation)
     }
 
+    private fun <T> withStoreOwnership(
+        governance: ServerGovernance,
+        allowLegacyContinuation: Boolean = false,
+        operation: () -> T,
+    ): T = runStore.withOwnership(governance.configuredIdentity, allowLegacyContinuation, operation)
+
     @GetMapping("/workflows")
     fun listWorkflows(): List<Map<String, String>> = registry.list().map { mapOf("name" to it.workflow.name) }
 
@@ -127,11 +133,16 @@ class WorkflowController(
         // resumable at all, attribution is recovered from its own checkpoint, and the
         // configured deployment must be entitled to continue it. An unauthorized resume must
         // not be able to move another run out of DELAYED — or change any state at all.
-        runStore.requireResumable(entry.workflow.name, id)
+        withStoreOwnership(governance, allowLegacyContinuation = true) {
+            runStore.requireResumable(entry.workflow.name, id)
+        }
         val governedRun = recoverPersistedGovernedRun(entry, persistence, id)
         governance.authorizeContinuation(governedRun?.identity?.deployment)
 
-        val running = runStore.markResuming(entry.workflow.name, id).toResponse()
+        val running =
+            withStoreOwnership(governance, allowLegacyContinuation = true) {
+                runStore.markResuming(entry.workflow.name, id).toResponse()
+            }
         val job =
             workflowExecutionScope.launch(start = CoroutineStart.LAZY) {
                 executeResumeSafely(
@@ -172,7 +183,10 @@ class WorkflowController(
         require(offset >= 0) { "offset must be greater than or equal to zero" }
         require(limit in 1..200) { "limit must be between 1 and 200" }
         requireStoreOwnership(serverGovernance)
-        val runs = runStore.list(name, offset, limit).map(WorkflowRunRecord::toSummary)
+        val runs =
+            withStoreOwnership(serverGovernance) {
+                runStore.list(name, offset, limit).map(WorkflowRunRecord::toSummary)
+            }
         return WorkflowRunPage(
             workflowName = name,
             offset = offset,
@@ -188,7 +202,7 @@ class WorkflowController(
     ): WorkflowRunDetail {
         registry.get(name)
         requireStoreOwnership(serverGovernance)
-        return runStore.get(name, id).toDetail()
+        return withStoreOwnership(serverGovernance) { runStore.get(name, id).toDetail() }
     }
 
     @DeleteMapping("/workflows/{name}/runs/{id}")
@@ -198,7 +212,7 @@ class WorkflowController(
     ): ResponseEntity<WorkflowRunResponse> {
         registry.get(name)
         requireStoreOwnership(serverGovernance)
-        val cancelled = runStore.cancel(name, id)
+        val cancelled = withStoreOwnership(serverGovernance) { runStore.cancel(name, id) }
         return ResponseEntity
             .accepted()
             .body(cancelled.toResponse())
@@ -213,13 +227,15 @@ class WorkflowController(
         registry.get(name)
         requireStoreOwnership(serverGovernance)
         val emitter = SseEmitter(-1L)
-        runStore.registerSseEmitter(
-            workflowName = name,
-            workflowId = id,
-            emitter = emitter,
-            since = since?.toLongOrNull(),
-        )
-        return emitter
+        return withStoreOwnership(serverGovernance) {
+            runStore.registerSseEmitter(
+                workflowName = name,
+                workflowId = id,
+                emitter = emitter,
+                since = since?.toLongOrNull(),
+            )
+            emitter
+        }
     }
 
     @GetMapping("/openapi.json")
@@ -267,7 +283,9 @@ class WorkflowController(
     ): WorkflowRunResponse {
         requireStoreOwnership(governance)
         // 1. Idempotency first: an existing run wins. No admission lookup, no new run id.
-        runStore.findByIdempotencyKey(entry.workflow.name, idempotencyKey)?.let { return it.toResponse() }
+        withStoreOwnership(governance) {
+            runStore.findByIdempotencyKey(entry.workflow.name, idempotencyKey)
+        }?.let { return it.toResponse() }
 
         // 2. Authorize the NEW execution against the authoritative registration, BEFORE any
         //    run record exists, so a rejected deployment creates nothing at all.
@@ -278,12 +296,14 @@ class WorkflowController(
 
         val workflowId = UUID.randomUUID().toString()
         val creation =
-            runStore.getOrCreate(
-                workflowName = entry.workflow.name,
-                workflowId = workflowId,
-                definitionVersion = entry.workflow.definitionVersion,
-                idempotencyKey = idempotencyKey,
-            )
+            withStoreOwnership(governance) {
+                runStore.getOrCreate(
+                    workflowName = entry.workflow.name,
+                    workflowId = workflowId,
+                    definitionVersion = entry.workflow.definitionVersion,
+                    idempotencyKey = idempotencyKey,
+                )
+            }
         return if (creation.created) {
             admitGovernedRun(entry, workflowId, initialState, governedDeployment)
         } else {

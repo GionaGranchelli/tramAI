@@ -70,23 +70,40 @@ class WorkflowRunStore(
         allowLegacyContinuation: Boolean = false,
     ) {
         synchronized(monitor) {
-            if (ownerIdentity != null && ownerIdentity != identity) {
+            requireOwnershipLocked(identity, allowLegacyContinuation)
+        }
+    }
+
+    internal fun <T> withOwnership(
+        identity: WorkloadDeploymentIdentity?,
+        allowLegacyContinuation: Boolean = false,
+        operation: () -> T,
+    ): T =
+        synchronized(monitor) {
+            requireOwnershipLocked(identity, allowLegacyContinuation)
+            operation()
+        }
+
+    private fun requireOwnershipLocked(
+        identity: WorkloadDeploymentIdentity?,
+        allowLegacyContinuation: Boolean,
+    ) {
+        if (ownerIdentity != null && ownerIdentity != identity) {
+            throw WorkflowConflictException(
+                "WorkflowRunStore is already owned by deployment '$ownerIdentity'; " +
+                    "it cannot be shared with deployment '$identity'",
+            )
+        }
+        if (identity != null && ownerIdentity == null) {
+            if (runs.isNotEmpty()) {
+                // The controller separately authorizes a resumed legacy checkpoint; do not adopt its store.
+                if (allowLegacyContinuation) return
                 throw WorkflowConflictException(
-                    "WorkflowRunStore is already owned by deployment '$ownerIdentity'; " +
-                        "it cannot be shared with deployment '$identity'",
+                    "WorkflowRunStore already holds unattributed run records and " +
+                        "cannot be adopted by a governed deployment",
                 )
             }
-            if (identity != null && ownerIdentity == null) {
-                if (runs.isNotEmpty()) {
-                    // The controller separately authorizes a resumed legacy checkpoint; do not adopt its store.
-                    if (allowLegacyContinuation) return
-                    throw WorkflowConflictException(
-                        "WorkflowRunStore already holds unattributed run records and " +
-                            "cannot be adopted by a governed deployment",
-                    )
-                }
-                ownerIdentity = identity
-            }
+            ownerIdentity = identity
         }
     }
 
