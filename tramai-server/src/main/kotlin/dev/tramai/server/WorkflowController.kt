@@ -58,6 +58,13 @@ class WorkflowController(
     @Autowired(required = false)
     internal var serverGovernance: ServerGovernance = ServerGovernance.UNSET
 
+    private fun requireStoreOwnership(
+        governance: ServerGovernance,
+        allowLegacyContinuation: Boolean = false,
+    ) {
+        runStore.requireOwnership(governance.configuredIdentity, allowLegacyContinuation)
+    }
+
     @GetMapping("/workflows")
     fun listWorkflows(): List<Map<String, String>> = registry.list().map { mapOf("name" to it.workflow.name) }
 
@@ -67,9 +74,11 @@ class WorkflowController(
         @RequestBody body: String,
         @RequestHeader("Idempotency-Key", required = false) idempotencyKey: String?,
     ): WorkflowRunResponse {
+        val governance = serverGovernance
+        requireStoreOwnership(governance)
         val entry = registry.get(name)
         val initialState = decodeInitialState(entry, body)
-        return startWorkflow(entry, initialState, idempotencyKey)
+        return startWorkflow(entry, initialState, idempotencyKey, governance)
     }
 
     @PostMapping("/webhooks/{name}")
@@ -79,6 +88,8 @@ class WorkflowController(
         @RequestHeader("X-Hub-Signature-256", required = false) signature: String?,
         @RequestHeader("X-GitHub-Delivery", required = false) deliveryId: String?,
     ): ResponseEntity<WorkflowRunResponse> {
+        val governance = serverGovernance
+        requireStoreOwnership(governance)
         val entry = registry.get(name)
         val payloadSize = body.toByteArray(UTF_8).size
         logger.info(
@@ -92,7 +103,7 @@ class WorkflowController(
             throw InvalidWebhookSignatureException("Webhook signature is invalid")
         }
         val initialState = decodeInitialState(entry, body)
-        val running = startWorkflow(entry, initialState, idempotencyKey = deliveryId)
+        val running = startWorkflow(entry, initialState, idempotencyKey = deliveryId, governance = governance)
         logger.info(
             "Started workflow '{}' from webhook source={} workflowId={} size={} bytes",
             entry.workflow.name,
@@ -108,6 +119,8 @@ class WorkflowController(
         @PathVariable name: String,
         @PathVariable id: String,
     ): WorkflowRunResponse {
+        val governance = serverGovernance
+        requireStoreOwnership(governance, allowLegacyContinuation = true)
         val entry = registry.get(name)
         val persistence = persistenceOrConflict(entry, id)
         // Read-only preconditions, in this order, BEFORE any mutable step: the run must be
@@ -116,7 +129,7 @@ class WorkflowController(
         // not be able to move another run out of DELAYED — or change any state at all.
         runStore.requireResumable(entry.workflow.name, id)
         val governedRun = recoverPersistedGovernedRun(entry, persistence, id)
-        serverGovernance.authorizeContinuation(governedRun?.identity?.deployment)
+        governance.authorizeContinuation(governedRun?.identity?.deployment)
 
         val running = runStore.markResuming(entry.workflow.name, id).toResponse()
         val job =
@@ -158,6 +171,7 @@ class WorkflowController(
         registry.get(name)
         require(offset >= 0) { "offset must be greater than or equal to zero" }
         require(limit in 1..200) { "limit must be between 1 and 200" }
+        requireStoreOwnership(serverGovernance)
         val runs = runStore.list(name, offset, limit).map(WorkflowRunRecord::toSummary)
         return WorkflowRunPage(
             workflowName = name,
@@ -173,6 +187,7 @@ class WorkflowController(
         @PathVariable id: String,
     ): WorkflowRunDetail {
         registry.get(name)
+        requireStoreOwnership(serverGovernance)
         return runStore.get(name, id).toDetail()
     }
 
@@ -182,6 +197,7 @@ class WorkflowController(
         @PathVariable id: String,
     ): ResponseEntity<WorkflowRunResponse> {
         registry.get(name)
+        requireStoreOwnership(serverGovernance)
         val cancelled = runStore.cancel(name, id)
         return ResponseEntity
             .accepted()
@@ -195,6 +211,7 @@ class WorkflowController(
         @RequestHeader("Last-Event-ID", required = false) since: String?,
     ): SseEmitter {
         registry.get(name)
+        requireStoreOwnership(serverGovernance)
         val emitter = SseEmitter(-1L)
         runStore.registerSseEmitter(
             workflowName = name,
@@ -246,7 +263,9 @@ class WorkflowController(
         entry: WorkflowEntry<*, *>,
         initialState: Any?,
         idempotencyKey: String?,
+        governance: ServerGovernance,
     ): WorkflowRunResponse {
+        requireStoreOwnership(governance)
         // 1. Idempotency first: an existing run wins. No admission lookup, no new run id.
         runStore.findByIdempotencyKey(entry.workflow.name, idempotencyKey)?.let { return it.toResponse() }
 
@@ -255,7 +274,7 @@ class WorkflowController(
         // ponytail: blocking bridge — this endpoint is not suspend and its ABI is public; the
         // check is one indexed lookup. Make the endpoint suspend if the request path ever
         // becomes hot enough for that to matter.
-        val governedDeployment = runBlocking { serverGovernance.authorizeNewRun() }
+        val governedDeployment = runBlocking { governance.authorizeNewRun() }
 
         val workflowId = UUID.randomUUID().toString()
         val creation =

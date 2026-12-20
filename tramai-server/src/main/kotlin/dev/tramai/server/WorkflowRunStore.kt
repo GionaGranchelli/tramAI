@@ -1,9 +1,9 @@
 package dev.tramai.server
 
-import dev.tramai.core.observation.event.RuntimeEvents
-
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import dev.tramai.core.identity.WorkloadDeploymentIdentity
+import dev.tramai.core.observation.event.RuntimeEvents
 import kotlinx.coroutines.Job
 import org.slf4j.LoggerFactory
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
@@ -63,56 +63,88 @@ class WorkflowRunStore(
     private val monitor = Any()
     private val runs = linkedMapOf<RunKey, MutableWorkflowRunRecord>()
     private val idempotencyKeys = linkedMapOf<IdempotencyKey, RunKey>()
+    private var ownerIdentity: WorkloadDeploymentIdentity? = null
+
+    internal fun requireOwnership(
+        identity: WorkloadDeploymentIdentity?,
+        allowLegacyContinuation: Boolean = false,
+    ) {
+        synchronized(monitor) {
+            if (ownerIdentity != null && ownerIdentity != identity) {
+                throw WorkflowConflictException(
+                    "WorkflowRunStore is already owned by deployment '$ownerIdentity'; " +
+                        "it cannot be shared with deployment '$identity'",
+                )
+            }
+            if (identity != null && ownerIdentity == null) {
+                if (runs.isNotEmpty()) {
+                    // The controller separately authorizes a resumed legacy checkpoint; do not adopt its store.
+                    if (allowLegacyContinuation) return
+                    throw WorkflowConflictException(
+                        "WorkflowRunStore already holds unattributed run records and " +
+                            "cannot be adopted by a governed deployment",
+                    )
+                }
+                ownerIdentity = identity
+            }
+        }
+    }
 
     fun getOrCreate(
         workflowName: String,
         workflowId: String,
         definitionVersion: String,
         idempotencyKey: String?,
-    ): WorkflowRunCreation = synchronized(monitor) {
-        val existing = idempotencyKey?.takeIf(String::isNotBlank)
-            ?.let { IdempotencyKey(workflowName, it) }
-            ?.let(idempotencyKeys::get)
-            ?.let(runs::get)
-        if (existing != null) {
-            WorkflowRunCreation(existing.snapshot(), created = false)
-        } else {
-            WorkflowRunCreation(
-                createLocked(
-                    workflowName = workflowName,
-                    workflowId = workflowId,
-                    definitionVersion = definitionVersion,
-                    idempotencyKey = idempotencyKey,
-                ),
-                created = true,
-            )
+    ): WorkflowRunCreation =
+        synchronized(monitor) {
+            val existing =
+                idempotencyKey
+                    ?.takeIf(String::isNotBlank)
+                    ?.let { IdempotencyKey(workflowName, it) }
+                    ?.let(idempotencyKeys::get)
+                    ?.let(runs::get)
+            if (existing != null) {
+                WorkflowRunCreation(existing.snapshot(), created = false)
+            } else {
+                WorkflowRunCreation(
+                    createLocked(
+                        workflowName = workflowName,
+                        workflowId = workflowId,
+                        definitionVersion = definitionVersion,
+                        idempotencyKey = idempotencyKey,
+                    ),
+                    created = true,
+                )
+            }
         }
-    }
 
     fun findByIdempotencyKey(
         workflowName: String,
         idempotencyKey: String?,
-    ): WorkflowRunRecord? = synchronized(monitor) {
-        idempotencyKey?.takeIf(String::isNotBlank)
-            ?.let { IdempotencyKey(workflowName, it) }
-            ?.let(idempotencyKeys::get)
+    ): WorkflowRunRecord? =
+        synchronized(monitor) {
+            idempotencyKey
+                ?.takeIf(String::isNotBlank)
+                ?.let { IdempotencyKey(workflowName, it) }
+                ?.let(idempotencyKeys::get)
                 ?.let(runs::get)
                 ?.snapshot()
-    }
+        }
 
     fun create(
         workflowName: String,
         workflowId: String,
         definitionVersion: String,
         idempotencyKey: String?,
-    ): WorkflowRunRecord = synchronized(monitor) {
-        createLocked(
-            workflowName = workflowName,
-            workflowId = workflowId,
-            definitionVersion = definitionVersion,
-            idempotencyKey = idempotencyKey,
-        )
-    }
+    ): WorkflowRunRecord =
+        synchronized(monitor) {
+            createLocked(
+                workflowName = workflowName,
+                workflowId = workflowId,
+                definitionVersion = definitionVersion,
+                idempotencyKey = idempotencyKey,
+            )
+        }
 
     private fun createLocked(
         workflowName: String,
@@ -122,23 +154,24 @@ class WorkflowRunStore(
     ): WorkflowRunRecord {
         val key = RunKey(workflowName, workflowId)
         val now = Instant.now()
-        val record = MutableWorkflowRunRecord(
-            workflowName = workflowName,
-            workflowId = workflowId,
-            definitionVersion = definitionVersion,
-            status = WorkflowRunStatus.PENDING,
-            currentStep = null,
-            history = mutableListOf(),
-            result = null,
-            error = null,
-            createdAt = now,
-            updatedAt = now,
-            idempotencyKey = idempotencyKey?.takeIf(String::isNotBlank),
-            nextSequence = 1,
-            sseEvents = mutableListOf(),
-            emitters = mutableListOf(),
-            executionJob = null,
-        )
+        val record =
+            MutableWorkflowRunRecord(
+                workflowName = workflowName,
+                workflowId = workflowId,
+                definitionVersion = definitionVersion,
+                status = WorkflowRunStatus.PENDING,
+                currentStep = null,
+                history = mutableListOf(),
+                result = null,
+                error = null,
+                createdAt = now,
+                updatedAt = now,
+                idempotencyKey = idempotencyKey?.takeIf(String::isNotBlank),
+                nextSequence = 1,
+                sseEvents = mutableListOf(),
+                emitters = mutableListOf(),
+                executionJob = null,
+            )
         runs[key] = record
         record.idempotencyKey?.let {
             idempotencyKeys[IdempotencyKey(workflowName, it)] = key
@@ -154,35 +187,37 @@ class WorkflowRunStore(
         stepName: String? = null,
         status: WorkflowRunStatus? = null,
     ) {
-        val dispatch = synchronized(monitor) {
-            val record = runs[RunKey(workflowName, workflowId)] ?: return@synchronized null
-            if (status != null && record.status.isTerminal()) {
-                return@synchronized null
+        val dispatch =
+            synchronized(monitor) {
+                val record = runs[RunKey(workflowName, workflowId)] ?: return@synchronized null
+                if (status != null && record.status.isTerminal()) {
+                    return@synchronized null
+                }
+                val now = Instant.now()
+                val event =
+                    WorkflowRunEvent(
+                        sequence = record.nextSequence++,
+                        name = name,
+                        stepName = stepName,
+                        timestamp = now,
+                    )
+                record.history += event
+                record.sseEvents += event
+                if (record.sseEvents.size > sseEventBufferSize) {
+                    record.sseEvents.removeAt(0)
+                }
+                record.currentStep = stepName ?: record.currentStep
+                if (status != null) {
+                    record.status = status
+                }
+                record.updatedAt = now
+                SseDispatch(
+                    workflowName = workflowName,
+                    workflowId = workflowId,
+                    sseEvent = event.toSseEvent(),
+                    emitters = record.emitters.toList(),
+                )
             }
-            val now = Instant.now()
-            val event = WorkflowRunEvent(
-                sequence = record.nextSequence++,
-                name = name,
-                stepName = stepName,
-                timestamp = now,
-            )
-            record.history += event
-            record.sseEvents += event
-            if (record.sseEvents.size > sseEventBufferSize) {
-                record.sseEvents.removeAt(0)
-            }
-            record.currentStep = stepName ?: record.currentStep
-            if (status != null) {
-                record.status = status
-            }
-            record.updatedAt = now
-            SseDispatch(
-                workflowName = workflowName,
-                workflowId = workflowId,
-                sseEvent = event.toSseEvent(),
-                emitters = record.emitters.toList(),
-            )
-        }
         if (dispatch == null) {
             return
         }
@@ -193,13 +228,14 @@ class WorkflowRunStore(
         workflowName: String,
         workflowId: String,
         result: Any?,
-    ): WorkflowRunRecord = terminal(
-        workflowName = workflowName,
-        workflowId = workflowId,
-        status = WorkflowRunStatus.COMPLETED,
-        result = result,
-        error = null,
-    )
+    ): WorkflowRunRecord =
+        terminal(
+            workflowName = workflowName,
+            workflowId = workflowId,
+            status = WorkflowRunStatus.COMPLETED,
+            result = result,
+            error = null,
+        )
 
     fun fail(
         workflowName: String,
@@ -221,16 +257,19 @@ class WorkflowRunStore(
         workflowName: String,
         workflowId: String,
     ): WorkflowRunRecord {
-        val executionJob = synchronized(monitor) {
-            val record = runs[RunKey(workflowName, workflowId)]
-                ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
-            if (record.status.isTerminal()) {
-                throw WorkflowConflictException(
-                    "Workflow '$workflowName' run '$workflowId' is ${record.status.wireName} and cannot be cancelled",
-                )
+        val executionJob =
+            synchronized(monitor) {
+                val record =
+                    runs[RunKey(workflowName, workflowId)]
+                        ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
+                if (record.status.isTerminal()) {
+                    throw WorkflowConflictException(
+                        "Workflow '$workflowName' run '$workflowId' is ${record.status.wireName} " +
+                            "and cannot be cancelled",
+                    )
+                }
+                record.executionJob.also { record.executionJob = null }
             }
-            record.executionJob.also { record.executionJob = null }
-        }
 
         event(
             workflowName = workflowName,
@@ -255,24 +294,27 @@ class WorkflowRunStore(
     fun requireResumable(
         workflowName: String,
         workflowId: String,
-    ): WorkflowRunRecord = synchronized(monitor) {
-        val record = runs[RunKey(workflowName, workflowId)]
-            ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
-        if (record.status != WorkflowRunStatus.DELAYED && record.status != WorkflowRunStatus.WAITING_FOR_GATE) {
-            throw WorkflowConflictException(
-                "Workflow '$workflowName' run '$workflowId' is ${record.status.wireName} and cannot be resumed",
-            )
+    ): WorkflowRunRecord =
+        synchronized(monitor) {
+            val record =
+                runs[RunKey(workflowName, workflowId)]
+                    ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
+            if (record.status != WorkflowRunStatus.DELAYED && record.status != WorkflowRunStatus.WAITING_FOR_GATE) {
+                throw WorkflowConflictException(
+                    "Workflow '$workflowName' run '$workflowId' is ${record.status.wireName} and cannot be resumed",
+                )
+            }
+            record.snapshot()
         }
-        record.snapshot()
-    }
 
     fun markResuming(
         workflowName: String,
         workflowId: String,
     ): WorkflowRunRecord {
         synchronized(monitor) {
-            val record = runs[RunKey(workflowName, workflowId)]
-                ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
+            val record =
+                runs[RunKey(workflowName, workflowId)]
+                    ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
             if (record.status != WorkflowRunStatus.DELAYED && record.status != WorkflowRunStatus.WAITING_FOR_GATE) {
                 throw WorkflowConflictException(
                     "Workflow '$workflowName' run '$workflowId' is ${record.status.wireName} and cannot be resumed",
@@ -295,16 +337,18 @@ class WorkflowRunStore(
         workflowId: String,
         job: Job,
     ) {
-        val cancelImmediately = synchronized(monitor) {
-            val record = runs[RunKey(workflowName, workflowId)]
-                ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
-            if (record.status.isTerminal()) {
-                true
-            } else {
-                record.executionJob = job
-                false
+        val cancelImmediately =
+            synchronized(monitor) {
+                val record =
+                    runs[RunKey(workflowName, workflowId)]
+                        ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
+                if (record.status.isTerminal()) {
+                    true
+                } else {
+                    record.executionJob = job
+                    false
+                }
             }
-        }
         if (cancelImmediately) {
             job.cancel()
         }
@@ -314,23 +358,25 @@ class WorkflowRunStore(
         workflowName: String,
         offset: Int,
         limit: Int,
-    ): List<WorkflowRunRecord> = synchronized(monitor) {
-        runs.values
-            .asSequence()
-            .filter { it.workflowName == workflowName }
-            .drop(offset)
-            .take(limit)
-            .map { it.snapshot() }
-            .toList()
-    }
+    ): List<WorkflowRunRecord> =
+        synchronized(monitor) {
+            runs.values
+                .asSequence()
+                .filter { it.workflowName == workflowName }
+                .drop(offset)
+                .take(limit)
+                .map { it.snapshot() }
+                .toList()
+        }
 
     fun get(
         workflowName: String,
         workflowId: String,
-    ): WorkflowRunRecord = synchronized(monitor) {
-        runs[RunKey(workflowName, workflowId)]?.snapshot()
-            ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
-    }
+    ): WorkflowRunRecord =
+        synchronized(monitor) {
+            runs[RunKey(workflowName, workflowId)]?.snapshot()
+                ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
+        }
 
     fun registerSseEmitter(
         workflowName: String,
@@ -338,30 +384,34 @@ class WorkflowRunStore(
         emitter: SseEmitter,
         since: Long?,
     ) {
-        val registration = synchronized(monitor) {
-            val record = runs[RunKey(workflowName, workflowId)]
-                ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
+        val registration =
+            synchronized(monitor) {
+                val record =
+                    runs[RunKey(workflowName, workflowId)]
+                        ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
 
-            emitter.onCompletion { synchronized(monitor) { record.emitters.remove(emitter) } }
-            emitter.onError { synchronized(monitor) { record.emitters.remove(emitter) } }
-            record.emitters.add(emitter)
+                emitter.onCompletion { synchronized(monitor) { record.emitters.remove(emitter) } }
+                emitter.onError { synchronized(monitor) { record.emitters.remove(emitter) } }
+                record.emitters.add(emitter)
 
-            val eventsToSend = if (since != null) {
-                record.sseEvents.filter { it.sequence > since }
-            } else {
-                record.sseEvents.toList()
+                val eventsToSend =
+                    if (since != null) {
+                        record.sseEvents.filter { it.sequence > since }
+                    } else {
+                        record.sseEvents.toList()
+                    }
+
+                SseRegistration(
+                    events = eventsToSend.map { it.toSseEvent() },
+                    completeAfterReplay = record.status.isTerminal(),
+                )
             }
-
-            SseRegistration(
-                events = eventsToSend.map { it.toSseEvent() },
-                completeAfterReplay = record.status.isTerminal(),
-            )
-        }
 
         try {
             registration.events.forEach { sseEvent ->
                 emitter.send(
-                    SseEmitter.event()
+                    SseEmitter
+                        .event()
                         .id(sseEvent.id)
                         .name(sseEvent.event)
                         .data(sseEvent.data),
@@ -385,24 +435,26 @@ class WorkflowRunStore(
         result: Any?,
         error: String?,
     ): WorkflowRunRecord {
-        val terminalUpdate = synchronized(monitor) {
-            val record = runs[RunKey(workflowName, workflowId)]
-                ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
-            if (record.status.isTerminal()) {
-                return@synchronized TerminalUpdate(record.snapshot(), emptyList())
+        val terminalUpdate =
+            synchronized(monitor) {
+                val record =
+                    runs[RunKey(workflowName, workflowId)]
+                        ?: throw WorkflowRunNotFoundException(workflowName, workflowId)
+                if (record.status.isTerminal()) {
+                    return@synchronized TerminalUpdate(record.snapshot(), emptyList())
+                }
+                val now = Instant.now()
+                record.status = status
+                record.currentStep = null
+                record.result = result
+                record.error = error
+                record.updatedAt = now
+                record.executionJob = null
+                TerminalUpdate(
+                    snapshot = record.snapshot(),
+                    emitters = record.emitters.toList().also { record.emitters.clear() },
+                )
             }
-            val now = Instant.now()
-            record.status = status
-            record.currentStep = null
-            record.result = result
-            record.error = error
-            record.updatedAt = now
-            record.executionJob = null
-            TerminalUpdate(
-                snapshot = record.snapshot(),
-                emitters = record.emitters.toList().also { record.emitters.clear() },
-            )
-        }
         terminalUpdate.emitters.forEach { it.complete() }
         return terminalUpdate.snapshot
     }
@@ -410,18 +462,20 @@ class WorkflowRunStore(
     private fun currentStep(
         workflowName: String,
         workflowId: String,
-    ): String? = synchronized(monitor) {
-        runs[RunKey(workflowName, workflowId)]?.currentStep
-    }
+    ): String? =
+        synchronized(monitor) {
+            runs[RunKey(workflowName, workflowId)]?.currentStep
+        }
 
     private fun completeEmitters(
         workflowName: String,
         workflowId: String,
     ) {
-        val emitters = synchronized(monitor) {
-            val record = runs[RunKey(workflowName, workflowId)] ?: return
-            record.emitters.toList().also { record.emitters.clear() }
-        }
+        val emitters =
+            synchronized(monitor) {
+                val record = runs[RunKey(workflowName, workflowId)] ?: return
+                record.emitters.toList().also { record.emitters.clear() }
+            }
         emitters.forEach { it.complete() }
     }
 
@@ -430,7 +484,8 @@ class WorkflowRunStore(
         dispatch.emitters.forEach { emitter ->
             try {
                 emitter.send(
-                    SseEmitter.event()
+                    SseEmitter
+                        .event()
                         .id(dispatch.sseEvent.id)
                         .name(dispatch.sseEvent.event)
                         .data(dispatch.sseEvent.data),
@@ -446,16 +501,18 @@ class WorkflowRunStore(
         }
     }
 
-    private fun WorkflowRunEvent.toSseEvent(): SseEvent = SseEvent(
-        id = sequence.toString(),
-        event = name,
-        data = objectMapper.writeValueAsString(
-            SsePayload(
-                stepName = stepName,
-                timestamp = timestamp,
-            ),
-        ),
-    )
+    private fun WorkflowRunEvent.toSseEvent(): SseEvent =
+        SseEvent(
+            id = sequence.toString(),
+            event = name,
+            data =
+                objectMapper.writeValueAsString(
+                    SsePayload(
+                        stepName = stepName,
+                        timestamp = timestamp,
+                    ),
+                ),
+        )
 
     private fun evictOldestIfNeeded() {
         while (runs.size > maxHistorySize) {
@@ -505,19 +562,20 @@ private data class MutableWorkflowRunRecord(
     val emitters: MutableList<SseEmitter>,
     var executionJob: Job?,
 ) {
-    fun snapshot(): WorkflowRunRecord = WorkflowRunRecord(
-        workflowName = workflowName,
-        workflowId = workflowId,
-        definitionVersion = definitionVersion,
-        status = status,
-        currentStep = currentStep,
-        history = history.toList(),
-        result = result,
-        error = error,
-        createdAt = createdAt,
-        updatedAt = updatedAt,
-        idempotencyKey = idempotencyKey,
-    )
+    fun snapshot(): WorkflowRunRecord =
+        WorkflowRunRecord(
+            workflowName = workflowName,
+            workflowId = workflowId,
+            definitionVersion = definitionVersion,
+            status = status,
+            currentStep = currentStep,
+            history = history.toList(),
+            result = result,
+            error = error,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+            idempotencyKey = idempotencyKey,
+        )
 }
 
 private data class SsePayload(
