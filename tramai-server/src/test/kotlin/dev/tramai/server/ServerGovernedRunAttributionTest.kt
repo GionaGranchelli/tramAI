@@ -29,9 +29,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 0.7.1d server-level governed runs.
@@ -271,6 +273,103 @@ class ServerGovernedRunAttributionTest {
 
         assertThat(failure.reason).isEqualTo("workload-deployment-configuration-mismatch")
         assertThat(fixture.runStore.list(FAST, offset = 0, limit = 50)).isEmpty()
+    }
+
+    @Test
+    fun `a run store cannot be shared across deployment identities`() {
+        val fixture = Fixture()
+        val owner = fixture.controller(ServerGovernance.of(deployment(), registered()))
+        val first = owner.runWorkflow(FAST, "seed", idempotencyKey = "shared-key")
+        fixture.waitForStatus(FAST, first.workflowId, WorkflowRunStatus.COMPLETED)
+
+        val other =
+            fixture.controller(
+                ServerGovernance.of(deployment(deploymentId = "eu-central-frankfurt-01"), registered()),
+            )
+        assertThrows<WorkflowConflictException> {
+            other.runWorkflow(FAST, "other", idempotencyKey = "shared-key")
+        }
+
+        assertThat(fixture.runStore.list(FAST, offset = 0, limit = 50)).hasSize(1)
+    }
+
+    @Test
+    fun `a governed deployment cannot adopt an already populated unattributed store`() {
+        val fixture = Fixture()
+        fixture.runStore.create(FAST, "legacy-run", "1.0.0", idempotencyKey = "legacy-key")
+        val governed = fixture.controller(ServerGovernance.of(deployment(), registered()))
+
+        assertThrows<WorkflowConflictException> {
+            governed.runWorkflow(FAST, "seed", idempotencyKey = "legacy-key")
+        }
+
+        assertThat(fixture.runStore.list(FAST, offset = 0, limit = 50).map { it.workflowId })
+            .containsExactly("legacy-run")
+    }
+
+    @Test
+    fun `an ungoverned controller cannot inspect a governed store`() {
+        val fixture = Fixture()
+        val owner = fixture.controller(ServerGovernance.of(deployment(), registered()))
+        val response = owner.runWorkflow(FAST, "seed", idempotencyKey = null)
+        fixture.waitForStatus(FAST, response.workflowId, WorkflowRunStatus.COMPLETED)
+
+        val ungoverned = fixture.controller(ServerGovernance.UNSET)
+        assertThrows<WorkflowConflictException> { ungoverned.getRun(FAST, response.workflowId) }
+    }
+
+    @Test
+    fun `store ownership cannot change during an in-flight ungoverned operation`() {
+        val store = WorkflowRunStore()
+        val operationStarted = CountDownLatch(1)
+        val finishOperation = CountDownLatch(1)
+        val governedAttemptStarted = CountDownLatch(1)
+        val governedOperationEntered = CountDownLatch(1)
+        val governedThread = AtomicReference<Thread>()
+        val executor = Executors.newFixedThreadPool(2)
+
+        try {
+            val ungovernedOperation =
+                executor.submit {
+                    store.withOwnership(identity = null) {
+                        operationStarted.countDown()
+                        check(finishOperation.await(FAST_WAIT_MS, TimeUnit.MILLISECONDS))
+                        store.create(FAST, "legacy-run", "1.0.0", idempotencyKey = null)
+                    }
+                }
+            assertThat(operationStarted.await(FAST_WAIT_MS, TimeUnit.MILLISECONDS)).isTrue
+
+            val governedOperation =
+                executor.submit {
+                    governedThread.set(Thread.currentThread())
+                    governedAttemptStarted.countDown()
+                    store.withOwnership(deployment()) {
+                        governedOperationEntered.countDown()
+                        store.create(FAST, "governed-run", "1.0.0", idempotencyKey = null)
+                    }
+                }
+            assertThat(governedAttemptStarted.await(FAST_WAIT_MS, TimeUnit.MILLISECONDS)).isTrue
+
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (governedThread.get().state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+                Thread.yield()
+            }
+            assertThat(governedOperationEntered.count).isEqualTo(1)
+            assertThat(governedThread.get().state).isEqualTo(Thread.State.BLOCKED)
+
+            finishOperation.countDown()
+            ungovernedOperation.get(FAST_WAIT_MS, TimeUnit.MILLISECONDS)
+            val failure =
+                assertThrows<ExecutionException> {
+                    governedOperation.get(FAST_WAIT_MS, TimeUnit.MILLISECONDS)
+                }
+            assertThat(failure.cause).isInstanceOf(WorkflowConflictException::class.java)
+            assertThat(store.get(FAST, "legacy-run").workflowId).isEqualTo("legacy-run")
+            assertThrows<WorkflowRunNotFoundException> { store.get(FAST, "governed-run") }
+        } finally {
+            finishOperation.countDown()
+            executor.shutdownNow()
+        }
     }
 
     @Test

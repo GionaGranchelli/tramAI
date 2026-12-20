@@ -23,48 +23,50 @@ import kotlinx.serialization.json.putJsonArray
 
 class McpToolHandlers(
     private val registry: WorkflowRegistry,
-    private val runStore: WorkflowRunStore,
+    @Suppress("unused") private val runStore: WorkflowRunStore,
     private val workflowController: WorkflowController,
     private val objectMapper: ObjectMapper,
     private val structuredOutputHandler: JacksonStructuredOutputHandler,
 ) {
-    fun listWorkflows(): JsonObject = buildJsonObject {
-        putJsonArray("workflows") {
-            registry.list().forEach { entry ->
-                add(
-                    buildJsonObject {
-                        put("name", entry.workflow.name)
-                        put("definitionVersion", entry.workflow.definitionVersion)
-                        put("inputSchema", schemaObject(entry.stateType))
-                        put("outputSchema", schemaObject(entry.resultType))
-                    },
-                )
+    fun listWorkflows(): JsonObject =
+        buildJsonObject {
+            putJsonArray("workflows") {
+                registry.list().forEach { entry ->
+                    add(
+                        buildJsonObject {
+                            put("name", entry.workflow.name)
+                            put("definitionVersion", entry.workflow.definitionVersion)
+                            put("inputSchema", schemaObject(entry.stateType))
+                            put("outputSchema", schemaObject(entry.resultType))
+                        },
+                    )
+                }
             }
         }
-    }
 
     fun runWorkflow(
         workflowName: String,
         state: JsonElement,
         idempotencyKey: String?,
-    ): JsonObject = try {
-        responseJson(
-            workflowController.runWorkflow(
-                name = workflowName,
-                body = objectMapper.writeValueAsString(fromJson(state)),
-                idempotencyKey = idempotencyKey,
-            ),
-        )
-    } catch (error: RuntimeException) {
-        throw toolFailure(error)
-    }
+    ): JsonObject =
+        try {
+            responseJson(
+                workflowController.runWorkflow(
+                    name = workflowName,
+                    body = objectMapper.writeValueAsString(fromJson(state)),
+                    idempotencyKey = idempotencyKey,
+                ),
+            )
+        } catch (error: RuntimeException) {
+            throw toolFailure(error)
+        }
 
     fun resumeWorkflow(
         workflowId: String,
         workflowName: String? = null,
-    ): JsonObject {
-        val resolvedWorkflowName = resolveWorkflowName(workflowId, workflowName)
-        return try {
+    ): JsonObject =
+        try {
+            val resolvedWorkflowName = resolveWorkflowName(workflowId, workflowName)
             responseJson(
                 workflowController.resumeWorkflow(
                     name = resolvedWorkflowName,
@@ -74,14 +76,13 @@ class McpToolHandlers(
         } catch (error: RuntimeException) {
             throw toolFailure(error)
         }
-    }
 
     fun getWorkflowStatus(
         workflowId: String,
         workflowName: String? = null,
-    ): JsonObject {
-        val resolvedWorkflowName = resolveWorkflowName(workflowId, workflowName)
-        return try {
+    ): JsonObject =
+        try {
+            val resolvedWorkflowName = resolveWorkflowName(workflowId, workflowName)
             detailJson(
                 workflowController.getRun(
                     name = resolvedWorkflowName,
@@ -91,7 +92,6 @@ class McpToolHandlers(
         } catch (error: RuntimeException) {
             throw toolFailure(error)
         }
-    }
 
     private fun resolveWorkflowName(
         workflowId: String,
@@ -103,18 +103,15 @@ class McpToolHandlers(
             registry.get(workflowName)
             return workflowName
         }
-        return registry.list()
-            .firstNotNullOfOrNull { entry ->
-                // S6518 false positive — WorkflowRunStore.get() lacks operator modifier
-                @Suppress("kotlin:S6518")
-                runCatching { runStore.get(entry.workflow.name, workflowId) }
-                    .getOrNull()
-                    ?.workflowName
+        registry.list().forEach { entry ->
+            try {
+                workflowController.getRun(name = entry.workflow.name, id = workflowId)
+                return entry.workflow.name
+            } catch (ignored: WorkflowRunNotFoundException) {
+                // Continue discovery only when this workflow does not own the run.
             }
-            ?: throw ToolExecutionException(
-                message = "Workflow run '$workflowId' was not found",
-                errorType = "not_found",
-            )
+        }
+        throw ToolExecutionException("Workflow run '$workflowId' was not found", "not_found")
     }
 
     private fun responseJson(response: Any): JsonObject = toJsonObject(response)
@@ -124,21 +121,47 @@ class McpToolHandlers(
     private fun schemaObject(type: kotlin.reflect.KType): JsonObject =
         Json.parseToJsonElement(structuredOutputHandler.generateSchema(type)).jsonObject
 
-    private fun toJsonObject(value: Any): JsonObject =
-        Json.parseToJsonElement(objectMapper.writeValueAsString(value)).jsonObject
-
-    private fun fromJson(element: JsonElement): JsonNode =
-        objectMapper.readTree(Json.encodeToString(JsonElement.serializer(), element))
-
-    private fun toolFailure(error: RuntimeException): ToolExecutionException = when (error) {
-        is WorkflowNotRegisteredException -> ToolExecutionException(error.message ?: "Workflow was not found", "not_found")
-        is WorkflowRunNotFoundException -> ToolExecutionException(error.message ?: "Workflow run was not found", "not_found")
-        is WorkflowConflictException -> ToolExecutionException(error.message ?: "Workflow request conflicts with current state", "conflict")
-        is BadWorkflowRequestException,
-        is IllegalArgumentException,
-        -> ToolExecutionException(error.message ?: "Workflow request is invalid", "invalid_request")
-        else -> ToolExecutionException("Workflow execution failed unexpectedly", "internal_error", error)
+    private fun toJsonObject(value: Any): JsonObject {
+        val json = objectMapper.writeValueAsString(value)
+        return Json.parseToJsonElement(json).jsonObject
     }
+
+    private fun fromJson(element: JsonElement): JsonNode {
+        val encoded = Json.encodeToString(JsonElement.serializer(), element)
+        return objectMapper.readTree(encoded)
+    }
+
+    private fun toolFailure(error: RuntimeException): ToolExecutionException =
+        when (error) {
+            is WorkflowNotRegisteredException -> {
+                ToolExecutionException(error.message ?: "Workflow was not found", "not_found")
+            }
+
+            is WorkflowRunNotFoundException -> {
+                ToolExecutionException(error.message ?: "Workflow run was not found", "not_found")
+            }
+
+            is WorkflowConflictException -> {
+                ToolExecutionException(
+                    error.message ?: "Workflow request conflicts with current state",
+                    "conflict",
+                )
+            }
+
+            is BadWorkflowRequestException,
+            is IllegalArgumentException,
+            -> {
+                ToolExecutionException(error.message ?: "Workflow request is invalid", "invalid_request")
+            }
+
+            is ToolExecutionException -> {
+                error
+            }
+
+            else -> {
+                ToolExecutionException("Workflow execution failed unexpectedly", "internal_error", error)
+            }
+        }
 }
 
 class ToolExecutionException(
@@ -146,8 +169,9 @@ class ToolExecutionException(
     val errorType: String,
     cause: Throwable? = null,
 ) : RuntimeException(message, cause) {
-    fun asResult(): JsonObject = buildJsonObject {
-        put("error", JsonPrimitive(message))
-        put("errorType", JsonPrimitive(errorType))
-    }
+    fun asResult(): JsonObject =
+        buildJsonObject {
+            put("error", JsonPrimitive(message))
+            put("errorType", JsonPrimitive(errorType))
+        }
 }
