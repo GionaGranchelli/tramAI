@@ -163,14 +163,13 @@ jobs:
           fi
 
       - name: Verify build (local-dry-run)
-        env:
-          ORG_GRADLE_PROJECT_tramaiVersion: ${{ env.TRAMAI_VERSION }}
         run: |
           if [[ "$TRAMAI_CAN_REMOTE_PUBLISH" == "true" ]]; then
             echo "Skipping local-dry-run: remote publish is configured and will run instead."
             exit 0
           fi
-          ./gradlew verify060MaintainabilityRelease --no-configuration-cache --no-parallel
+          ./gradlew verify060MaintainabilityRelease --no-configuration-cache --no-parallel \
+            -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g"
           ./gradlew verifySovereignRuntimePublication --no-configuration-cache
           ./gradlew verifySovereignRuntimeSignedBundle --no-configuration-cache
           ./gradlew publishToMavenLocal --no-configuration-cache
@@ -179,14 +178,13 @@ jobs:
             -PsovereignRuntimeVerificationRepo="$GITHUB_WORKSPACE/build/sovereign-runtime-release-verification-repo"
 
       - name: Verify build (remote-release)
-        env:
-          ORG_GRADLE_PROJECT_tramaiVersion: ${{ env.TRAMAI_VERSION }}
         run: |
           if [[ "$TRAMAI_CAN_REMOTE_PUBLISH" != "true" ]]; then
             echo "Skipping remote-release verification: remote publish credentials not configured."
             exit 0
           fi
-          ./gradlew verify060MaintainabilityRelease --no-configuration-cache  --no-parallel
+          ./gradlew verify060MaintainabilityRelease --no-configuration-cache --no-parallel \
+            -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g"
 
       - name: Run SonarQube analysis
         env:
