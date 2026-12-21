@@ -108,7 +108,8 @@ Summary:
 
 | Version | Date | Notes |
 |---|---|---|
-| 0.6.0 | 2026-09-06 | Current release. Quality, architecture, maintainability, and Sovereign Runtime RC milestone. |
+| 0.7.0 | 2026-12-10 | Current release. Sovereign Control-Plane, Dashboard 2.0, XR1 bounded authority proof, and release governance hardening. |
+| 0.6.0 | 2026-09-06 | Previous published release. Quality, architecture, maintainability, and Sovereign Runtime RC milestone. |
 | 0.5.0 | 2026-07-18 | Previous stable release and migration baseline. |
 | 0.4.0 | 2026-07-06 | Previous published release; Latest published release before 0.6.0. Sovereign Runtime and evidence-handoff milestone. |
 | 0.3.1 | 2026-05-24 | Previous stable core release. |
@@ -117,9 +118,11 @@ Summary:
 
 ## Current Development Train
 
-The `master` branch contains the released **TramAI 0.6.0** baseline.
+The published **TramAI 0.7.0** release is tagged `v0.7.0`. The `release/0.7.0` branch preserves its maintenance lineage; `master` carries the ongoing development line. The 0.8.0 roadmap is a candidate plan, not a committed release scope.
 
-The 0.6.0 train contains the post-sovereignty roadmap: workflow API stability, structured-output hardening, workflow and approval ergonomics, runtime evidence export, tool governance, and product adoption work.
+### Historical 0.6.0 baseline
+
+The 0.6.0 train delivered the post-sovereignty baseline:
 
 ### Implemented in 0.6.0
 
@@ -138,7 +141,7 @@ The 0.6.0 train contains the post-sovereignty roadmap: workflow API stability, s
 
 - 0.6.0 released from tag `v0.6.0`
 - Published artifacts are available from Maven Central
-- 0.6.x is frozen except for bug and security fixes; feature work targets 0.7.0
+- 0.6.x is frozen except for bug and security fixes; 0.7.0 superseded it as the current release.
 
 ## Sovereign Runtime
 

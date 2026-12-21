@@ -7,7 +7,7 @@
 
 TramAI is a **Kotlin-first JVM runtime for governed AI workflows**, combining typed AI contracts with runtime policy, human approval, controlled model routing, and verifiable execution evidence.
 
-> **TramAI 0.6.0 is the current release.** The 0.6.x line is frozen except for bug and security fixes. New feature work targets the [0.7.0 roadmap](ROADMAP.md). See [Project Status](docs/STATUS.md), the [0.6.0 release notes](docs/releases/0.6.0-release-notes.md), and the [0.6.0 migration guide](docs/releases/0.6.0-migration-guide.md). The canonical [Product Positioning](docs/product/positioning.md) defines audiences, pillars, boundaries, and messaging.
+> **TramAI 0.7.0 is the current release.** The 0.7.x line is maintained for bug and security fixes. New feature work is tracked against the [0.8.0 candidate roadmap](docs/ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md). See the [0.7.0 release notes](docs/releases/0.7.0-release-notes.md), [Project Status](docs/STATUS.md), and the canonical [Product Positioning](docs/product/positioning.md).
 
 ---
 
@@ -49,11 +49,11 @@ cd tramAI
 
 ## Use TramAI in an Application
 
-TramAI 0.6.0 is published to Maven Central. Add the BOM and the smallest runtime/provider modules your application needs:
+TramAI 0.7.0 is published to Maven Central. Add the BOM and the smallest runtime/provider modules your application needs:
 
 ```kotlin
 dependencies {
-    implementation(platform("dev.tramai:tramai-bom:0.6.0"))
+    implementation(platform("dev.tramai:tramai-bom:0.7.0"))
     implementation("dev.tramai:tramai-standalone")
     implementation("dev.tramai:tramai-openai")
 }
@@ -94,7 +94,7 @@ suspend fun main() {
 
 This path requires an `OPENAI_API_KEY`. For Spring Boot, Maven, structured outputs, testing, and provider-specific setup, see the [30-Minute Quickstart](docs/guides/quickstart.md).
 
-> TramAI remains under active development. The 0.6.x line is frozen except for bug and security fixes; new features target 0.7.0.
+> TramAI remains under active development. The 0.7.x line is maintained for bug and security fixes; new feature work is tracked against the 0.8.0 candidate roadmap.
 
 ---
 
