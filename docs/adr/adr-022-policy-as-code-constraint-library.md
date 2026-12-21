@@ -1,11 +1,25 @@
 # ADR-022: Keep Policy-as-Code Declarative and Constraint-Producing
 
-- **Status:** accepted
+- **Status:** accepted; PAC-0 through PAC-4 closure records are complete
 - **Date:** 2026-12-11
 - **Task:** PAC-0
 - **Target:** TramAI 0.8 candidate track; not a 0.7 release change
 - **Acceptance:** Accepted by the repository owner on 2026-12-11 with authorization for PAC-1 within the bounded module/model scope below. Acceptance does not approve PAC-2/PAC-3 evaluation or codec work, PAC-4 runtime integration, or deferred qualification claims.
 - **Related:** [ADR-019](./adr-019.md), [ADR-020](./adr-020.md), [TramAI 0.8 roadmap](../ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md), [Governance Vocabulary and Facts](../design/GOVERNANCE-VOCABULARY-AND-FACTS.md), [Policy-as-Code design](../design/POLICY-AS-CODE.md)
+
+## Current campaign disposition
+
+The milestone acceptance sections below are historical records and retain the authorization state
+and repository-version context at the time each decision was made. References below to the
+`0.7.0-SNAPSHOT` repository version describe the original PAC decisions, not the current release
+state. Later closure records supersede their statements that
+subsequent milestones remain unauthorized: PAC-2 and PAC-3 are closed as experimental standalone
+development baselines, and PAC-4 is closed as an experimental provider-input integration. The
+resulting baselines are not production-ready or API-stable; both policy modules remain internal-only
+and excluded from publication and the BOM. Dynamic activation, multi-tenant selection,
+policy-specific audit attribution, additional integrations and PAC-5 remain deferred or
+unauthorized. See the [PAC-4 qualification report](../design/POLICY-AS-CODE-PAC-4-QUALIFICATION-REPORT.md)
+for the complete evidence and limitations.
 
 ## Context
 
@@ -23,7 +37,7 @@ Policy evaluation produces typed constraints, an explicit indeterminate result o
 
 The first runtime proof may add constraints at provider-input release through existing TramAI authorities. Existing classification and trust-zone restrictions remain in force. A policy result cannot turn an empty constraint set into raw release, remove a required minimization obligation or bypass `ProviderInputTransportGate`. Runtime integration is additive and is specified in [the PAC-0 integration contract](../design/POLICY-AS-CODE-INTEGRATION.md).
 
-PAC-0 defined contracts and qualification scenarios only. PAC-1 is now authorized as a 0.8-targeted development module. While the repository version remains 0.7.0-SNAPSHOT, the module stays internal-only and is excluded from public artifacts and the BOM; the 0.7 release scope is unchanged. The authoritative 0.8 roadmap records the target. PAC-2/PAC-3 implementation and PAC-4 runtime integration remain separately gated.
+PAC-0 defined contracts and qualification scenarios only. PAC-1 is authorized as a 0.8-targeted development module. At the time of this decision, the repository version was 0.7.0-SNAPSHOT; the module stayed internal-only and was excluded from public artifacts and the BOM, while the 0.7 release scope remained unchanged. The authoritative 0.8 roadmap records the target. PAC-2/PAC-3 implementation and PAC-4 runtime integration remained separately gated.
 
 ## Consequences
 
@@ -40,7 +54,7 @@ PAC-0 defined contracts and qualification scenarios only. PAC-1 is now authorize
 - Evaluation can report constraints but cannot claim that a runtime action was permitted or successfully enforced.
 - A policy that names an unsupported enforcement capability cannot be activated for that environment.
 - Advanced expressions and domain obligations may remain expressible in the semantic design while deferred from the first implementation.
-- The accepted catalogue classification is governance-security, security owner, preview maturity/API. The module remains internal-only and outside publication/BOM for the current 0.7.0-SNAPSHOT line; 0.8 publication inclusion will be decided in the 0.8 release catalogue. Codec choice and runtime evidence extension remain open.
+- The accepted catalogue classification is governance-security, security owner, preview maturity/API. The module remained internal-only and outside publication/BOM for the 0.7.0-SNAPSHOT line at that time; 0.8 publication inclusion will be decided in the 0.8 release catalogue. Codec choice and runtime evidence extension remain open.
 
 ## PAC-0 acceptance record
 
@@ -48,9 +62,9 @@ PAC-0 defined contracts and qualification scenarios only. PAC-1 is now authorize
 2. [x] Accept the bounded PAC-1 implementation subset and explicit deferrals in [POLICY-AS-CODE-PAC-1-BOUNDARY.md](../design/POLICY-AS-CODE-PAC-1-BOUNDARY.md).
 3. [x] Accept the scenario definitions and classifications in [POLICY-AS-CODE-SCENARIOS.md](../design/POLICY-AS-CODE-SCENARIOS.md) as the future qualification corpus, not as evidence that executable qualifications passed.
 4. [x] Keep provider-input integration as the separately authorized PAC-4 milestone; this acceptance does not authorize it.
-5. [x] Reconcile PAC-1 placement with the authoritative module catalogue and 0.8 roadmap before Gradle or production changes. The current 0.7.0-SNAPSHOT line keeps the module internal-only and out of published artifacts/BOM; the accepted release target is 0.8.
+5. [x] Reconcile PAC-1 placement with the authoritative module catalogue and 0.8 roadmap before Gradle or production changes. The 0.7.0-SNAPSHOT repository version at that time kept the module internal-only and out of published artifacts/BOM; the accepted release target was 0.8.
 
-These checkboxes record architecture and scope acceptance only. PAC-1 contract tests, PAC-2/PAC-3 evaluator and codec qualifications, and PAC-4 runtime enforcement proofs remain future implementation evidence and are not represented as passed.
+These checkboxes record PAC-0 acceptance and the original PAC-1 authorization only. The later PAC-2, PAC-3 and PAC-4 sections below record their subsequent authorization, closure and evidence; the historical statements above do not describe the current campaign status.
 
 ## PAC-2 acceptance record (experimental development baseline)
 
@@ -71,9 +85,9 @@ development baseline**, not as a fully qualified policy library.
    qualification requirements are closed.
 5. [x] Preserve all existing quality gates and owner-controlled merge authorization.
 
-These checkboxes record scope acceptance and blocker registration only. PAC-3 standalone
-qualification evidence and PAC-4 runtime enforcement proofs remain future implementation evidence
-and are not represented as passed.
+These checkboxes record the PAC-2 acceptance and initial PAC-3/PAC-4 gate at that point in time.
+Subsequent PAC-3 and PAC-4 closure records below supersede the then-future status of those
+qualifications.
 
 ## PAC-3 standalone qualification record
 
@@ -103,11 +117,10 @@ limitations are preserved in the
 [PAC-3 Qualification Report](../design/POLICY-AS-CODE-PAC-3-QUALIFICATION-REPORT.md) and the
 [PAC-3 Qualification Blockers](../design/POLICY-AS-CODE-PAC-3-QUALIFICATION-BLOCKERS.md).
 
-PAC-4 runtime enforcement proof remains future implementation evidence and is not represented as
-passed. PAC-4 runtime integration, production readiness, stable artifact compatibility and
-policy-module publication remain **unauthorized**; a PAC-4 provider-input runtime integration plan
-is to be prepared against the merged codebase and requires explicit owner approval before any
-runtime implementation. Owner-controlled merge authorization is preserved.
+At the time of this PAC-3 closure, PAC-4 runtime enforcement proof and implementation were future
+work requiring explicit authorization. The subsequent PAC-4 authorization and closure are recorded
+below; those records do not authorize production readiness, stable artifact compatibility or
+publication.
 
 ## PAC-4 provider-input runtime integration record (experimental)
 
