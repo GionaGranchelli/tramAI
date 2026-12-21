@@ -2,7 +2,7 @@
 
 **Audit date:** 2026-12-15 (historical snapshot)<br>
 **Master audited on that date:** `aef6ccea752ce0321f464291ad84694d54f57510`
-**Release-cut PR:** [#633](https://github.com/GionaGranchelli/tramAI/pull/633), head `d00106758de4cfc3d661e84a869a4f5eaeca9063`  
+**Release-cut PR:** [#633](https://github.com/GionaGranchelli/tramAI/pull/633), head `d00106758de4cfc3d661e84a869a4f5eaeca9063`
 **Documentation reconciliation PR:** [#650](https://github.com/GionaGranchelli/tramAI/pull/650), latest completed CI evidence reviewed at head `cafb3a85696ec4eaf4e5ead56e8d36fa339d53c5`.
 
 ## Current 0.7.0 release status — 2026-12-21
