@@ -3,9 +3,9 @@
 - **Release:** TramAI `0.7.0` — Governed AI Control Plane
 - **Integration Branch:** `release/0.7.0`
 - **Master Promotion Base:** `0f19b01a46d1dddd65fbc14ca7bbc62408d21a2b`
-- **Status:** `RC5 scope certification and master promotion complete` — PR `#400` merged on 2026-12-09; its head was `a0b097ec8858ce2f17a46dfa888a1274aca605bd`, merge commit `3a3cfc80ff5c52f05b088ab5c7e0b9e56b5931f3`. The exact PR run recorded all required release gates as successful. This certifies the RC5 source scope and integration; it does not mean TramAI `0.7.0` has been tagged or published.
+- **Status:** `RC5 scope certification and master promotion complete` — PR `#400` merged on 2026-12-09; its head was `a0b097ec8858ce2f17a46dfa888a1274aca605bd`, merge commit `3a3cfc80ff5c52f05b088ab5c7e0b9e56b5931f3`. The exact PR run recorded all required release gates as successful. This certifies the RC5 source scope and integration; it does not by itself establish the later tag or publication. The current 0.7.0 release state is recorded in the [campaign closure update](../../releases/campaign-closure-2026-12-14.md).
 
-The later release-cut PR `#633` is a separate candidate at `d00106758de4cfc3d661e84a869a4f5eaeca9063`. Its exact-head checks passed, but the PR remains open and now conflicts with its advanced `master` base. Its signed bundle and external published-artifact consumer checks are not complete. See [the campaign closure baseline](../../releases/campaign-closure-2026-12-14.md) for the current release recommendation and evidence.
+As recorded in the 2026-12-15 campaign audit, the later release-cut PR `#633` was a separate candidate at `d00106758de4cfc3d661e84a869a4f5eaeca9063`. Its exact-head checks had passed, but the PR remained open and conflicted with its advanced `master` base; its signed bundle and external published-artifact consumer checks were not complete at that audit. See the [campaign closure record](../../releases/campaign-closure-2026-12-14.md) for that historical evidence and the current 0.7.0 release update.
 
 ---
 

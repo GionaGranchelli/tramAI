@@ -1,9 +1,25 @@
 # TramAI release closure and governance baseline
 
-**Audit date:** 2026-12-15<br>
-**Current master audited:** `aef6ccea752ce0321f464291ad84694d54f57510`  
+**Audit date:** 2026-12-15 (historical snapshot)<br>
+**Master audited on that date:** `aef6ccea752ce0321f464291ad84694d54f57510`
 **Release-cut PR:** [#633](https://github.com/GionaGranchelli/tramAI/pull/633), head `d00106758de4cfc3d661e84a869a4f5eaeca9063`  
 **Documentation reconciliation PR:** [#650](https://github.com/GionaGranchelli/tramAI/pull/650), latest completed CI evidence reviewed at head `cafb3a85696ec4eaf4e5ead56e8d36fa339d53c5`.
+
+## Current 0.7.0 release status — 2026-12-21
+
+The audit and RC6 qualification below are historical records of their stated dates. Their
+then-current statements that 0.7.0 was not tagged or published are superseded by this update.
+The `v0.7.0` tag exists and points to commit
+`fe577ef8ec60f7fc0d4fb7f782aa2102b33b2c5e`. Direct requests to Maven Central for the POMs of
+`tramai-core`, `tramai-bom`, `tramai-engine`, `tramai-platform` and `tramai-server` at version
+`0.7.0` returned HTTP 200 on 2026-12-21. This verifies publication for those checked coordinates;
+it does not establish a Sonatype Portal deployment ID or independently qualify every module.
+`gh release view v0.7.0` reports no GitHub Release entry as of this update; the release entry is
+being prepared separately for owner approval.
+
+The previously recorded #416 deployment-isolation limitation, PAC experimental status and Studio
+3.0 internal-only qualification limits remain in force. This release-status update does not close
+those risks or change the 0.7.0 release scope.
 
 ## RC6 final qualification addendum — 2026-12-15
 
