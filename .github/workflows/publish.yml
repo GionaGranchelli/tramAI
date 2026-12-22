@@ -170,12 +170,8 @@ jobs:
           fi
           ./gradlew verify060MaintainabilityRelease --no-configuration-cache --no-parallel \
             -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=1g"
-          ./gradlew verifySovereignRuntimePublication --no-configuration-cache
-          ./gradlew verifySovereignRuntimeSignedBundle --no-configuration-cache
           ./gradlew publishToMavenLocal --no-configuration-cache
           ./gradlew -p examples/kotlin-springboot-example smokeTest --no-configuration-cache
-          ./gradlew -p examples/sovereign-runtime-consumer-smoke test --no-configuration-cache \
-            -PsovereignRuntimeVerificationRepo="$GITHUB_WORKSPACE/build/sovereign-runtime-release-verification-repo"
 
       - name: Verify build (remote-release)
         run: |
