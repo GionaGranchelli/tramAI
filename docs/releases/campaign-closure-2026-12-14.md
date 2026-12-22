@@ -9,17 +9,78 @@
 
 The audit and RC6 qualification below are historical records of their stated dates. Their
 then-current statements that 0.7.0 was not tagged or published are superseded by this update.
-The `v0.7.0` tag exists and points to commit
-`fe577ef8ec60f7fc0d4fb7f782aa2102b33b2c5e`. Direct requests to Maven Central for the POMs of
-`tramai-core`, `tramai-bom`, `tramai-engine`, `tramai-platform` and `tramai-server` at version
-`0.7.0` returned HTTP 200 on 2026-12-21. This verifies publication for those checked coordinates;
-it does not establish a Sonatype Portal deployment ID or independently qualify every module.
-`gh release view v0.7.0` reports no GitHub Release entry as of this update; the release entry is
-being prepared separately for owner approval.
+The immutable `v0.7.0` tag points to `fe577ef8ec60f7fc0d4fb7f782aa2102b33b2c5e`. The public
+[GitHub Release](https://github.com/GionaGranchelli/tramAI/releases/tag/v0.7.0) was published on
+2026-12-21. Its notes identify the published modules and preserve the declared XR1, deployment
+isolation, dashboard distribution and certification limitations. The tagged publish workflow
+completed successfully in [run 50333829896](https://github.com/GionaGranchelli/tramAI/actions/runs/50333829896).
+No Sonatype Portal deployment ID is recorded here because none was verified.
 
-The previously recorded #416 deployment-isolation limitation, PAC experimental status and Studio
-3.0 internal-only qualification limits remain in force. This release-status update does not close
-those risks or change the 0.7.0 release scope.
+Direct requests to Maven Central for the POMs of `tramai-core`, `tramai-bom`, `tramai-engine`,
+`tramai-platform`, `tramai-server`, `tramai-standalone` and `tramai-openai` at version `0.7.0`
+returned HTTP 200 on 2026-12-21. This confirms those checked coordinates only; it does not
+independently qualify every published module. The tag's release metadata date remains 2026-12-10;
+that is distinct from the public GitHub publication timestamp.
+
+The previously recorded #416 deployment-isolation limitation and the PAC and Studio 3.0 scope
+limits remain in force. This status update does not change the 0.7.0 release scope or claim those
+risks are closed.
+
+## CLEAN-01A technical closure evidence — 2026-12-22
+
+**Technical acceptance: VERIFIED at master `93a0c1617763ed6351b6c0f26e109bd8a303828d`.** The
+external consolidation-board synchronization remains an explicitly deferred administrative update.
+
+| Acceptance item | Evidence and disposition |
+|---|---|
+| #650 release/PAC documentation | **VERIFIED:** #650 merged at `8ead197c6b81257caa6d01593465659f44a73277`; all 20 exact-head checks passed; no review findings. Historical PAC, Studio and deployment-isolation limitations remain recorded. |
+| Release and immutable tag | **VERIFIED:** public `v0.7.0` GitHub Release published 2026-12-21; publish run `50333829896` succeeded; tag still peels to `fe577ef8ec60f7fc0d4fb7f782aa2102b33b2c5e`. No Sonatype deployment ID is claimed. Maven Central returned HTTP 200 for the seven checked POM coordinates listed above; tag and artifacts were not changed by cleanup. |
+| #665 metadata | **VERIFIED:** merged; master reports `0.7.1-SNAPSHOT`; tag metadata remains `0.7.0`. |
+| #633 release branch | **VERIFIED:** merge `4b7940bf3858a5b7667a2fbbb8137eb350bac238` is on `release/0.7.0`, not master; `PersistedDtosCoverageTest.kt` is present there. |
+| #667/#670/#668 sequence | **VERIFIED:** merged in the authorized order at `b974490d`, `7580ba68`, and `3a2733d0`; exact-head checks passed. |
+| TypeScript 7 regression | **VERIFIED:** TS 7.1.2 caused `vue-tsc`/`@volar/typescript` to import the no-longer-exported `typescript/lib/tsc` path; `@volar/typescript@2.4.33` also declares an optional `<7` peer. Updating vue-tsc alone did not fix typecheck. TS 6.0.3 was the smallest tested compatibility change: one dependency version in `package.json` and its lockfile. `npm ci`, typecheck, 17 frontend files/203 tests, build, and full `verifyPr` passed on the candidate. PR #671 merged at `93a0c161`; its 27 exact-head checks passed after one failed scanner shard was rerun. The first attempt’s failure was Maven Central HTTP 429 downloading JaCoCo. |
+| Post-merge master | **VERIFIED:** CI run `50922718686`, Architecture Authority `50922718741`, and Independent Gate Enrollment Audit `50922718764` all succeeded on exact master `93a0c161`. Master’s compiler dependency contract shard passed. |
+| Compiler baseline c7 investigation | **VERIFIED:** isolated c7 passed on pristine `3a2733d`; a direct missing-baseline invocation failed closed as expected. Two full `verifyPr` runs failed c7 while `/tmp` had no free inodes; the nested Kotlin compiler reported `FileSystemException: ... dirty-sources.txt: No space left on device`. **VERIFIED:** c7 passed in the full 1,297-test build-logic suite on `93a0c161` when the JVM temp directory was moved outside the checkout, and the final canonical `verifyPr` passed. A first temp-directory retry put fixtures inside the checkout and caused unrelated T14b to pass unexpectedly; moving temp outside the repository fixed that fixture as well. This establishes an environmental inode-exhaustion failure, not a c7 or product regression. No assertion, timeout or gate was changed. |
+| Branch cleanup | **VERIFIED:** the approved and execution inventories each contain 248 exact branch/SHA pairs, all marked deleted and verified absent. Initial remote branch count was 282; the post-cleanup inventory was 32 before PR #672 opened. With #672's documentation branch open, 33 remote branches are present. No skipped branches or deletion failures are recorded. |
+| PR disposition | **VERIFIED:** initial open count 10; current open count 4. #646/#650/#665/#667/#668/#670/#671 are merged; #647–#649 and #666 are closed/superseded; #666 was closed as obsolete with reference to #671. #669 remains actionable independently. #663 is deferred; #651/#654 are blocked by owner signing configuration. |
+
+### Remaining ownership and administrative items
+
+- **#669 — actionable, independent of CLEAN-01A:** Router 5.7.5 requires Vite 7.3+ while master uses Vite 6.4.6. A local candidate on branch `fix/vue-router-4.6.5` at `455bc3e870c304e4986284e851a6cafb7aebe801` changes only the manifest and lockfile to Router 4.6.5, compatible with Vue 3.5.47, Pinia 4.1.0 and Vite 6.4.6. `npm ci`, typecheck, all 203 frontend tests, build and canonical `verifyPr` passed. An earlier full gate had one TestKit failure from transient Maven Central DNS; the same test class passed on both candidate and pristine master, then the full candidate gate passed. The candidate remains local and has no exact-head remote CI yet. No merge is authorized.
+- **#663 — deferred:** keep unmerged pending owner architectural disposition. The published platform POM already declares tramai-server at compile scope; #663 also formalizes that artifact/API for future master releases. No named external consumer requirement is documented. Existing v0.7.0 tag/artifacts remain untouched.
+- **#651/#654 — blocked by owner configuration:** configure protected environment `tramai-release`, required reviewers and allowed refs `chore/0.7.0-release-cut` and `v*`; supply the nine `TRAMAI_RELEASE_*` secrets and two public-key/fingerprint variables specified in #654; independently verify the public key and fingerprint. Do not place private signing material in chat, logs or repository files. #654 is canonical.
+- **Board synchronization — deferred administrative action:** repository tracking is the temporary source of truth. No attempt to access the unavailable board is repeated here.
+
+## CLEAN-02 first proposed implementation — local publish dry-run deduplication
+
+The read-only workflow/task audit used current master `93a0c161`. The aggregate dry-run produced 1,392 root task paths (the graph-only invocation excluded `:build-logic:test` to avoid executing included-build tests; it is not verification evidence). Task wiring and artifact consumers establish these duplicates:
+
+```text
+BEFORE
+Process 1: verify060MaintainabilityRelease
+  ├─ verifyPublishedLocalArtifacts → catalog module Maven Local publications
+  └─ verifySovereignRuntimeReleaseCandidate
+       ├─ verifySovereignRuntimePublication
+       ├─ verifySovereignRuntimeSignedBundle
+       │    ├─ Maven Local + dedicated file-repository publications
+       │    └─ bundle-manifest.json
+       └─ verifySovereignRuntimeConsumerSmoke
+            └─ verification-repository closure → consumer test
+Process 2: verifySovereignRuntimePublication      [duplicate graph]
+Process 3: verifySovereignRuntimeSignedBundle     [duplicate output-producing task]
+Process 4: publishToMavenLocal                     [broader module set]
+Process 5: Spring Boot smokeTest                   [distinct]
+Process 6: sovereign consumer test                 [same test/repository as process 1]
+
+PROPOSED AFTER
+Process 1: verify060MaintainabilityRelease         [same full authority/artifact graph once]
+Process 2: publishToMavenLocal                     [retain pending internal-module consumer proof]
+Process 3: Spring Boot smokeTest                   [retain]
+```
+
+**First CLEAN-02 PR proposal:** workflow-only deletion of standalone `verifySovereignRuntimePublication`, `verifySovereignRuntimeSignedBundle`, and duplicate sovereign consumer-test invocations from local-dry-run. Keep aggregate and all outputs, signing checks, dedicated repository validation and consumer evidence. Keep top-level `publishToMavenLocal` because it publishes five internal modules outside the aggregate catalog and their consumer relevance is not disproven. Keep the distinct Spring smoke and any RC5 architecture check. Before/after exact-head CI must confirm unchanged artifacts, manifest checksums and smoke results, then measure local-dry-run time. No workflow change is made before CLEAN-01A closure.
+
+CI timing baseline (three comparable successful 16-job master runs): critical-path spans 180s, 242s, 186s (median 186s); workflow durations 187s, 249s, 193s (median 193s). Run creation to first job start was about six seconds, a proxy for queue time. Outliers were static-safety contract tests at 544s and compiler-warning quality at 1,025s. These merit diagnosis but do not by themselves prove duplicated work.
 
 ## RC6 final qualification addendum — 2026-12-15
 
