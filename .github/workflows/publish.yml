@@ -96,9 +96,7 @@ jobs:
           echo "TRAMAI_VERSION=${TRAMAI_VERSION_RESOLVED}" >> "$GITHUB_ENV"
 
           # --- IS_RELEASE_VERSION derived from resolved version ---
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            IS_RELEASE="true"
-          elif [[ ! "${TRAMAI_VERSION_RESOLVED}" =~ -SNAPSHOT$ ]]; then
+          if [[ ! "${TRAMAI_VERSION_RESOLVED}" =~ -SNAPSHOT$ ]]; then
             IS_RELEASE="true"
           else
             IS_RELEASE="false"
@@ -162,6 +160,98 @@ jobs:
             fi
           fi
 
+      - name: Verify remote publish inputs
+        env:
+          ORG_GRADLE_PROJECT_tramaiVersion: ${{ env.TRAMAI_VERSION }}
+          ORG_GRADLE_PROJECT_tramaiPublishReleaseUrl: ${{ env.TRAMAI_PUBLISH_RELEASE_URL }}
+          ORG_GRADLE_PROJECT_tramaiPublishSnapshotUrl: ${{ env.TRAMAI_PUBLISH_SNAPSHOT_URL }}
+          ORG_GRADLE_PROJECT_tramaiPublishUsername: ${{ env.TRAMAI_PUBLISH_USERNAME }}
+          ORG_GRADLE_PROJECT_tramaiPublishPassword: ${{ env.TRAMAI_PUBLISH_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingKey: ${{ env.TRAMAI_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingPassword: ${{ env.TRAMAI_SIGNING_PASSWORD }}
+        run: |
+          if [[ "$TRAMAI_CAN_REMOTE_PUBLISH" != "true" ]]; then
+            echo "Skipping remote publish inputs verification: remote publish not configured."
+            exit 0
+          fi
+          ./gradlew verifyReleasePublishInputs --no-configuration-cache
+
+      - name: Validate Central publishing credentials
+        env:
+          TRAMAI_PUBLISH_USERNAME: ${{ env.TRAMAI_PUBLISH_USERNAME }}
+          TRAMAI_PUBLISH_PASSWORD: ${{ env.TRAMAI_PUBLISH_PASSWORD }}
+        run: |
+          if [[ "$TRAMAI_CAN_REMOTE_PUBLISH" != "true" ]]; then
+            echo "Skipping Central credential verification: remote publish not configured."
+            exit 0
+          fi
+          AUTH_TOKEN="$(printf '%s:%s' "$TRAMAI_PUBLISH_USERNAME" "$TRAMAI_PUBLISH_PASSWORD" | base64 | tr -d '\n')"
+          HTTP_STATUS="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --connect-timeout 10 --max-time 20 --retry 3 --retry-delay 2 \
+            --retry-max-time 50 --retry-connrefused \
+            -H "Authorization: Bearer $AUTH_TOKEN" \
+            "${TRAMAI_CENTRAL_STAGING_API_URL}/manual/search/repositories?ip=any&profile_id=${TRAMAI_CENTRAL_NAMESPACE}")" || {
+              echo "::error::Central credential validation request failed."
+              exit 1
+            }
+          if [[ "$HTTP_STATUS" != "200" ]]; then
+            echo "::error::Central credential validation returned HTTP $HTTP_STATUS; expected 200."
+            exit 1
+          fi
+
+      - name: Verify signing key is published to supported keyservers
+        env:
+          TRAMAI_SIGNING_KEY: ${{ env.TRAMAI_SIGNING_KEY }}
+          TRAMAI_SIGNING_PASSWORD: ${{ env.TRAMAI_SIGNING_PASSWORD }}
+        run: |
+          if [[ "$TRAMAI_CAN_REMOTE_PUBLISH" != "true" ]]; then
+            echo "Skipping signing key verification: remote publish not configured."
+            exit 0
+          fi
+          SOURCE_GNUPGHOME="$(mktemp -d)"
+          chmod 700 "$SOURCE_GNUPGHOME"
+          trap 'rm -rf "$SOURCE_GNUPGHOME"' EXIT
+
+          GNUPGHOME="$SOURCE_GNUPGHOME" gpg --batch --import <<< "$TRAMAI_SIGNING_KEY"
+
+          SIGNING_FINGERPRINT="$(
+            GNUPGHOME="$SOURCE_GNUPGHOME" gpg --batch --with-colons --list-secret-keys \
+              | awk -F: '$1 == "fpr" { print $10; exit }'
+          )"
+          if [[ -z "$SIGNING_FINGERPRINT" ]]; then
+            echo "::error::Could not determine the signing key fingerprint from TRAMAI_SIGNING_KEY."
+            exit 1
+          fi
+
+          printf 'TramAI release signing preflight\n' > "$SOURCE_GNUPGHOME/signing-check.txt"
+          printf '%s' "$TRAMAI_SIGNING_PASSWORD" | GNUPGHOME="$SOURCE_GNUPGHOME" \
+            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --detach-sign \
+              --output "$SOURCE_GNUPGHOME/signing-check.sig" "$SOURCE_GNUPGHOME/signing-check.txt"
+
+          echo "Resolved signing key fingerprint: $SIGNING_FINGERPRINT"
+          FOUND_KEY=false
+          for ATTEMPT in 1 2; do
+            for KEYSERVER in hkps://keys.openpgp.org hkps://keyserver.ubuntu.com; do
+              LOOKUP_GNUPGHOME="$(mktemp -d)"
+              chmod 700 "$LOOKUP_GNUPGHOME"
+              printf 'connect-timeout 10\nresolver-timeout 5\n' > "$LOOKUP_GNUPGHOME/dirmngr.conf"
+              if timeout --kill-after=5s 20s env GNUPGHOME="$LOOKUP_GNUPGHOME" \
+                gpg --batch --no-tty --keyserver "$KEYSERVER" --recv-keys "$SIGNING_FINGERPRINT" >/dev/null 2>&1; then
+                echo "Signing key is available from $KEYSERVER"
+                FOUND_KEY=true
+              fi
+              GNUPGHOME="$LOOKUP_GNUPGHOME" gpgconf --kill dirmngr >/dev/null 2>&1 || true
+              rm -rf "$LOOKUP_GNUPGHOME"
+              if [[ "$FOUND_KEY" == "true" ]]; then
+                break 2
+              fi
+            done
+          done
+          if [[ "$FOUND_KEY" != "true" ]]; then
+            echo "::error::Signing key $SIGNING_FINGERPRINT is not available from the Sonatype-supported public keyservers checked by this workflow. Publish the public key before retrying."
+            exit 1
+          fi
+
       - name: Verify build (local-dry-run)
         run: |
           if [[ "$TRAMAI_CAN_REMOTE_PUBLISH" == "true" ]]; then
@@ -202,70 +292,6 @@ jobs:
             -Dsonar.projectName="Tramai" \
             -Dsonar.projectVersion="$TRAMAI_VERSION"
 
-      - name: Verify remote publish inputs
-        env:
-          ORG_GRADLE_PROJECT_tramaiVersion: ${{ env.TRAMAI_VERSION }}
-          ORG_GRADLE_PROJECT_tramaiPublishReleaseUrl: ${{ env.TRAMAI_PUBLISH_RELEASE_URL }}
-          ORG_GRADLE_PROJECT_tramaiPublishSnapshotUrl: ${{ env.TRAMAI_PUBLISH_SNAPSHOT_URL }}
-          ORG_GRADLE_PROJECT_tramaiPublishUsername: ${{ env.TRAMAI_PUBLISH_USERNAME }}
-          ORG_GRADLE_PROJECT_tramaiPublishPassword: ${{ env.TRAMAI_PUBLISH_PASSWORD }}
-          ORG_GRADLE_PROJECT_signingKey: ${{ env.TRAMAI_SIGNING_KEY }}
-          ORG_GRADLE_PROJECT_signingPassword: ${{ env.TRAMAI_SIGNING_PASSWORD }}
-        run: |
-          if [[ "$TRAMAI_CAN_REMOTE_PUBLISH" != "true" ]]; then
-            echo "Skipping remote publish inputs verification: remote publish not configured."
-            exit 0
-          fi
-          ./gradlew verifyReleasePublishInputs --no-configuration-cache
-
-      - name: Verify signing key is published to supported keyservers
-        env:
-          TRAMAI_SIGNING_KEY: ${{ env.TRAMAI_SIGNING_KEY }}
-        run: |
-          if [[ "$TRAMAI_CAN_REMOTE_PUBLISH" != "true" ]]; then
-            echo "Skipping signing key verification: remote publish not configured."
-            exit 0
-          fi
-          SOURCE_GNUPGHOME="$(mktemp -d)"
-          chmod 700 "$SOURCE_GNUPGHOME"
-          trap 'rm -rf "$SOURCE_GNUPGHOME"' EXIT
-
-          GNUPGHOME="$SOURCE_GNUPGHOME" gpg --batch --import <<'EOF'
-          ${{ env.TRAMAI_SIGNING_KEY }}
-          EOF
-
-          SIGNING_FINGERPRINT="$(
-            GNUPGHOME="$SOURCE_GNUPGHOME" gpg --batch --with-colons --list-secret-keys \
-              | awk -F: '$1 == "fpr" { print $10; exit }'
-          )"
-
-          if [[ -z "$SIGNING_FINGERPRINT" ]]; then
-            echo "::error::Could not determine the signing key fingerprint from TRAMAI_SIGNING_KEY."
-            exit 1
-          fi
-
-          echo "Resolved signing key fingerprint: $SIGNING_FINGERPRINT"
-
-          FOUND_KEY=false
-          for KEYSERVER in hkps://keys.openpgp.org hkps://keyserver.ubuntu.com; do
-            LOOKUP_GNUPGHOME="$(mktemp -d)"
-            chmod 700 "$LOOKUP_GNUPGHOME"
-
-            if GNUPGHOME="$LOOKUP_GNUPGHOME" gpg --batch --no-tty --keyserver "$KEYSERVER" --recv-keys "$SIGNING_FINGERPRINT" >/dev/null 2>&1; then
-              echo "Signing key is available from $KEYSERVER"
-              FOUND_KEY=true
-              rm -rf "$LOOKUP_GNUPGHOME"
-              break
-            fi
-
-            rm -rf "$LOOKUP_GNUPGHOME"
-          done
-
-          if [[ "$FOUND_KEY" != "true" ]]; then
-            echo "::error::Signing key $SIGNING_FINGERPRINT is not available from the Sonatype-supported public keyservers checked by this workflow. Publish the public key before retrying."
-            exit 1
-          fi
-
       - name: Publish to configured repository
         env:
           ORG_GRADLE_PROJECT_tramaiVersion: ${{ env.TRAMAI_VERSION }}
@@ -292,7 +318,9 @@ jobs:
             exit 0
           fi
           AUTH_TOKEN=$(printf '%s:%s' "$TRAMAI_PUBLISH_USERNAME" "$TRAMAI_PUBLISH_PASSWORD" | base64 | tr -d '\n')
-          curl --fail-with-body --retry 3 --retry-delay 5 \
+          curl --fail --silent --show-error --output /dev/null \
+            --connect-timeout 10 --max-time 120 \
+            --retry 3 --retry-delay 5 --retry-max-time 300 --retry-connrefused \
             -X POST \
             -H "Authorization: Bearer $AUTH_TOKEN" \
             -H "Accept: application/json" \

@@ -840,6 +840,38 @@ class ReleaseVerificationPluginTest {
         )
     }
 
+    @Test
+    fun `T15b configured remote-publish properties pass for a release version`() {
+        val dir = baseFixture()
+        runner(
+            dir,
+            "verifyReleasePublishInputs",
+            "-PtramaiVersion=0.6.0",
+            "-PtramaiPublishReleaseUrl=https://repo.example.com/releases",
+            "-PtramaiPublishUsername=release-user",
+            "-PtramaiPublishPassword=release-password",
+            "-PsigningKey=private-key-material",
+            "-PsigningPassword=signing-password",
+        ).build()
+    }
+
+    @Test
+    fun `T15c snapshot version is rejected even when all publish properties are configured`() {
+        val dir = baseFixture()
+        val result =
+            runner(
+                dir,
+                "verifyReleasePublishInputs",
+                "-PtramaiVersion=0.6.0-SNAPSHOT",
+                "-PtramaiPublishReleaseUrl=https://repo.example.com/releases",
+                "-PtramaiPublishUsername=release-user",
+                "-PtramaiPublishPassword=release-password",
+                "-PsigningKey=private-key-material",
+                "-PsigningPassword=signing-password",
+            ).buildAndFail()
+        assertTrue(result.output.contains("Remote release validation expects a non-SNAPSHOT tramaiVersion"))
+    }
+
     // ── T16–T18: verify050ReleaseReadiness extraction (9.2d-b2 slice C) ─────
     // The document/file inspection implementation moved from the root build
     // script into TramaiReleaseVerificationPlugin. These tests prove the
@@ -1009,6 +1041,91 @@ class ReleaseVerificationPluginTest {
             publishText.contains("verify060MaintainabilityRelease --no-configuration-cache"),
             "publish workflow must invoke verify060MaintainabilityRelease with --no-configuration-cache",
         )
+        assertTrue(
+            publishText.contains(
+                "if [[ ! \"\${TRAMAI_VERSION_RESOLVED}\" =~ -SNAPSHOT$ ]]",
+            ) &&
+                !publishText.contains(
+                    "if [[ \"\${GITHUB_REF_TYPE}\" == \"tag\" ]]; then\n            IS_RELEASE=\"true\"",
+                ),
+            "tagged snapshot versions must not be classified as releases",
+        )
+        val inputCheck = publishText.indexOf("- name: Verify remote publish inputs")
+        val credentialCheck = publishText.indexOf("- name: Validate Central publishing credentials")
+        val signingCheck = publishText.indexOf("- name: Verify signing key is published to supported keyservers")
+        val buildCheck = publishText.indexOf("- name: Verify build (local-dry-run)")
+        val sonarCheck = publishText.indexOf("- name: Run SonarQube analysis")
+        assertTrue(
+            inputCheck >= 0 && credentialCheck > inputCheck && signingCheck > credentialCheck &&
+                buildCheck > signingCheck && sonarCheck > signingCheck,
+            "release preflight checks must precede build and Sonar verification",
+        )
+        assertTrue(
+            publishText.contains(
+                "/manual/search/repositories?ip=any&profile_id=\${TRAMAI_CENTRAL_NAMESPACE}",
+            ) &&
+                publishText.contains(
+                    "/manual/upload/defaultRepository/\${TRAMAI_CENTRAL_NAMESPACE}?publishing_type=user_managed",
+                ),
+            "credential preflight must use the read-only search endpoint and preserve the staging upload API",
+        )
+    }
+
+    @Test
+    fun `T20 release preflight fails closed with bounded hidden credential and signing checks`() {
+        val prop =
+            System.getProperty("tramai.repositoryRoot")
+                ?: error("tramai.repositoryRoot system property not set (wired by build-logic/build.gradle.kts)")
+        val workflow = File(prop, ".github/workflows/publish.yml").readText()
+        val centralCheck =
+            workflow
+                .substringAfter("- name: Validate Central publishing credentials")
+                .substringBefore("- name: Verify signing key is published to supported keyservers")
+        val signingCheck =
+            workflow
+                .substringAfter("- name: Verify signing key is published to supported keyservers")
+                .substringBefore("- name: Verify build (local-dry-run)")
+        val signingRun = signingCheck.substringAfter("run: |")
+        val releasePreflight =
+            workflow
+                .substringAfter("- name: Verify remote publish inputs")
+                .substringBefore("- name: Verify build (local-dry-run)")
+        val centralUpload =
+            workflow
+                .substringAfter("- name: Upload tagged release deployment to Central Portal")
+                .substringBefore("- name: Write Summary")
+
+        assertTrue(centralCheck.contains("--write-out '%{http_code}'"))
+        assertTrue(centralCheck.contains("if [[ \"\$HTTP_STATUS\" != \"200\" ]]"))
+        assertTrue(centralCheck.contains("--output /dev/null"), "an empty HTTP 200 body must be accepted")
+        assertTrue(centralCheck.contains("--connect-timeout 10 --max-time 20 --retry 3"))
+        assertTrue(centralCheck.contains("--retry-max-time 50 --retry-connrefused"))
+        assertFalse(centralCheck.contains("--verbose"), "credential headers must not be logged")
+
+        assertTrue(signingCheck.contains("connect-timeout 10\\nresolver-timeout 5\\n"))
+        assertTrue(signingCheck.contains("timeout --kill-after=5s 20s env GNUPGHOME="))
+        assertTrue(signingCheck.contains("for ATTEMPT in 1 2"), "keyserver lookup must retry once")
+        assertTrue(signingCheck.contains("--passphrase-fd 0"), "signing passphrase must stay off argv and logs")
+        assertTrue(signingRun.contains("<<< \"\$TRAMAI_SIGNING_KEY\""))
+        assertFalse(signingRun.contains("\${{ env.TRAMAI_SIGNING_KEY }}"))
+
+        assertTrue(centralUpload.contains("--retry 3 --retry-delay 5 --retry-max-time 300"))
+        assertTrue(centralUpload.contains("--connect-timeout 10 --max-time 120"))
+        assertTrue(centralUpload.contains("--output /dev/null"))
+        assertFalse(centralUpload.contains("--fail-with-body"), "response bodies must not leak into logs")
+        val remoteGuard = "if [[ \"\$TRAMAI_CAN_REMOTE_PUBLISH\" != \"true\" ]]"
+        assertEquals(
+            3,
+            releasePreflight.split(remoteGuard).size - 1,
+            "local dry runs must skip all three remote preflights",
+        )
+        for (skipMessage in listOf(
+            "Skipping remote publish inputs verification: remote publish not configured.",
+            "Skipping Central credential verification: remote publish not configured.",
+            "Skipping signing key verification: remote publish not configured.",
+        )) {
+            assertTrue(releasePreflight.contains(skipMessage), "local dry runs must skip release preflight")
+        }
     }
 
     @Test
