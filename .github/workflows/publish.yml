@@ -186,10 +186,10 @@ jobs:
             exit 0
           fi
           AUTH_TOKEN="$(printf '%s:%s' "$TRAMAI_PUBLISH_USERNAME" "$TRAMAI_PUBLISH_PASSWORD" | base64 | tr -d '\n')"
-          HTTP_STATUS="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+          HTTP_STATUS="$(printf 'Authorization: Bearer %s\n' "$AUTH_TOKEN" | curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
             --connect-timeout 10 --max-time 20 --retry 3 --retry-delay 2 \
             --retry-max-time 50 --retry-connrefused \
-            -H "Authorization: Bearer $AUTH_TOKEN" \
+            --header @- \
             "${TRAMAI_CENTRAL_STAGING_API_URL}/manual/search/repositories?ip=any&profile_id=${TRAMAI_CENTRAL_NAMESPACE}")" || {
               echo "::error::Central credential validation request failed."
               exit 1
@@ -317,14 +317,21 @@ jobs:
             echo "Skipping Central Portal upload: remote publish not configured."
             exit 0
           fi
-          AUTH_TOKEN=$(printf '%s:%s' "$TRAMAI_PUBLISH_USERNAME" "$TRAMAI_PUBLISH_PASSWORD" | base64 | tr -d '\n')
-          curl --fail --silent --show-error --output /dev/null \
+          AUTH_TOKEN="$(printf '%s:%s' "$TRAMAI_PUBLISH_USERNAME" "$TRAMAI_PUBLISH_PASSWORD" | base64 | tr -d '\n')"
+          HTTP_STATUS="$(printf 'Authorization: Bearer %s\n' "$AUTH_TOKEN" | curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
             --connect-timeout 10 --max-time 120 \
             --retry 3 --retry-delay 5 --retry-max-time 300 --retry-connrefused \
             -X POST \
-            -H "Authorization: Bearer $AUTH_TOKEN" \
+            --header @- \
             -H "Accept: application/json" \
-            "${TRAMAI_CENTRAL_STAGING_API_URL}/manual/upload/defaultRepository/${TRAMAI_CENTRAL_NAMESPACE}?publishing_type=user_managed"
+            "${TRAMAI_CENTRAL_STAGING_API_URL}/manual/upload/defaultRepository/${TRAMAI_CENTRAL_NAMESPACE}?publishing_type=user_managed")" || {
+              echo "::error::Central Portal upload request failed."
+              exit 1
+            }
+          if [[ ! "$HTTP_STATUS" =~ ^2[0-9][0-9]$ ]]; then
+            echo "::error::Central Portal upload returned HTTP $HTTP_STATUS; expected a 2xx response."
+            exit 1
+          fi
 
       - name: Write Summary
         run: |
