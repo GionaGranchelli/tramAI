@@ -838,13 +838,8 @@ class ReleaseVerificationPluginTest {
             result.output.contains("Missing required Gradle property for remote release publishing: tramaiPublishReleaseUrl"),
             "stable TramAI diagnostic required, got: ${result.output.take(1200)}",
         )
-    }
-
-    @Test
-    fun `T15b configured remote-publish properties pass for a release version`() {
-        val dir = baseFixture()
         runner(
-            dir,
+            baseFixture(),
             "verifyReleasePublishInputs",
             "-PtramaiVersion=0.6.0",
             "-PtramaiPublishReleaseUrl=https://repo.example.com/releases",
@@ -853,14 +848,9 @@ class ReleaseVerificationPluginTest {
             "-PsigningKey=private-key-material",
             "-PsigningPassword=signing-password",
         ).build()
-    }
-
-    @Test
-    fun `T15c snapshot version is rejected even when all publish properties are configured`() {
-        val dir = baseFixture()
-        val result =
+        val snapshotResult =
             runner(
-                dir,
+                baseFixture(),
                 "verifyReleasePublishInputs",
                 "-PtramaiVersion=0.6.0-SNAPSHOT",
                 "-PtramaiPublishReleaseUrl=https://repo.example.com/releases",
@@ -869,7 +859,7 @@ class ReleaseVerificationPluginTest {
                 "-PsigningKey=private-key-material",
                 "-PsigningPassword=signing-password",
             ).buildAndFail()
-        assertTrue(result.output.contains("Remote release validation expects a non-SNAPSHOT tramaiVersion"))
+        assertTrue(snapshotResult.output.contains("Remote release validation expects a non-SNAPSHOT tramaiVersion"))
     }
 
     // ── T16–T18: verify050ReleaseReadiness extraction (9.2d-b2 slice C) ─────
@@ -1052,12 +1042,12 @@ class ReleaseVerificationPluginTest {
         )
         val inputCheck = publishText.indexOf("- name: Verify remote publish inputs")
         val credentialCheck = publishText.indexOf("- name: Validate Central publishing credentials")
-        val signingCheck = publishText.indexOf("- name: Verify signing key is published to supported keyservers")
+        val signingCheckStep = publishText.indexOf("- name: Verify signing key is published to supported keyservers")
         val buildCheck = publishText.indexOf("- name: Verify build (local-dry-run)")
         val sonarCheck = publishText.indexOf("- name: Run SonarQube analysis")
         assertTrue(
-            inputCheck >= 0 && credentialCheck > inputCheck && signingCheck > credentialCheck &&
-                buildCheck > signingCheck && sonarCheck > signingCheck,
+            inputCheck >= 0 && credentialCheck > inputCheck && signingCheckStep > credentialCheck &&
+                buildCheck > signingCheckStep && sonarCheck > signingCheckStep,
             "release preflight checks must precede build and Sonar verification",
         )
         assertTrue(
@@ -1069,29 +1059,22 @@ class ReleaseVerificationPluginTest {
                 ),
             "credential preflight must use the read-only search endpoint and preserve the staging upload API",
         )
-    }
 
-    @Test
-    fun `T20 release preflight fails closed with bounded hidden credential and signing checks`() {
-        val prop =
-            System.getProperty("tramai.repositoryRoot")
-                ?: error("tramai.repositoryRoot system property not set (wired by build-logic/build.gradle.kts)")
-        val workflow = File(prop, ".github/workflows/publish.yml").readText()
         val centralCheck =
-            workflow
+            publishText
                 .substringAfter("- name: Validate Central publishing credentials")
                 .substringBefore("- name: Verify signing key is published to supported keyservers")
         val signingCheck =
-            workflow
+            publishText
                 .substringAfter("- name: Verify signing key is published to supported keyservers")
                 .substringBefore("- name: Verify build (local-dry-run)")
         val signingRun = signingCheck.substringAfter("run: |")
         val releasePreflight =
-            workflow
+            publishText
                 .substringAfter("- name: Verify remote publish inputs")
                 .substringBefore("- name: Verify build (local-dry-run)")
         val centralUpload =
-            workflow
+            publishText
                 .substringAfter("- name: Upload tagged release deployment to Central Portal")
                 .substringBefore("- name: Write Summary")
 
