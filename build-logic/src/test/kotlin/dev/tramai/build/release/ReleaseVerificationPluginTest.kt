@@ -4,6 +4,7 @@ import org.gradle.testkit.runner.GradleRunner
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.util.Base64
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -838,6 +839,28 @@ class ReleaseVerificationPluginTest {
             result.output.contains("Missing required Gradle property for remote release publishing: tramaiPublishReleaseUrl"),
             "stable TramAI diagnostic required, got: ${result.output.take(1200)}",
         )
+        runner(
+            baseFixture(),
+            "verifyReleasePublishInputs",
+            "-PtramaiVersion=0.6.0",
+            "-PtramaiPublishReleaseUrl=https://repo.example.com/releases",
+            "-PtramaiPublishUsername=release-user",
+            "-PtramaiPublishPassword=release-password",
+            "-PsigningKey=private-key-material",
+            "-PsigningPassword=signing-password",
+        ).build()
+        val snapshotResult =
+            runner(
+                baseFixture(),
+                "verifyReleasePublishInputs",
+                "-PtramaiVersion=0.6.0-SNAPSHOT",
+                "-PtramaiPublishReleaseUrl=https://repo.example.com/releases",
+                "-PtramaiPublishUsername=release-user",
+                "-PtramaiPublishPassword=release-password",
+                "-PsigningKey=private-key-material",
+                "-PsigningPassword=signing-password",
+            ).buildAndFail()
+        assertTrue(snapshotResult.output.contains("Remote release validation expects a non-SNAPSHOT tramaiVersion"))
     }
 
     // ── T16–T18: verify050ReleaseReadiness extraction (9.2d-b2 slice C) ─────
@@ -946,6 +969,154 @@ class ReleaseVerificationPluginTest {
         return dir
     }
 
+    private fun assertReleasePreflightContract(workflow: String) {
+        assertCentralCredentialCheck(workflow)
+        assertSigningKeyCheck(workflow)
+        assertCentralUploadCheck(workflow)
+    }
+
+    private fun assertCentralCredentialCheck(workflow: String) {
+        val centralCheck =
+            workflow
+                .substringAfter("- name: Validate Central publishing credentials")
+                .substringBefore("- name: Verify signing key is published to supported keyservers")
+        assertTrue(centralCheck.contains("--write-out '%{http_code}'"))
+        assertTrue(centralCheck.contains("if [[ \"\$HTTP_STATUS\" != \"200\" ]]"))
+        assertTrue(centralCheck.contains("--output /dev/null"), "an empty HTTP 200 body must be accepted")
+        assertTrue(centralCheck.contains("--header @-"), "authorization header must be read from stdin")
+        assertFalse(centralCheck.contains("Authorization: Bearer \$AUTH_TOKEN"))
+        assertTrue(centralCheck.contains("--connect-timeout 10 --max-time 20 --retry 3"))
+        assertTrue(centralCheck.contains("--retry-max-time 50 --retry-connrefused"))
+        assertFalse(centralCheck.contains("--verbose"), "credential headers must not be logged")
+    }
+
+    private fun assertSigningKeyCheck(workflow: String) {
+        val signingCheck =
+            workflow
+                .substringAfter("- name: Verify signing key is published to supported keyservers")
+                .substringBefore("- name: Verify build (local-dry-run)")
+        assertTrue(signingCheck.contains("connect-timeout 10\\nresolver-timeout 5\\n"))
+        assertTrue(signingCheck.contains("timeout --kill-after=5s 20s env GNUPGHOME="))
+        assertTrue(signingCheck.contains("for ATTEMPT in 1 2"), "keyserver lookup must retry once")
+        assertTrue(signingCheck.contains("--passphrase-fd 0"), "signing passphrase must stay off argv and logs")
+        val signingRun = signingCheck.substringAfter("run: |")
+        assertTrue(signingRun.contains("<<< \"\$TRAMAI_SIGNING_KEY\""))
+        assertFalse(signingRun.contains("\${{ env.TRAMAI_SIGNING_KEY }}"))
+    }
+
+    private fun assertCentralUploadCheck(workflow: String) {
+        val centralUpload =
+            workflow
+                .substringAfter("- name: Upload tagged release deployment to Central Portal")
+                .substringBefore("- name: Write Summary")
+        assertTrue(centralUpload.contains("--retry 3 --retry-delay 5 --retry-max-time 300"))
+        assertTrue(centralUpload.contains("--connect-timeout 10 --max-time 120"))
+        assertTrue(centralUpload.contains("--output /dev/null"))
+        assertTrue(centralUpload.contains("--header @-"), "authorization header must be read from stdin")
+        assertTrue(centralUpload.contains("--write-out '%{http_code}'"))
+        assertTrue(centralUpload.contains("[[ ! \"\$HTTP_STATUS\" =~ ^2[0-9][0-9]\$ ]]"))
+        assertFalse(centralUpload.contains("Authorization: Bearer \$AUTH_TOKEN"))
+    }
+
+    private fun assertMockedCentralResponse(
+        workflow: String,
+        stepName: String,
+        nextStepName: String,
+        status: Int,
+        succeeds: Boolean,
+    ) {
+        val runScript =
+            workflow
+                .substringAfter("- name: $stepName")
+                .substringBefore("- name: $nextStepName")
+                .substringAfter("run: |\n")
+                .lines()
+                .joinToString("\n") { it.removePrefix("          ") }
+        val mockDir =
+            File.createTempFile("curl-mock", "", tempDir).apply {
+                delete()
+                mkdirs()
+            }
+        val argsFile = File(mockDir, "args")
+        val stdinFile = File(mockDir, "stdin")
+        val mockCurl = File(mockDir, "curl")
+        mockCurl.writeText(
+            """
+            #!/usr/bin/env bash
+            printf '%s\n' "${'$'}@" > "${'$'}CURL_ARGS_FILE"
+            cat > "${'$'}CURL_STDIN_FILE"
+            printf '%s' "${'$'}MOCK_HTTP_STATUS"
+            """.trimIndent(),
+        )
+        assertTrue(mockCurl.setExecutable(true))
+        val process =
+            ProcessBuilder("bash", "-e", "-c", runScript)
+                .redirectErrorStream(true)
+                .apply {
+                    environment().putAll(
+                        mapOf(
+                            "PATH" to "${mockDir.absolutePath}:${System.getenv("PATH")}",
+                            "CURL_ARGS_FILE" to argsFile.absolutePath,
+                            "CURL_STDIN_FILE" to stdinFile.absolutePath,
+                            "MOCK_HTTP_STATUS" to status.toString(),
+                            "TRAMAI_CAN_REMOTE_PUBLISH" to "true",
+                            "TRAMAI_PUBLISH_USERNAME" to "dummy-user",
+                            "TRAMAI_PUBLISH_PASSWORD" to "dummy-password",
+                            "TRAMAI_CENTRAL_STAGING_API_URL" to "https://central.example.test",
+                            "TRAMAI_CENTRAL_NAMESPACE" to "dummy.namespace",
+                        ),
+                    )
+                }.start()
+        val output = process.inputStream.bufferedReader().readText()
+        val exitCode = process.waitFor()
+        assertEquals(if (succeeds) 0 else 1, exitCode, "HTTP $status result: $output")
+        val authToken = Base64.getEncoder().encodeToString("dummy-user:dummy-password".toByteArray())
+        assertFalse(argsFile.readText().contains(authToken), "bearer token must not appear in curl arguments")
+        assertEquals("Authorization: Bearer $authToken\n", stdinFile.readText())
+    }
+
+    private fun assertMockedCentralResponses(workflow: String) {
+        assertMockedCentralResponse(
+            workflow,
+            "Validate Central publishing credentials",
+            "Verify signing key is published to supported keyservers",
+            200,
+            succeeds = true,
+        )
+        assertMockedCentralResponse(
+            workflow,
+            "Validate Central publishing credentials",
+            "Verify signing key is published to supported keyservers",
+            401,
+            succeeds = false,
+        )
+        for ((status, succeeds) in listOf(201 to true, 299 to true, 302 to false, 500 to false)) {
+            assertMockedCentralResponse(
+                workflow,
+                "Upload tagged release deployment to Central Portal",
+                "Write Summary",
+                status,
+                succeeds,
+            )
+        }
+    }
+
+    private fun assertLocalDryRunSkipsRemotePreflight(workflow: String) {
+        val releasePreflight =
+            workflow
+                .substringAfter("- name: Verify remote publish inputs")
+                .substringBefore("- name: Verify build (local-dry-run)")
+        val remoteGuard = "if [[ \"\$TRAMAI_CAN_REMOTE_PUBLISH\" != \"true\" ]]"
+        assertEquals(3, releasePreflight.split(remoteGuard).size - 1, "local dry runs must skip remote preflights")
+        for (skipMessage in listOf(
+            "Skipping remote publish inputs verification: remote publish not configured.",
+            "Skipping Central credential verification: remote publish not configured.",
+            "Skipping signing key verification: remote publish not configured.",
+        )) {
+            assertTrue(releasePreflight.contains(skipMessage), "local dry runs must skip release preflight")
+        }
+    }
+
     @Test
     fun `T16 verify050ReleaseReadiness fails closed on missing release-readiness evidence`() {
         val dir = readinessFixture()
@@ -1009,6 +1180,38 @@ class ReleaseVerificationPluginTest {
             publishText.contains("verify060MaintainabilityRelease --no-configuration-cache"),
             "publish workflow must invoke verify060MaintainabilityRelease with --no-configuration-cache",
         )
+        assertTrue(
+            publishText.contains(
+                "if [[ ! \"\${TRAMAI_VERSION_RESOLVED}\" =~ -SNAPSHOT$ ]]",
+            ) &&
+                !publishText.contains(
+                    "if [[ \"\${GITHUB_REF_TYPE}\" == \"tag\" ]]; then\n            IS_RELEASE=\"true\"",
+                ),
+            "tagged snapshot versions must not be classified as releases",
+        )
+        val inputCheck = publishText.indexOf("- name: Verify remote publish inputs")
+        val credentialCheck = publishText.indexOf("- name: Validate Central publishing credentials")
+        val signingCheckStep = publishText.indexOf("- name: Verify signing key is published to supported keyservers")
+        val buildCheck = publishText.indexOf("- name: Verify build (local-dry-run)")
+        val sonarCheck = publishText.indexOf("- name: Run SonarQube analysis")
+        assertTrue(
+            inputCheck >= 0 && credentialCheck > inputCheck && signingCheckStep > credentialCheck &&
+                buildCheck > signingCheckStep && sonarCheck > signingCheckStep,
+            "release preflight checks must precede build and Sonar verification",
+        )
+        assertTrue(
+            publishText.contains(
+                "/manual/search/repositories?ip=any&profile_id=\${TRAMAI_CENTRAL_NAMESPACE}",
+            ) &&
+                publishText.contains(
+                    "/manual/upload/defaultRepository/\${TRAMAI_CENTRAL_NAMESPACE}?publishing_type=user_managed",
+                ),
+            "credential preflight must use the read-only search endpoint and preserve the staging upload API",
+        )
+
+        assertReleasePreflightContract(publishText)
+        assertLocalDryRunSkipsRemotePreflight(publishText)
+        assertMockedCentralResponses(publishText)
     }
 
     @Test
