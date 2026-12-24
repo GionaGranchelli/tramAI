@@ -86,6 +86,8 @@ class MutationProbeInitScriptTest {
 
         assertMutationInvocationIsNonParallel(plugin)
         assertMutationInvocationIsNonParallel(probe)
+        val pluginInvocation = plugin.substringBefore("\"canonicalMutationProbe\"").substringAfterLast("listOf(")
+        assertFalse(pluginInvocation.contains("\"--rerun-tasks\""))
     }
 
     private fun assertMutationInvocationIsNonParallel(source: String) {

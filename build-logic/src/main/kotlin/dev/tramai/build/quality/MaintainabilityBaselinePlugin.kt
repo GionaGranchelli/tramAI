@@ -1577,7 +1577,6 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
             runNestedGradle(
                 request.project,
                 listOf(
-                    "--rerun-tasks",
                     "--no-parallel",
                     "--init-script",
                     initScript.absolutePath,
