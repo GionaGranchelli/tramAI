@@ -1,5 +1,7 @@
 # API Stability
 
+> **Historical `0.3.x` reference.** For TramAI's current pre-`1.0` versioning, `0.7.x` → `0.8.0` additive compatibility rules, and stability boundaries, see the authoritative [Incremental Release, Versioning, and Compatibility Policy](./release-compatibility-policy.md) and [`config/quality/module-catalog.yml`](../../config/quality/module-catalog.yml).
+
 This page defines the public API stability expectations for Tramai `0.3.x`.
 
 ## Stability Policy For `0.3.x`

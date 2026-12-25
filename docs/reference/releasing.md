@@ -2,7 +2,7 @@
 
 This page is the maintainer runbook for cutting current Tramai releases.
 
-It complements the historical release notes and validation pages under `docs/reference/`.
+For pre-`1.0` incremental versioning rules (`0.7.x` → `0.8.0`), compatibility guarantees, and the eight-step release lifecycle, see the [Incremental Release, Versioning, and Compatibility Policy](./release-compatibility-policy.md). It complements the historical release notes and validation pages under `docs/reference/`.
 
 ## Preconditions
 

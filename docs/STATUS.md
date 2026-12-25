@@ -118,7 +118,13 @@ Summary:
 
 ## Current Development Train
 
-The published **TramAI 0.7.0** release is tagged `v0.7.0`. The `release/0.7.0` branch preserves its maintenance lineage; `master` carries the ongoing development line. The 0.8.0 roadmap is a candidate plan, not a committed release scope.
+The published **TramAI 0.7.0** release is tagged `v0.7.0` (commit `fe577ef8ec60f7fc0d4fb7f782aa2102b33b2c5e`). The `master` branch carries the active `0.7.1-SNAPSHOT` development line for the approved incremental **`0.7.1`–`0.7.7` → `0.8.0`** Governance DX & Intelligence programme:
+
+- **Incremental release policy:** Pre-`1.0` `0.7.x` releases may deliver additive, independently valuable capabilities while preserving supported consumer compatibility. See [`docs/reference/release-compatibility-policy.md`](reference/release-compatibility-policy.md).
+- **Active release (`0.7.1`):** Release Continuity & Policy as Code Preview — tracked in [`docs/roadmap/releases/0.7.1/RELEASE-SCOPE.md`](roadmap/releases/0.7.1/RELEASE-SCOPE.md) and [`EXECUTION-BOARD.md`](roadmap/releases/0.7.1/EXECUTION-BOARD.md).
+- **Policy as Code status:** PAC-0 through PAC-4 are complete on `master` (`tramai-policy` qualified standalone; `tramai-policy-runtime` experimental provider-input adapter). Both modules remain **internal-only** and excluded from publication and `tramai-bom` pending `R071-06` qualification and explicit owner authorization in `R071-07`.
+- **Studio 3.0 (`tramai-dashboard`):** Remains an internal-only module and is not a published Maven artifact.
+- **CLEAN optimization campaign:** Closed (`CLEAN-02K` concluded STOP for further compiler-warning optimization; no `CLEAN-02L` campaign).
 
 ### Historical 0.6.0 baseline
 
