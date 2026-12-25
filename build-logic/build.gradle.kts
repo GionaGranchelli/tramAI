@@ -114,6 +114,14 @@ tasks.test {
     useJUnitPlatform {
         excludeTags("integration")
     }
+    // ReleaseVerificationPluginTest reads these repository-root contracts directly.
+    val repositoryRoot = rootProject.projectDir.parentFile
+    inputs.file(repositoryRoot.resolve("build.gradle.kts"))
+        .withPropertyName("repositoryRootBuildScript")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(repositoryRoot.resolve(".github/workflows/publish.yml"))
+        .withPropertyName("publishWorkflow")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // CrossModuleCoverageTest copies fixture jars from this explicit set.
     // Declare them as task inputs (not just doFirst-resolved side state) so
     // up-to-date checks and build-cache keys track the jar CONTENTS, not the
