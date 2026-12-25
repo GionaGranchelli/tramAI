@@ -37,6 +37,14 @@ private val compilerWarningsProbeBuildScript =
                 val sourceSets = module.extensions.getByType(SourceSetContainer::class.java)
                 sourceSets.getByName("main").compileClasspath.files
             }.map { it.canonicalFile }.toSet()
+            val unrelatedMarker = rootProject.project(":unrelated")
+                .file("unrelated-classpath-marker").canonicalFile
+            val markerExpected = ":unrelated" in expectedModulePaths
+            check(actualClasspath.contains(unrelatedMarker) == markerExpected) {
+                "unrelated-only classpath marker did not follow selection: " +
+                    "expectedSelected=${'$'}markerExpected marker=${'$'}unrelatedMarker " +
+                    "actual=${'$'}actualClasspath"
+            }
             check(actualClasspath.containsAll(expectedClasspath)) {
                 "verifyCompilerWarnings classpath omitted selected module inputs: " +
                     "expected=${'$'}expectedClasspath actual=${'$'}actualClasspath"
@@ -62,6 +70,7 @@ private val compilerWarningsProbeBuildScript =
             println("EXECUTION_SELECTED=" + executedUnits.sorted().joinToString(","))
             println("TASK_GRAPH=" + taskPaths.sorted().joinToString(","))
             println("CLASSPATH=" + actualClasspath.sortedBy { it.path }.joinToString(","))
+            println("UNRELATED_MARKER=" + actualClasspath.contains(unrelatedMarker))
         }
     }
     """.trimIndent()
@@ -352,13 +361,14 @@ class CompilerWarningsWiringTest : StaticAnalysisContractTestBase() {
             "consumer/src/main/kotlin/Consumer.kt",
             "package fixture\nclass Consumer(val core: Core, val label: String)\n",
         )
-        commitFixture(dir, "consumer source change")
+        commitFixture(dir, "consumer source change", "consumer/src/main/kotlin/Consumer.kt")
 
         val moduleOnly =
             runCompilerWarningProbe(dir, base, "consumer/src/main/kotlin/Consumer.kt", ":consumer")
         assertTrue(moduleOnly.contains("TASK_INPUT_COVERAGE_OK::consumer"), moduleOnly)
         assertTrue(moduleOnly.contains("EXECUTION_SELECTED=consumer-main"), moduleOnly)
         assertTrue(!moduleOnly.contains(":unrelated:compileKotlin"), moduleOnly)
+        assertTrue(moduleOnly.contains("UNRELATED_MARKER=false"), moduleOnly)
 
         writeFixtureFile(
             dir,
@@ -370,7 +380,7 @@ class CompilerWarningsWiringTest : StaticAnalysisContractTestBase() {
             }
             """.trimIndent(),
         )
-        commitFixture(dir, "format warning baseline")
+        commitFixture(dir, "format warning baseline", "config/warnings/baseline.json")
         val combined =
             runCompilerWarningProbe(
                 dir,
@@ -384,6 +394,7 @@ class CompilerWarningsWiringTest : StaticAnalysisContractTestBase() {
             combined,
         )
         assertTrue(combined.contains(":unrelated:compileKotlin"), combined)
+        assertTrue(combined.contains("UNRELATED_MARKER=true"), combined)
     }
 
     private fun writeCompilerWarningsFixture(dir: File) {
@@ -403,7 +414,15 @@ class CompilerWarningsWiringTest : StaticAnalysisContractTestBase() {
             "consumer/build.gradle.kts",
             "dependencies { implementation(project(\":core\")) }",
         )
-        writeFixtureFile(dir, "unrelated/build.gradle.kts", "")
+        writeFixtureFile(
+            dir,
+            "unrelated/build.gradle.kts",
+            "dependencies { compileOnly(files(\"unrelated-classpath-marker\")) }",
+        )
+        File(dir, "unrelated/unrelated-classpath-marker").apply {
+            mkdirs()
+            resolve("marker.txt").writeText("classpath marker")
+        }
         writeFixtureFile(dir, "core/src/main/kotlin/Core.kt", "package fixture\nclass Core\n")
         writeFixtureFile(
             dir,
@@ -430,8 +449,9 @@ class CompilerWarningsWiringTest : StaticAnalysisContractTestBase() {
     private fun commitFixture(
         dir: File,
         message: String,
+        vararg paths: String,
     ) {
-        git(dir, "add", ".")
+        git(dir, "add", "--", *paths)
         git(dir, "commit", "--quiet", "-m", message)
     }
 
@@ -441,19 +461,22 @@ class CompilerWarningsWiringTest : StaticAnalysisContractTestBase() {
         delta: String,
         expectedModules: String,
     ): String =
-        GradleRunner
-            .create()
-            .withProjectDir(dir)
-            .withGradleVersion("9.0.0")
-            .withPluginClasspath()
-            .withArguments(
-                "inspectCompilerWarningsInputs",
-                "--no-build-cache",
-                "-PtramaiCompilerWarningsBaseRef=$base",
-                "-PtramaiCompilerWarningsDelta=$delta",
-                "-PexpectedCompilerWarningModules=$expectedModules",
-            ).build()
-            .output
+        run {
+            File(dir, "build/reports/compiler-warnings/kotlinc-out").deleteRecursively()
+            GradleRunner
+                .create()
+                .withProjectDir(dir)
+                .withGradleVersion("9.0.0")
+                .withPluginClasspath()
+                .withArguments(
+                    "inspectCompilerWarningsInputs",
+                    "--no-build-cache",
+                    "-PtramaiCompilerWarningsBaseRef=$base",
+                    "-PtramaiCompilerWarningsDelta=$delta",
+                    "-PexpectedCompilerWarningModules=$expectedModules",
+                ).build()
+                .output
+        }
 
     private fun writeFixtureFile(
         root: File,
