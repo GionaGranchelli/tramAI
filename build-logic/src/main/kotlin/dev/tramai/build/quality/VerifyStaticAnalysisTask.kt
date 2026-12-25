@@ -110,6 +110,7 @@ abstract class VerifyStaticAnalysisTask : DefaultTask() {
         val detektHtml = File(reportDir, "detekt.html")
         val args =
             mutableListOf(
+                "--parallel",
                 "--input",
                 inputDirs.joinToString(","),
                 "--config",
