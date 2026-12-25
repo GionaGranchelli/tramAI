@@ -151,10 +151,10 @@ internal fun compileTaskModulePaths(
     baselineChanged: Boolean,
     allModulePaths: Set<String>,
 ): Set<String> =
-    when {
-        impact is CompilerWarningsImpact.None && !baselineChanged -> emptySet()
-        impact is CompilerWarningsImpact.Modules -> resolveVerifyModules(impact, false, allModulePaths)
-        else -> allModulePaths
+    if (impact is CompilerWarningsImpact.None && !baselineChanged) {
+        emptySet()
+    } else {
+        resolveVerifyModules(impact, baselineChanged, allModulePaths)
     }
 
 /**

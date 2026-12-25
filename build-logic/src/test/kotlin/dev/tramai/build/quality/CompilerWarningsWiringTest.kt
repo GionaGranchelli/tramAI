@@ -1,9 +1,70 @@
 package dev.tramai.build.quality
 
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.testkit.runner.GradleRunner
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+
+private val compilerWarningsProbeBuildScript =
+    """
+    import org.gradle.api.file.ConfigurableFileCollection
+    import org.gradle.api.file.DirectoryProperty
+    import org.gradle.api.tasks.SourceSetContainer
+
+    plugins {
+        id("org.jetbrains.kotlin.jvm") version "2.3.0" apply false
+        id("tramai.compiler-warnings")
+    }
+    subprojects { apply(plugin = "org.jetbrains.kotlin.jvm") }
+    allprojects { repositories { mavenCentral() } }
+
+    tasks.register("inspectCompilerWarningsInputs") {
+        dependsOn("verifyCompilerWarnings")
+        val expectedModules = providers.gradleProperty("expectedCompilerWarningModules")
+        doLast {
+            val expectedModulePaths = expectedModules.get().split(",")
+            val verify = tasks.named("verifyCompilerWarnings").get()
+            val verifyClasspath = verify.javaClass
+                .getMethod("getCompileClasspath")
+                .invoke(verify) as ConfigurableFileCollection
+            val actualClasspath = verifyClasspath.files.map { it.canonicalFile }.toSet()
+            val expectedClasspath = expectedModulePaths.flatMap { modulePath ->
+                val module = rootProject.project(modulePath)
+                val sourceSets = module.extensions.getByType(SourceSetContainer::class.java)
+                sourceSets.getByName("main").compileClasspath.files
+            }.map { it.canonicalFile }.toSet()
+            check(actualClasspath.containsAll(expectedClasspath)) {
+                "verifyCompilerWarnings classpath omitted selected module inputs: " +
+                    "expected=${'$'}expectedClasspath actual=${'$'}actualClasspath"
+            }
+            val taskPaths = gradle.taskGraph.allTasks.map { it.path }.toSet()
+            check(expectedModulePaths.all { "${'$'}it:compileKotlin" in taskPaths }) {
+                "verifyCompilerWarnings prerequisites omitted selected modules: " +
+                    "expected=${'$'}expectedModulePaths actual=${'$'}taskPaths"
+            }
+            val reportsDir = verify.javaClass
+                .getMethod("getReportsDir")
+                .invoke(verify) as DirectoryProperty
+            val executedUnits = reportsDir.get().asFile.resolve("kotlinc-out")
+                .listFiles().orEmpty().map { it.name }.toSet()
+            val expectedUnits = expectedModulePaths.map {
+                it.removePrefix(":").replace(':', '_') + "-main"
+            }.toSet()
+            check(executedUnits == expectedUnits) {
+                "execution-selected units differ from expected: " +
+                    "expected=${'$'}expectedUnits actual=${'$'}executedUnits"
+            }
+            println("TASK_INPUT_COVERAGE_OK:" + expectedModulePaths.joinToString(","))
+            println("EXECUTION_SELECTED=" + executedUnits.sorted().joinToString(","))
+            println("TASK_GRAPH=" + taskPaths.sorted().joinToString(","))
+            println("CLASSPATH=" + actualClasspath.sortedBy { it.path }.joinToString(","))
+        }
+    }
+    """.trimIndent()
 
 /**
  * 10.1c C-series wiring contract (review round): `check`/`verifyPr` own the
@@ -11,6 +72,9 @@ import kotlin.test.assertTrue
  * compile happens.
  */
 class CompilerWarningsWiringTest : StaticAnalysisContractTestBase() {
+    @TempDir
+    lateinit var fixtureDir: File
+
     @Test
     fun `c9 check owns compiler gate`() {
         val run = gradleUntil(":verifyCompilerWarnings", "--no-build-cache", "check", "--dry-run")
@@ -259,24 +323,147 @@ class CompilerWarningsWiringTest : StaticAnalysisContractTestBase() {
 
     @Test
     fun `modules impact wires the affected closure only`() {
-        val known = setOf(":tramai-core", ":tramai-engine", ":tramai-server")
-        assertEquals(
-            setOf(":tramai-core", ":tramai-engine"),
-            compileTaskModulePaths(
-                CompilerWarningsImpact.Modules(setOf(":tramai-core", ":tramai-engine")),
-                false,
-                known,
-            ),
+        assertCompilerWarningTaskInputs()
+
+        val known = setOf(":tramai-core", ":tramai-engine", ":tramai-structured", ":tramai-server")
+        val affectedClosure = setOf(":tramai-core", ":tramai-engine", ":tramai-structured")
+        val cases =
+            listOf(
+                Triple(CompilerWarningsImpact.None, false, emptySet()),
+                Triple(CompilerWarningsImpact.None, true, known),
+                Triple(CompilerWarningsImpact.Modules(affectedClosure), false, affectedClosure),
+                Triple(CompilerWarningsImpact.Modules(affectedClosure), true, known),
+                Triple(CompilerWarningsImpact.Full, false, known),
+                Triple(CompilerWarningsImpact.Full, true, known),
+                Triple(CompilerWarningsImpact.Modules(setOf(":phantom")), false, known),
+                Triple(CompilerWarningsImpact.Modules(emptySet()), false, known),
+            )
+        cases.forEach { (impact, baselineChanged, expected) ->
+            assertEquals(expected, compileTaskModulePaths(impact, baselineChanged, known))
+        }
+    }
+
+    private fun assertCompilerWarningTaskInputs() {
+        val dir = File(fixtureDir, "compiler-warnings-wiring").apply { mkdirs() }
+        writeCompilerWarningsFixture(dir)
+        val base = commitFixtureBase(dir)
+        writeFixtureFile(
+            dir,
+            "consumer/src/main/kotlin/Consumer.kt",
+            "package fixture\nclass Consumer(val core: Core, val label: String)\n",
         )
-        // Unknown/empty selections fall back to the full graph (never vacuous).
-        assertEquals(
-            known,
-            compileTaskModulePaths(CompilerWarningsImpact.Modules(setOf(":phantom")), false, known),
+        commitFixture(dir, "consumer source change")
+
+        val moduleOnly =
+            runCompilerWarningProbe(dir, base, "consumer/src/main/kotlin/Consumer.kt", ":consumer")
+        assertTrue(moduleOnly.contains("TASK_INPUT_COVERAGE_OK::consumer"), moduleOnly)
+        assertTrue(moduleOnly.contains("EXECUTION_SELECTED=consumer-main"), moduleOnly)
+        assertTrue(!moduleOnly.contains(":unrelated:compileKotlin"), moduleOnly)
+
+        writeFixtureFile(
+            dir,
+            "config/warnings/baseline.json",
+            """
+            {
+              "schemaVersion": 2,
+              "entries": []
+            }
+            """.trimIndent(),
         )
-        assertEquals(
-            known,
-            compileTaskModulePaths(CompilerWarningsImpact.Modules(emptySet()), false, known),
+        commitFixture(dir, "format warning baseline")
+        val combined =
+            runCompilerWarningProbe(
+                dir,
+                base,
+                "consumer/src/main/kotlin/Consumer.kt\nconfig/warnings/baseline.json",
+                ":core,:consumer,:unrelated",
+            )
+        assertTrue(combined.contains("TASK_INPUT_COVERAGE_OK::core,:consumer,:unrelated"), combined)
+        assertTrue(
+            combined.contains("EXECUTION_SELECTED=consumer-main,core-main,unrelated-main"),
+            combined,
         )
+        assertTrue(combined.contains(":unrelated:compileKotlin"), combined)
+    }
+
+    private fun writeCompilerWarningsFixture(dir: File) {
+        writeFixtureFile(
+            dir,
+            "settings.gradle.kts",
+            """
+            pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }
+            rootProject.name = "compiler-warnings-wiring"
+            include(":core", ":consumer", ":unrelated")
+            """.trimIndent(),
+        )
+        writeFixtureFile(dir, "build.gradle.kts", compilerWarningsProbeBuildScript)
+        writeFixtureFile(dir, "core/build.gradle.kts", "")
+        writeFixtureFile(
+            dir,
+            "consumer/build.gradle.kts",
+            "dependencies { implementation(project(\":core\")) }",
+        )
+        writeFixtureFile(dir, "unrelated/build.gradle.kts", "")
+        writeFixtureFile(dir, "core/src/main/kotlin/Core.kt", "package fixture\nclass Core\n")
+        writeFixtureFile(
+            dir,
+            "consumer/src/main/kotlin/Consumer.kt",
+            "package fixture\nclass Consumer(val core: Core)\n",
+        )
+        writeFixtureFile(dir, "unrelated/src/main/kotlin/Unrelated.kt", "package fixture\nclass Unrelated\n")
+        writeFixtureFile(
+            dir,
+            "config/warnings/baseline.json",
+            "{\"schemaVersion\":2,\"entries\":[]}\n",
+        )
+    }
+
+    private fun commitFixtureBase(dir: File): String {
+        git(dir, "init", "--quiet")
+        git(dir, "config", "user.name", "TramAI Test")
+        git(dir, "config", "user.email", "tramai-test@invalid")
+        git(dir, "add", ".")
+        git(dir, "commit", "--quiet", "-m", "base")
+        return git(dir, "rev-parse", "HEAD").trim()
+    }
+
+    private fun commitFixture(
+        dir: File,
+        message: String,
+    ) {
+        git(dir, "add", ".")
+        git(dir, "commit", "--quiet", "-m", message)
+    }
+
+    private fun runCompilerWarningProbe(
+        dir: File,
+        base: String,
+        delta: String,
+        expectedModules: String,
+    ): String =
+        GradleRunner
+            .create()
+            .withProjectDir(dir)
+            .withGradleVersion("9.0.0")
+            .withPluginClasspath()
+            .withArguments(
+                "inspectCompilerWarningsInputs",
+                "--no-build-cache",
+                "-PtramaiCompilerWarningsBaseRef=$base",
+                "-PtramaiCompilerWarningsDelta=$delta",
+                "-PexpectedCompilerWarningModules=$expectedModules",
+            ).build()
+            .output
+
+    private fun writeFixtureFile(
+        root: File,
+        relativePath: String,
+        contents: String,
+    ) {
+        File(root, relativePath).apply {
+            parentFile.mkdirs()
+            writeText(contents)
+        }
     }
 
     @Test
