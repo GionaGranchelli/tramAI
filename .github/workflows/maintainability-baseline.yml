@@ -122,9 +122,9 @@ jobs:
   # context-equivalence case is split into three single-scenario tests (1 removed, 3 added).
   # MERGED: master's 264 scanner tests + the epic's ApiStabilityPolicyTest (24) and nine other
   # lane additions = 297, measured through this lane's own 20 filters after merging master in.
-  # RC4d/RC5 reconciliation: release-sovereign updated to 197 (matching master: +3 TramaiTestFixturesPublicationTest,
+  # RC4d/RC5 reconciliation: release-sovereign updated to 198 (matching master: +3 TramaiTestFixturesPublicationTest,
   # +13 PublishedFixtureLeakVerifierTest, +2 TramaiDocsGuardsPluginTest) and policy-maintainability to 448.
-  # Counts: 8 + 71 + 75 + 25 (quality) + 197 + 448 + 297 = 1121.
+  # Counts: 8 + 71 + 75 + 25 (quality) + 198 + 448 + 297 = 1122.
   build-logic-tests:
     name: build-logic (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -159,7 +159,8 @@ jobs:
               --tests 'dev.tramai.build.publishing.*'
               --tests 'dev.tramai.build.docs.*'
               --tests 'dev.tramai.build.conventions.*'
-            expected: 197
+              --tests 'dev.tramai.build.quality.BuildLogicTestInputInvalidationTest'
+            expected: 198
           - name: policy-maintainability
             test-filter: >-
               --tests 'dev.tramai.build.quality.ChangePolicy*Test'
@@ -235,11 +236,19 @@ jobs:
           ./gradlew :build-logic:test ${{ matrix.test-filter }} --no-daemon
           python3 - <<'EOF'
           import glob, re
+          import xml.etree.ElementTree as ET
           total = 0
-          for f in glob.glob('build-logic/build/test-results/test/TEST-*.xml'):
+          reports = glob.glob('build-logic/build/test-results/test/TEST-*.xml')
+          for f in reports:
               m = re.search(r'tests="(\d+)"', open(f).read())
               total += int(m.group(1)) if m else 0
           assert total == ${{ matrix.expected }}, f'expected exactly ${{ matrix.expected }} ${{ matrix.name }} build-logic tests, discovered {total}'
+          if '${{ matrix.name }}' == 'release-sovereign':
+              regression = next((f for f in reports if f.endswith('TEST-dev.tramai.build.quality.BuildLogicTestInputInvalidationTest.xml')), None)
+              assert regression, 'incremental input regression test was not discovered'
+              result = ET.parse(regression).getroot()
+              assert int(result.attrib['tests']) == 1, f'expected one incremental input regression test, discovered {result.attrib["tests"]}'
+              print(f'incremental input regression: {result.attrib["tests"]} test, {result.attrib["time"]} seconds')
           EOF
 
       - name: Upload test reports on failure
