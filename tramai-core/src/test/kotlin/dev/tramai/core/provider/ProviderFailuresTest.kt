@@ -172,13 +172,28 @@ class ProviderFailuresTest {
     }
 
     @Test
+    fun `read error body preview rejects negative byte limit`() {
+        val input = CountingInputStream("abc".toByteArray())
+
+        assertFailsWith<IllegalArgumentException> {
+            readErrorBodyPreview(input, limitBytes = -1)
+        }
+        assertThat(input.bytesRead).isZero()
+    }
+
+    @Test
     fun `read error body preview distinguishes exact limit from one byte over`() {
-        val exact = readErrorBodyPreview(ByteArrayInputStream(ByteArray(PROVIDER_ERROR_BODY_LIMIT_BYTES) { 'a'.code.toByte() }))
-        val over = readErrorBodyPreview(ByteArrayInputStream(ByteArray(PROVIDER_ERROR_BODY_LIMIT_BYTES + 1) { 'b'.code.toByte() }))
+        val exactPayload = "a".repeat(PROVIDER_ERROR_BODY_LIMIT_BYTES)
+        val overPayload = "b".repeat(PROVIDER_ERROR_BODY_LIMIT_BYTES + 1)
+
+        val exact = readErrorBodyPreview(ByteArrayInputStream(exactPayload.toByteArray()))
+        val over = readErrorBodyPreview(ByteArrayInputStream(overPayload.toByteArray()))
 
         assertThat(exact.truncated).isFalse()
+        assertThat(exact.text).isEqualTo(exactPayload)
         assertThat(exact.text.toByteArray()).hasSize(PROVIDER_ERROR_BODY_LIMIT_BYTES)
         assertThat(over.truncated).isTrue()
+        assertThat(over.text).isEqualTo("b".repeat(PROVIDER_ERROR_BODY_LIMIT_BYTES))
         assertThat(over.text.toByteArray()).hasSize(PROVIDER_ERROR_BODY_LIMIT_BYTES)
     }
 
@@ -535,23 +550,74 @@ class ProviderFailuresTest {
 
     @Test
     fun `read error body preview accepts a zero byte limit`() {
-        val preview = readErrorBodyPreview(ByteArrayInputStream("abc".toByteArray()), limitBytes = 0)
+        val nonEmpty = CountingInputStream("abc".toByteArray())
+        val preview = readErrorBodyPreview(nonEmpty, limitBytes = 0)
 
         assertThat(preview.text).isEmpty()
         assertThat(preview.truncated).isTrue()
+        assertThat(nonEmpty.bytesRead).isEqualTo(1)
+        assertThat(nonEmpty.closed).isTrue()
+
+        val empty = CountingInputStream(ByteArray(0))
+        val emptyPreview = readErrorBodyPreview(empty, limitBytes = 0)
+
+        assertThat(emptyPreview.text).isEmpty()
+        assertThat(emptyPreview.truncated).isFalse()
+        assertThat(empty.bytesRead).isZero()
+        assertThat(empty.closed).isTrue()
     }
 
     @Test
     fun `read error body preview trims a multibyte character split by the byte cap`() {
         // (LIMIT-1) ASCII bytes then one euro sign: the cap cuts inside the
         // multibyte character, so naive UTF-8 decoding would overshoot the byte
-        // limit and the trim loop must pull it back under.
-        val input = "a".repeat(PROVIDER_ERROR_BODY_LIMIT_BYTES - 1) + "€"
+        // limit and the trim loop must pull it back under while retaining the prefix.
+        val prefix = "a".repeat(PROVIDER_ERROR_BODY_LIMIT_BYTES - 1)
+        val input = prefix + "€"
 
         val preview = readErrorBodyPreview(ByteArrayInputStream(input.toByteArray()))
 
         assertThat(preview.truncated).isTrue()
+        assertThat(preview.text).isEqualTo(prefix)
         assertThat(preview.text.toByteArray()).hasSizeLessThanOrEqualTo(PROVIDER_ERROR_BODY_LIMIT_BYTES)
+    }
+
+    @Test
+    fun `read error body preview trims to empty when split multibyte exceeds positive limit`() {
+        // A 3-byte UTF-8 character truncated to 1 byte decodes to U+FFFD (3 UTF-8 bytes),
+        // which exceeds limitBytes=1 and must trim down to empty text cleanly.
+        val input = CountingInputStream("€".toByteArray(Charsets.UTF_8))
+
+        val preview = readErrorBodyPreview(input, limitBytes = 1)
+
+        assertThat(preview.text).isEmpty()
+        assertThat(preview.truncated).isTrue()
+        assertThat(input.bytesRead).isEqualTo(2)
+        assertThat(input.closed).isTrue()
+    }
+
+    @Test
+    fun `read error body preview closes stream when reading fails`() {
+        val closed = AtomicBoolean(false)
+        val failingStream =
+            object : InputStream() {
+                override fun read(): Int = throw IOException("simulated read failure")
+
+                override fun read(
+                    b: ByteArray,
+                    off: Int,
+                    len: Int,
+                ): Int = throw IOException("simulated bulk read failure")
+
+                override fun close() {
+                    closed.set(true)
+                }
+            }
+
+        assertFailsWith<IOException> {
+            readErrorBodyPreview(failingStream, limitBytes = 16)
+        }
+        assertThat(closed.get()).isTrue()
     }
 
     private class CountingInputStream(
