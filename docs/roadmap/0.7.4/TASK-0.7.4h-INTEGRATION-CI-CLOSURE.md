@@ -8,7 +8,7 @@ Epic 0.7.4. Integration branch `release/0.7.0`.
 |---|---|---|
 | `release/0.7.0` head | `7e628de74d6753be3659f5781b7ca7d98ec7b193` | `git fetch` + `git rev-parse origin/release/0.7.0` |
 | PR #538 (0.7.4g) merged | **yes** — `7e628de7` *is* that merge, and is the branch head | `rev-parse` on the fetched ref |
-| Work tree used | `/home/gionag/tramai-h1`, branch `task/0.7.4h1-publication-boundary` | `git worktree list` |
+| Work tree used | `${HOME}/tramai-h1`, branch `task/0.7.4h1-publication-boundary` | `git worktree list` |
 | Local divergence from base at start | none (branch cut from the exact base) | branch creation from `origin/release/0.7.0` |
 
 Documents read for this phase: root `AGENTS.md`, `build-logic/AGENTS.md`, `.github/AGENTS.md`, the 0.7.4g task

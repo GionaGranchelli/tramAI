@@ -22,7 +22,7 @@
 | Committed authority `measuredCommit` | `5856530e0fa4a9538b0828b89d730812f4cc5cac` |
 | Measurement worktree | `/tmp/tramai-071g1a-audit` (detached `git worktree` at the exact Epic head, tree clean at start of each campaign) |
 | OS | Linux `7.0.0-31-generic` x86_64 (host `gionag-ThinkStation-P620`) |
-| Measurement JVM | `openjdk version "21.0.7"` / Temurin-21.0.7+6-LTS (`/home/gionag/.sdkman/candidates/java/21.0.7-tem`, Gradle daemon JVM) |
+| Measurement JVM | `openjdk version "21.0.7"` / Temurin-21.0.7+6-LTS (`${HOME}/.sdkman/candidates/java/21.0.7-tem`, Gradle daemon JVM) |
 | JVM on `PATH` | `openjdk 25.0.4.1` (`/usr/bin/java`) — **not** used by the measurement; the Gradle daemon ran on 21.0.7 |
 | Gradle | 9.0.0 (wrapper `gradle-9.0.0-bin.zip`) |
 | PIT plugin / engine | 1.19.0 / 1.22.1 (pinned in `MutationProbeInitScript`, re-validated by `MutationPopulationAggregator.validateSemantics`) |
