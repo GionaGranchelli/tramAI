@@ -89,7 +89,10 @@ data class SovereignProfileConfiguration(
                 providerDeployments = authority?.providerDeployments ?: emptyMap(),
                 allowedZonePairs = authority?.allowedZonePairs ?: emptySet(),
             )
-        if (authority != null) routing.minimizationPolicy = authority.minimizationPolicy
+        if (authority != null) {
+            routing.minimizationPolicy = authority.minimizationPolicy
+            routing.minimizers = authority.minimizers.toMap()
+        }
         return PolicyConfiguration.secure().copy(
             allowedTools = allowedTools,
             allowedModels = allowedModels,
