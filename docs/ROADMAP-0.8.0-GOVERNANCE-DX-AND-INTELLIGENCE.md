@@ -57,7 +57,7 @@ No DSL, annotation layer, YAML/configuration format, simulator, debugger, or tes
   - qualify existing PAC-3 (`tramai-policy`) and PAC-4 (`tramai-policy-runtime`) implementation, including public API maturity and accidental Kotlin/JVM surface review (`R071-06`);
   - prepare `tramai-policy` for `preview` publication and `tramai-policy-runtime` for `experimental` publication (`R071-07`, conditional on `R071-06` and explicit owner authorization);
   - deliver a reproducible external-consumer reference example (`R071-08`) while preserving explicit immutable policy installation and existing runtime enforcement authority.
-- **Current status:** PAC-0 through PAC-4 are closed on `master` (see [ADR-022](adr/adr-022-policy-as-code-constraint-library.md) and the [PAC-4 qualification report](design/POLICY-AS-CODE-PAC-4-QUALIFICATION-REPORT.md)). Both `tramai-policy` and `tramai-policy-runtime` remain **internal-only** and excluded from publication and `tramai-bom` until `R071-06` and `R071-07` explicitly authorize publication. Studio 3.0 (`tramai-dashboard`) remains internal-only.
+- **Current status:** PAC-0 through PAC-4 are closed on `master` (see [ADR-022](adr/adr-022-policy-as-code-constraint-library.md) and the [PAC-4 qualification report](design/POLICY-AS-CODE-PAC-4-QUALIFICATION-REPORT.md)). Both `tramai-policy` and `tramai-policy-runtime` remain **internal-only** and excluded from publication and `tramai-bom`; publication is **not** authorized until `R071-06` succeeds and the repository owner grants explicit PAC publication approval for `R071-07`. Studio 3.0 (`tramai-dashboard`) remains internal-only.
 - **Authoritative scope & tasks:** [`docs/roadmap/releases/0.7.1/RELEASE-SCOPE.md`](roadmap/releases/0.7.1/RELEASE-SCOPE.md) and [`EXECUTION-BOARD.md`](roadmap/releases/0.7.1/EXECUTION-BOARD.md).
 
 ### 2.2 `0.7.2` — Governance Facts & Policy Explanations
@@ -140,7 +140,7 @@ No DSL, annotation layer, YAML/configuration format, simulator, debugger, or tes
   - performance, reliability, and release-readiness qualification;
   - signed release publication and external consumer verification.
 - **Discipline:** Avoid deferring major unfinished feature programmes into `0.8.0`.
-- **Final roadmap task (`R080-final`):** **Publish and independently verify TramAI `0.8.0`.**
+- **Final roadmap task (numbered `R080-*` task assigned when the `0.8.0` execution board is opened):** **Publish and independently verify TramAI `0.8.0`.**
 
 ---
 
