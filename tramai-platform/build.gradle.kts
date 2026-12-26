@@ -11,7 +11,7 @@ plugins {
 dependencies {
     api(project(":tramai-orchestration"))
 
-    implementation(project(":tramai-server"))
+    api(project(":tramai-server"))
     implementation(libs.coroutines.core)
     testImplementation(libs.flyway.core)
     implementation(libs.jackson.module.kotlin)

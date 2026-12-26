@@ -79,11 +79,6 @@ forbiddenEdges:
   # Cycle detection is handled programmatically in the verifier, not via YAML rules.
 
 knownAllowedEdges:
-  # Pre-existing published→internal edges — exact module pairs only
-  - fromModule: ":tramai-platform"
-    toModule: ":tramai-server"
-    reason: "Platform -> Server: pre-existing baseline edge in same operations-observability layer"
-
   - fromModule: ":tramai-spring-boot-starter-sovereign-persistence-jdbc"
     toModule: ":tramai-persistence-jdbc"
     reason: "Sovereign persistence JDBC starter -> persistence-jdbc: pre-existing baseline edge for JDBC persistence adapter"
