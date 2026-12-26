@@ -7,7 +7,7 @@
 
 TramAI is a **Kotlin-first JVM runtime for governed AI workflows**, combining typed AI contracts with runtime policy, human approval, controlled model routing, and verifiable execution evidence.
 
-> **TramAI 0.7.0 is the current release.** The 0.7.x line is maintained for bug and security fixes. New feature work is tracked against the [0.8.0 candidate roadmap](docs/ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md). See the [0.7.0 release notes](docs/releases/0.7.0-release-notes.md), [Project Status](docs/STATUS.md), and the canonical [Product Positioning](docs/product/positioning.md).
+> **TramAI 0.7.0 is the current published release.** The `0.7.x` line delivers additive, backward-compatible incremental releases (`0.7.1`–`0.7.7`) progressing toward [TramAI 0.8.0](docs/ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md), starting with [0.7.1](docs/roadmap/releases/0.7.1/RELEASE-SCOPE.md). See the [0.7.0 release notes](docs/releases/0.7.0-release-notes.md), [Release & Compatibility Policy](docs/reference/release-compatibility-policy.md), [Project Status](docs/STATUS.md), and the canonical [Product Positioning](docs/product/positioning.md).
 
 ---
 
@@ -94,7 +94,7 @@ suspend fun main() {
 
 This path requires an `OPENAI_API_KEY`. For Spring Boot, Maven, structured outputs, testing, and provider-specific setup, see the [30-Minute Quickstart](docs/guides/quickstart.md).
 
-> TramAI remains under active development. The 0.7.x line is maintained for bug and security fixes; new feature work is tracked against the 0.8.0 candidate roadmap.
+> TramAI remains under active development. The `0.7.x` incremental release train (`0.7.1`–`0.7.7`) delivers additive capabilities toward `0.8.0` while preserving supported consumer compatibility; see the [Release & Compatibility Policy](docs/reference/release-compatibility-policy.md).
 
 ---
 
@@ -210,7 +210,8 @@ TramAI targets JVM 21+. Building the repository requires a JDK 21 toolchain.
 - [Example Selection Guide](examples/README.md) — choose a demo, integration sample, reference workflow, or verification harness
 - [Product Positioning](docs/product/positioning.md) — canonical positioning, audiences, pillars, claim boundaries
 - [Project Status](docs/STATUS.md) — detailed implementation and maturity tracking
-- [Roadmap](ROADMAP.md) — current 0.7.0–0.10.0 product sequence and authoritative release scopes
+- [Roadmap](ROADMAP.md) — incremental `0.7.1`–`0.7.7` → `0.8.0` programme and `0.7.0`–`0.11.0` product sequence
+- [Release & Compatibility Policy](docs/reference/release-compatibility-policy.md) — pre-`1.0` versioning, compatibility rules, and release lifecycle
 - [Guides](docs/guides/) — quickstart, governed workflows, testing, approval taxonomy
 - [Security Model](docs/security/SECURITY-MODEL.md) — threat model and abuse scenarios
 - [Runtime Evidence](docs/evidence/runtime-evidence-export-model.md) — evidence record shape and export

@@ -72,12 +72,13 @@ Learn more about our decisions in the [**ADR Index**](./adr/README.md).
 *   [**Annotation Reference**](./reference/annotations.md) — `@AiService`, `@Operation`, `@SystemPrompt`.
 *   [**Standalone Builder Reference**](./reference/standalone-builder.md) — Exact `Tramai` builder methods and current behavior.
 *   [**Configuration Reference**](./reference/configuration.md) — Spring Boot properties and Builder settings.
-*   [**API Stability**](./reference/api-stability.md) — Stable vs fast-moving public surface for `0.3.x`.
+*   [**API Stability (Historical `0.3.x`)**](./reference/api-stability.md) — Historical `0.3.x` stability reference.
+*   [**Incremental Release & Compatibility Policy**](./reference/release-compatibility-policy.md) — Current `0.7.x` → `0.8.0` versioning, compatibility guarantees, and release lifecycle.
 *   [**Module Overview**](./architecture/modules.md) — The project's module structure.
 *   [**Limitations**](./reference/limitations.md) — What TramAI is (and isn't) built for.
 *   [**Release Validation**](./reference/release-validation.md) — Current release-validation evidence plus historical notes.
 *   [**0.2.0 Changelog**](./releases/CHANGELOG-0.2.0.md) — Historical release summary for the orchestration/platform expansion milestone.
-*   [**Roadmap**](./roadmap.md) — Our path to 1.0.
+*   [**Roadmap**](./roadmap.md) — Incremental `0.7.1`–`0.7.7` → `0.8.0` programme and `0.7.0`–`0.11.0` product strategy.
 
 ---
 

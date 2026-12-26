@@ -24,8 +24,8 @@ TramAI should progress through distinct product questions rather than attempt to
 
 | Release | Theme | Product question | Authoritative roadmap |
 |---|---|---|---|
-| **0.7.0** | **Governed AI Control Plane** | Can operators see, explain, and control governed AI workloads? | [`ROADMAP-0.7.0-RELEASE-CUT.md`](ROADMAP-0.7.0-RELEASE-CUT.md) |
-| **0.8.0** | **Governance DX & Intelligence** | Can developers define, test, simulate, and reason about governance easily? | [`ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md`](ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md) |
+| **0.7.0** | **Governed AI Control Plane** *(published `v0.7.0`)* | Can operators see, explain, and control governed AI workloads? | [`ROADMAP-0.7.0-RELEASE-CUT.md`](ROADMAP-0.7.0-RELEASE-CUT.md) |
+| **0.7.1 – 0.7.7 → 0.8.0** | **Governance DX & Intelligence** *(incremental programme)* | Can developers define, test, simulate, explain, and reconstruct governance easily? | [`ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md`](ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md) · [`0.7.1` Scope](roadmap/releases/0.7.1/RELEASE-SCOPE.md) |
 | **0.9.0** | **Enterprise Deployment & Security** | Can an enterprise adopt, secure, and operate TramAI without building the surrounding platform layer itself? | [`ROADMAP-0.9.0-ENTERPRISE-DEPLOYMENT-AND-SECURITY.md`](ROADMAP-0.9.0-ENTERPRISE-DEPLOYMENT-AND-SECURITY.md) |
 | **0.10.0** | **Governed Learning & Optimization** | Can TramAI learn from and optimize governed execution without weakening governance? | [`ROADMAP-0.10.0-GOVERNED-LEARNING-AND-OPTIMIZATION.md`](ROADMAP-0.10.0-GOVERNED-LEARNING-AND-OPTIMIZATION.md) |
 | **0.11.0** | **Durable Workflow Composition** | Can governed workflows compose child executions and recover or compensate with explicit durable semantics? | [`ROADMAP-0.11.0-DURABLE-WORKFLOW-COMPOSITION.md`](ROADMAP-0.11.0-DURABLE-WORKFLOW-COMPOSITION.md) |
@@ -108,15 +108,26 @@ Those concerns remain valuable architectural inputs, but they belong to later re
 
 ---
 
-# 3. TramAI 0.8.0 — Governance DX & Intelligence
+# 3. TramAI 0.7.1 – 0.8.0 — Governance DX & Intelligence
 
 ## Release thesis
 
 > **Define governance once. Test it before production. Explain the result everywhere.**
 
-0.8.0 focuses on the developer and governance-authoring experience over the authoritative runtime/control-plane contracts proven in 0.7.
+The `0.8.0` programme focuses on the developer and governance-authoring experience over the authoritative runtime/control-plane contracts proven in `0.7.0`, with **Policy as Code** as the first major product workstream.
 
-See [`ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md`](ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md).
+Capabilities are delivered through seven independently valuable intermediate releases (`0.7.1` through `0.7.7`), with **`0.8.0` serving as the final integration, qualification, and publication milestone**:
+
+- `0.7.1` — Release Continuity & Policy as Code Preview
+- `0.7.2` — Governance Facts & Policy Explanations
+- `0.7.3` — Policy Simulation & Contract Testing
+- `0.7.4` — Workflow Developer Experience
+- `0.7.5` — Structured Semantic Contracts
+- `0.7.6` — Tool Obligations & Approval Lifecycle
+- `0.7.7` — Governance Replay & Cross-Runtime Assurance
+- `0.8.0` — Integrated Governance DX & Intelligence Qualification & Publication
+
+See [`ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md`](ROADMAP-0.8.0-GOVERNANCE-DX-AND-INTELLIGENCE.md) for committed incremental outcomes vs. conditional capabilities (such as `CFG-0001`, `GAP-100`, generalized adapter SDK, and `EffectReversibility` metadata), and [`reference/release-compatibility-policy.md`](reference/release-compatibility-policy.md) for the pre-`1.0` `0.7.x` additive compatibility policy.
 
 ## Candidate scope
 
@@ -363,9 +374,13 @@ Default to the later release when the answer is uncertain.
 
 Release ownership is determined in this order:
 
-1. `LONG-TERM-ROADMAP-0.7-0.11.md` — cross-release sequence;
-2. the release-specific top-level roadmap file — release scope and acceptance boundary;
-3. `design/` notes — supporting architecture, invariants, threat analysis, and implementation ideas.
+1. `ROADMAP.md` — top-level navigation and release overview;
+2. `LONG-TERM-ROADMAP-0.7-0.11.md` — cross-release product strategy;
+3. the programme/release top-level roadmap file (`docs/ROADMAP-*.md`) — outcomes, incremental sequence, and scope boundaries;
+4. version-specific release scopes and execution boards (`docs/roadmap/releases/<version>/`) — actionable release acceptance and `R*` tasks;
+5. `docs/reference/release-compatibility-policy.md` — versioning, pre-`1.0` compatibility rules, and release lifecycle;
+6. `docs/adr/` and `docs/releases/` — accepted architectural decisions and immutable historical release evidence;
+7. `design/` notes — supporting architecture, invariants, threat analysis, and implementation ideas.
 
 Historical version labels inside `design/` notes never override the active release roadmap.
 

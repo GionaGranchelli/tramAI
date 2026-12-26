@@ -1,5 +1,7 @@
 # TramAI 0.7.0 — Execution Board
 
+> **Historical release lineage:** All eight internal sub-epics (`0.7.1`–`0.7.8`) tracked in this directory were delivered inside the published **`0.7.0` (`v0.7.0`)** Maven release. For the subsequent incremental **`0.7.1`–`0.7.7` → `0.8.0`** Maven releases (using `R071-*`–`R080-*` task IDs), see [`docs/roadmap/releases/0.7.1/EXECUTION-BOARD.md`](../releases/0.7.1/EXECUTION-BOARD.md) and [`docs/reference/release-compatibility-policy.md`](../../reference/release-compatibility-policy.md).
+
 > **Release:** 0.7.0 — Governed AI Control Plane
 > **Integration branch:** `release/0.7.0`
 > **Stable branch:** `master`
