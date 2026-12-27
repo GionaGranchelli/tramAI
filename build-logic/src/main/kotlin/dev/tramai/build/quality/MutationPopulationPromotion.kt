@@ -50,6 +50,7 @@ data class MutationPopulationPromotion(
         ): MutationPopulationPromotion? =
             candidate.promotion?.takeIf { promotion ->
                 promotion.promotionBase == base.baseSha &&
+                    promotion.populationDigest !in base.retirements.executedPopulationDigests() &&
                     carriesAdmissions(base, candidate, promotion) &&
                     carriesCertificates(base, candidate, promotion)
             }

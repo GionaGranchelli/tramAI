@@ -874,6 +874,9 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                         // promotion", which is the fail-closed state - M35/M45 then bind every
                         // appearing row to the transition base exactly as before.
                         promotion = MutationPopulationPromotionLoader.load(project.rootDir),
+                        // Retirement authorizations and durable executed/withdrawal history (M48-M55),
+                        // loaded from the candidate tree: absent resolves to NONE, malformed fails closed.
+                        retirements = MutationAuthorityRetirementLoader.load(project.rootDir),
                     )
                 val diagnostics =
                     MutationRatchetVerifier().verify(
@@ -928,6 +931,8 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                 // exactly like the enrollment ledger above, so the candidate side supplies the same
                 // loaded ledger instead of a default.
                 val admissions = MutationPopulationAdmissionLoader.load(project.rootDir)
+                val certificates = MutationAuthorityDigestCertificateLoader.load(project.rootDir)
+                val retirements = MutationAuthorityRetirementLoader.load(project.rootDir)
                 verifyTestQualityDiagnostics(
                     project,
                     "Release mutation",
@@ -940,6 +945,8 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                                 targetFamilies = testQualityConfiguration.mutation.targetFamilies,
                                 enrollments = enrollments,
                                 admissions = admissions,
+                                certificates = certificates,
+                                retirements = retirements,
                             ),
                         candidate =
                             MutationRatchetCandidate(
@@ -948,6 +955,8 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                                 targetFamilies = testQualityConfiguration.mutation.targetFamilies,
                                 enrollments = enrollments,
                                 admissions = admissions,
+                                certificates = certificates,
+                                retirements = retirements,
                             ),
                         executable = MutationPopulationAggregator.canonicalSemantics(),
                     ),

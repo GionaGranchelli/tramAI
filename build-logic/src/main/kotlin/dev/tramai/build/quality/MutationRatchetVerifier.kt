@@ -111,20 +111,10 @@ class MutationRatchetVerifier {
             )
         diagnostics += classificationRatchet(base, candidate)
         diagnostics += MutationEnrollmentCeremony.checks(base, candidate)
-        // A promotion declaration carries already-certified evidence across the release promotion
-        // boundary. Computed once from the same ledgers both ceremonies judge, so the admission and
-        // certificate rules cannot disagree about what was carried. Null means "no promotion".
-        val promotion = MutationPopulationPromotion.carried(base, candidate)
-        diagnostics += MutationPopulationAdmissionCeremony.checks(base, candidate, admissionAuthority, promotion)
-        // Certificate custody (M44-M47), decided on the same facts M34 uses: one production site, so the
-        // lifecycle rules cannot disagree with the admission verdicts about what was consumed.
         diagnostics +=
-            MutationAuthorityDigestCertificateCeremony.checks(
-                base = base.certificates,
-                candidate = candidate.certificates,
-                baseSha = base.baseSha,
-                validConsumptions = admissionAuthority.certifiedConsumptions,
-                promotion = promotion,
+            evaluateCeremonies(
+                RetirementTransitionContext(base, candidate, evolution, evolutionEvidence),
+                admissionAuthority,
             )
         diagnostics +=
             familyAndTargetChecks(
@@ -1101,4 +1091,37 @@ private fun evolutionEvidenceDiagnostics(
         }
     }
     return diagnostics
+}
+
+/**
+ * Evaluates promotion, retirement (M48-M55), admission custody (M35-M39), and certificate
+ * custody (M44-M47) from a single transition-scoped [RetirementAuthority] and promotion fact.
+ */
+private fun evaluateCeremonies(
+    context: RetirementTransitionContext,
+    admissionAuthority: AdmissionAuthority,
+): List<VerificationDiagnostic> {
+    val base = context.base
+    val candidate = context.candidate
+    val promotion = MutationPopulationPromotion.carried(base, candidate)
+    val retirementAuthority = MutationAuthorityRetirementCeremony.evaluate(context)
+    return retirementAuthority.diagnostics +
+        MutationPopulationAdmissionCeremony.checks(
+            base,
+            candidate,
+            admissionAuthority,
+            promotion,
+            retirementAuthority.validExecutions,
+        ) +
+        MutationAuthorityDigestCertificateCeremony.checks(
+            base = base.certificates,
+            candidate = candidate.certificates,
+            baseSha = base.baseSha,
+            custody =
+                CertificateCustodyFacts(
+                    validConsumptions = admissionAuthority.certifiedConsumptions,
+                    promotion = promotion,
+                    validRetirements = retirementAuthority.validExecutions,
+                ),
+        )
 }

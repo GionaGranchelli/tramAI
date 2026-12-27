@@ -75,7 +75,8 @@ object MutationPopulationAdmissionCeremony {
         candidate: MutationRatchetCandidate,
         authority: AdmissionAuthority,
         promotion: MutationPopulationPromotion? = null,
-    ): List<VerificationDiagnostic> = lifecycleChecks(base, candidate, authority, promotion)
+        validRetirements: Set<RetirementExecution.Valid> = emptySet(),
+    ): List<VerificationDiagnostic> = lifecycleChecks(base, candidate, authority, promotion, validRetirements)
 
     /**
      * The verdict for one identity that is present in the candidate population and absent from the
@@ -203,9 +204,10 @@ object MutationPopulationAdmissionCeremony {
         candidate: MutationRatchetCandidate,
         authority: AdmissionAuthority,
         promotion: MutationPopulationPromotion?,
+        validRetirements: Set<RetirementExecution.Valid>,
     ): List<VerificationDiagnostic> {
         val diagnostics = mintChecks(base, candidate, promotion)
-        return diagnostics + consumptionChecks(base, candidate, authority)
+        return diagnostics + consumptionChecks(base, candidate, authority, validRetirements)
     }
 
     /**
@@ -252,6 +254,7 @@ object MutationPopulationAdmissionCeremony {
         base: MutationRatchetAuthority,
         candidate: MutationRatchetCandidate,
         authority: AdmissionAuthority,
+        validRetirements: Set<RetirementExecution.Valid>,
     ): List<VerificationDiagnostic> {
         val diagnostics = mutableListOf<VerificationDiagnostic>()
         val baseAdmissions = base.admissions.byIdentity()
@@ -275,11 +278,11 @@ object MutationPopulationAdmissionCeremony {
                         authority = authority,
                     ) is AdmissionVerdict.Authorized
             if (candidateAdmission == null) {
-                // M37: a retained authorization may only disappear by being consumed. Otherwise a
-                // transition could silently cancel authority that a later transition is entitled to
-                // rely on. An obsolete authorization (its target is already committed, or now killed)
-                // is the exception: cleanup of dead authority is required, not forbidden.
-                if (!consumed && !isObsolete(mutant, basePopulationIds.contains(id))) {
+                // M37: a retained authorization may only disappear by being consumed, by becoming
+                // obsolete (target already committed or killed), or through an independently
+                // base-authorized atomic retirement (M48-M53) proven via [validRetirements].
+                val retired = validRetirements.any { id in it.retiredAdmissionIdentities }
+                if (!consumed && !isObsolete(mutant, basePopulationIds.contains(id)) && !retired) {
                     diagnostics +=
                         VerificationDiagnostic.failure(
                             DiagnosticCode.MUTATION_RATCHET_ADMISSION_INVALID,

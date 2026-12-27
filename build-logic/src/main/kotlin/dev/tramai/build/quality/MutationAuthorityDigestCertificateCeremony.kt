@@ -39,10 +39,27 @@ object MutationAuthorityDigestCertificateCeremony {
         validConsumptions: Set<CertificateConsumption.Valid> = emptySet(),
         promotion: MutationPopulationPromotion? = null,
     ): List<VerificationDiagnostic> =
-        mintChecks(base, candidate, baseSha, promotion) +
+        checks(
+            base = base,
+            candidate = candidate,
+            baseSha = baseSha,
+            custody =
+                CertificateCustodyFacts(
+                    validConsumptions = validConsumptions,
+                    promotion = promotion,
+                ),
+        )
+
+    fun checks(
+        base: MutationAuthorityDigestCertificates,
+        candidate: MutationAuthorityDigestCertificates,
+        baseSha: String,
+        custody: CertificateCustodyFacts,
+    ): List<VerificationDiagnostic> =
+        mintChecks(base, candidate, baseSha, custody.promotion) +
             retentionChecks(base, candidate) +
-            singleUseChecks(base, candidate, validConsumptions) +
-            removalChecks(base, candidate, validConsumptions)
+            singleUseChecks(base, candidate, custody.validConsumptions) +
+            removalChecks(base, candidate, custody.validConsumptions, custody.validRetirements)
 
     /**
      * M45: a newly introduced certificate binds the exact authority base it is proposed against.
@@ -156,12 +173,14 @@ object MutationAuthorityDigestCertificateCeremony {
         base: MutationAuthorityDigestCertificates,
         candidate: MutationAuthorityDigestCertificates,
         validConsumptions: Set<CertificateConsumption.Valid>,
+        validRetirements: Set<RetirementExecution.Valid>,
     ): List<VerificationDiagnostic> {
         val diagnostics = mutableListOf<VerificationDiagnostic>()
         val candidateByFromDigest = candidate.byFromDigest()
         for ((fromDigest, _) in base.byFromDigest()) {
             val consumed = validConsumptions.any { it.fromDigest == fromDigest }
-            if (fromDigest !in candidateByFromDigest && !consumed) {
+            val retired = validRetirements.any { fromDigest in it.retiredCertificateFromDigests }
+            if (fromDigest !in candidateByFromDigest && !consumed && !retired) {
                 diagnostics +=
                     certificateFailure(
                         fromDigest,
@@ -189,3 +208,10 @@ object MutationAuthorityDigestCertificateCeremony {
     /** Prefix length used to identify a digest in diagnostics; the full value stays in findingId. */
     private const val SHORT_HASH_LENGTH = 8
 }
+
+/** Bundles attributed transition custody facts for [MutationAuthorityDigestCertificateCeremony.checks]. */
+data class CertificateCustodyFacts(
+    val validConsumptions: Set<CertificateConsumption.Valid> = emptySet(),
+    val promotion: MutationPopulationPromotion? = null,
+    val validRetirements: Set<RetirementExecution.Valid> = emptySet(),
+)
