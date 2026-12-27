@@ -300,11 +300,12 @@ fun readErrorBodyPreview(
             if (retained == 0) {
                 ""
             } else {
-                var decoded = String(bytes, 0, retained, Charsets.UTF_8)
-                while (decoded.toByteArray(Charsets.UTF_8).size > limitBytes) {
-                    decoded = decoded.dropLast(1)
+                val decoded = String(bytes, 0, retained, Charsets.UTF_8)
+                var end = decoded.length
+                while (end != 0 && decoded.encodeToByteArray(endIndex = end).size > limitBytes) {
+                    end--
                 }
-                decoded
+                decoded.take(end)
             }
         BoundedProviderErrorBody(
             text = text,

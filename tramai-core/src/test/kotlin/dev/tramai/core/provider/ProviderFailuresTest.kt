@@ -597,6 +597,63 @@ class ProviderFailuresTest {
     }
 
     @Test
+    fun `read error body preview preserves single-byte exact fit and empty positive-limit input`() {
+        val exactOne = readErrorBodyPreview(ByteArrayInputStream("a".toByteArray(Charsets.UTF_8)), limitBytes = 1)
+        assertThat(exactOne.text).isEqualTo("a")
+        assertThat(exactOne.truncated).isFalse()
+
+        val truncatedOne = readErrorBodyPreview(ByteArrayInputStream("ab".toByteArray(Charsets.UTF_8)), limitBytes = 1)
+        assertThat(truncatedOne.text).isEqualTo("a")
+        assertThat(truncatedOne.truncated).isTrue()
+
+        val emptyPositive = readErrorBodyPreview(ByteArrayInputStream(ByteArray(0)), limitBytes = 16)
+        assertThat(emptyPositive.text).isEmpty()
+        assertThat(emptyPositive.truncated).isFalse()
+    }
+
+    @Test
+    fun `read error body preview handles exact multibyte, split two-three-four-byte utf8, and malformed sequences`() {
+        val exactMultibyte = "é€😀" // 2 + 3 + 4 = 9 UTF-8 bytes
+        val exactPreview =
+            readErrorBodyPreview(ByteArrayInputStream(exactMultibyte.toByteArray(Charsets.UTF_8)), limitBytes = 9)
+        assertThat(exactPreview.text).isEqualTo(exactMultibyte)
+        assertThat(exactPreview.truncated).isFalse()
+
+        // Split 2-byte char at limit 1 -> U+FFFD (3 bytes) exceeds cap -> trims to empty
+        val splitTwo = readErrorBodyPreview(ByteArrayInputStream("é".toByteArray(Charsets.UTF_8)), limitBytes = 1)
+        assertThat(splitTwo.text).isEmpty()
+        assertThat(splitTwo.truncated).isTrue()
+
+        // Split 3-byte char after ASCII prefix at limit 2 -> "a\uFFFD" (4 bytes > 2) -> trims to "a"
+        val splitThree = readErrorBodyPreview(ByteArrayInputStream("a€".toByteArray(Charsets.UTF_8)), limitBytes = 2)
+        assertThat(splitThree.text).isEqualTo("a")
+        assertThat(splitThree.truncated).isTrue()
+
+        // Split 4-byte char after ASCII prefix:
+        // - at limit 3: "a\uFFFD" (4 bytes > 3) trims to "a"
+        // - at limit 4: "a\uFFFD" (4 bytes <= 4) retains U+FFFD within the byte cap
+        val splitFourTrimmed =
+            readErrorBodyPreview(ByteArrayInputStream("a😀".toByteArray(Charsets.UTF_8)), limitBytes = 3)
+        assertThat(splitFourTrimmed.text).isEqualTo("a")
+        assertThat(splitFourTrimmed.truncated).isTrue()
+
+        val splitFourRetained =
+            readErrorBodyPreview(ByteArrayInputStream("a😀".toByteArray(Charsets.UTF_8)), limitBytes = 4)
+        assertThat(splitFourRetained.text).isEqualTo("a\uFFFD")
+        assertThat(splitFourRetained.text.toByteArray(Charsets.UTF_8)).hasSize(4)
+        assertThat(splitFourRetained.truncated).isTrue()
+
+        // Malformed UTF-8 byte (0x80) decodes to U+FFFD (3 bytes): trimmed at cap 2, retained at cap 3
+        val malformedTrimmed = readErrorBodyPreview(ByteArrayInputStream(byteArrayOf(0x80.toByte())), limitBytes = 2)
+        assertThat(malformedTrimmed.text).isEmpty()
+        assertThat(malformedTrimmed.truncated).isFalse()
+
+        val malformedRetained = readErrorBodyPreview(ByteArrayInputStream(byteArrayOf(0x80.toByte())), limitBytes = 3)
+        assertThat(malformedRetained.text).isEqualTo("\uFFFD")
+        assertThat(malformedRetained.truncated).isFalse()
+    }
+
+    @Test
     fun `read error body preview closes stream when reading fails`() {
         val closed = AtomicBoolean(false)
         val failingStream =
