@@ -8,18 +8,15 @@ import kotlin.test.assertTrue
 /**
  * Real-task authority transport for certificate consumption (Step 3b, T7 first).
  *
- * Per `build-logic/AGENTS.md` the rule-level tests prove semantics; this proves the transport: the
- * **real** committed certificate ledger and the **real** committed admission ledger are loaded
- * through the **real** loaders and fed to the real consumption verifier. Changing either committed
- * file changes this outcome, which is the property a fixture can never establish.
- *
- * This is also the load path P1M reported as unwired: until now nothing loaded the canonical
- * certificate ledger from the repository root.
+ * Historical P1M binding proofs load immutable commit [P1M_MERGE] through
+ * [MutationRatchetAuthorityLoader] so they remain permanent non-skipping evidence even after live
+ * repository authority evolves. A separate test verifies live-tree loader transport directly.
  */
 class CertificateLedgerTransportTest {
     private val repositoryRoot = repositoryRoot()
-    private val certificates = MutationAuthorityDigestCertificateLoader.load(repositoryRoot)
-    private val admissions = MutationPopulationAdmissionLoader.load(repositoryRoot)
+    private val p1mAuthority = MutationRatchetAuthorityLoader.load(repositoryRoot, P1M_MERGE)
+    private val certificates = p1mAuthority.certificates
+    private val admissions = p1mAuthority.admissions
 
     private fun facts(
         certificate: MutationAuthorityDigestCertificate,
@@ -98,6 +95,22 @@ class CertificateLedgerTransportTest {
         )
     }
 
+    @Test
+    fun `live repository certificate, admission, and retirement ledgers load cleanly`() {
+        val liveCertificates = MutationAuthorityDigestCertificateLoader.load(repositoryRoot)
+        val liveAdmissions = MutationPopulationAdmissionLoader.load(repositoryRoot)
+        val liveRetirements = MutationAuthorityRetirementLoader.load(repositoryRoot)
+
+        assertEquals("1", liveCertificates.schemaVersion)
+        assertEquals("1", liveAdmissions.schemaVersion)
+        assertEquals("1", liveRetirements.schemaVersion)
+        for (cert in liveCertificates.certificates) {
+            val expectedSetDigest =
+                MutationAuthorityDigestCertificates.admissionSetDigest(liveAdmissions.admissions.map { it.identity })
+            assertEquals(expectedSetDigest, cert.admissionSetDigest)
+        }
+    }
+
     /**
      * The repository root, found by walking up to the `gradlew` marker (the same idiom
      * `CanonicalProbeFunctionalTest` and the Step-2 loader test use) rather than assuming this test
@@ -112,5 +125,10 @@ class CertificateLedgerTransportTest {
             "no repository root (gradlew marker) found above ${System.getProperty("user.dir")}"
         }
         return candidate
+    }
+
+    private companion object {
+        /** Immutable P1M merge commit carrying the historical 67 admissions and 1 certificate. */
+        const val P1M_MERGE = "9ebe7b4430760ac313874750e7c5ac9bbe56ef1e"
     }
 }

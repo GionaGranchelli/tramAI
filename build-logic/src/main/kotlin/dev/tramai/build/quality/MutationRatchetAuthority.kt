@@ -51,6 +51,26 @@ data class MutationRatchetAuthority(
      * it explicitly, read from the base revision.
      */
     val certificates: MutationAuthorityDigestCertificates = MutationAuthorityDigestCertificates.NONE,
+    /**
+     * Base-side retirement authorizations and durable executed/withdrawal history (R071-04B3B-1,
+     * M48-M55). OPTIONAL authority: a historical base without the ledger resolves to
+     * [MutationAuthorityRetirements.NONE], so no retirement can be executed. A present but malformed
+     * ledger fails closed through [MutationAuthorityRetirementLoader].
+     */
+    val retirements: MutationAuthorityRetirements = MutationAuthorityRetirements.NONE,
+    /**
+     * Base-side historical promotion declaration (if committed on the base revision). Carried here
+     * so isolated retirement transitions (PROPOSE/EXECUTE/WITHDRAW) can distinguish unchanged
+     * inactive historical promotion declarations from newly added, modified, removed, or active
+     * promotions.
+     */
+    val promotion: MutationPopulationPromotion? = null,
+    /**
+     * Base-side historical evolution records (from `config/quality/mutation-evolution.yml` at
+     * [baseSha]). Carried so isolated retirement transitions can permit unchanged historical
+     * records while rejecting additions, removals, or rewrites.
+     */
+    val evolutionRecords: MutationEvolutionRecords = MutationEvolutionRecords("1", emptyList()),
 )
 
 /**
@@ -101,6 +121,13 @@ data class MutationRatchetCandidate(
      * admission and certificate must still bind the transition base, exactly as before.
      */
     val promotion: MutationPopulationPromotion? = null,
+    /**
+     * Candidate retirement ledger (R071-04B3B-1, M48-M55). May propose new retirements (bound to
+     * [MutationRatchetAuthority.baseSha] by M52), retain pending proposals (M54), record audited
+     * withdrawals (M55), or execute a base-authorized retirement into immutable `executed` history
+     * (M48/M50/M51/M53). Never authorizes execution in the same transition that proposes it.
+     */
+    val retirements: MutationAuthorityRetirements = MutationAuthorityRetirements.NONE,
 )
 
 object MutationRatchetAuthorityLoader {
@@ -173,56 +200,40 @@ object MutationRatchetAuthorityLoader {
             val population = readPopulation(baselineFile, baseSha)
             val classifications = MutationClassificationLoader.load(tempDir)
             val configuration = TestQualityConfiguration.load(tempDir)
-            // Enrollment authorizations are OPTIONAL authority: a base that
-            // predates the ledger simply has none, which is the most
-            // restrictive state (no candidate-side classification can be
-            // authorized). A present file is validated by the same loader as
-            // any other authority, so a malformed ledger fails hard.
-            val enrollmentFile = File(qualityDir, "mutation-classification-enrollments.yml")
-            val enrollmentAtBase =
-                runGit(rootDir, listOf("show", "$baseSha:${MutationClassificationEnrollmentLoader.FILE_NAME}"))
-            if (enrollmentAtBase.exitCode == 0) {
-                enrollmentFile.writeText(enrollmentAtBase.output, Charsets.UTF_8)
-            }
-            val enrollments = MutationClassificationEnrollmentLoader.load(tempDir)
-            // Population admissions (M30-M39) are OPTIONAL authority too, loaded the same way: a
-            // base that predates the ledger simply has none, which is the most restrictive state -
-            // no appearing survivor can be admitted, so M06 still rejects every one of them. A
-            // present ledger is validated by its own loader, so a malformed one fails hard instead
-            // of degrading into "no authorizations".
-            val admissionsFile = File(qualityDir, "mutation-population-admissions.yml")
-            val admissionsAtBase =
-                runGit(rootDir, listOf("show", "$baseSha:${MutationPopulationAdmissionLoader.FILE_NAME}"))
-            if (admissionsAtBase.exitCode == 0) {
-                admissionsFile.writeText(admissionsAtBase.output, Charsets.UTF_8)
-            }
-            val admissions = MutationPopulationAdmissionLoader.load(tempDir)
-            // Digest-migration certificates (0.7.1g1P2) are OPTIONAL authority for the same reason: a
-            // base that predates the ledger has none, which is the most restrictive state, since no
-            // certified migration exists and every raw-v1 admission still fails M34. A present ledger
-            // is validated by its own loader, so a malformed one fails hard instead of degrading into
-            // "no certificates".
-            val certificatesFile = File(qualityDir, "mutation-authority-digest-certificates.yml")
-            val certificatesAtBase =
-                runGit(
-                    rootDir,
-                    listOf("show", "$baseSha:${MutationAuthorityDigestCertificateLoader.FILE_NAME}"),
-                )
-            if (certificatesAtBase.exitCode == 0) {
-                certificatesFile.writeText(certificatesAtBase.output, Charsets.UTF_8)
-            }
-            val certificates = MutationAuthorityDigestCertificateLoader.load(tempDir)
+            // Optional ledgers (enrollments, admissions, certificates, retirements): absent at
+            // historical bases resolves to NONE (strictest default); present malformed files fail hard.
+            materializeOptional(rootDir, baseSha, MutationClassificationEnrollmentLoader.FILE_NAME, qualityDir)
+            materializeOptional(rootDir, baseSha, MutationPopulationAdmissionLoader.FILE_NAME, qualityDir)
+            materializeOptional(rootDir, baseSha, MutationAuthorityDigestCertificateLoader.FILE_NAME, qualityDir)
+            materializeOptional(rootDir, baseSha, MutationAuthorityRetirementLoader.FILE_NAME, qualityDir)
+            materializeOptional(rootDir, baseSha, MutationPopulationPromotionLoader.FILE_NAME, qualityDir)
+            materializeOptional(rootDir, baseSha, "config/quality/mutation-evolution.yml", qualityDir)
             return MutationRatchetAuthority(
                 baseSha = baseSha,
                 population = population,
                 classifications = classifications,
                 targetFamilies = configuration.mutation.targetFamilies,
-                enrollments = enrollments,
-                admissions = admissions,
-                certificates = certificates,
+                enrollments = MutationClassificationEnrollmentLoader.load(tempDir),
+                admissions = MutationPopulationAdmissionLoader.load(tempDir),
+                certificates = MutationAuthorityDigestCertificateLoader.load(tempDir),
+                retirements = MutationAuthorityRetirementLoader.load(tempDir),
+                promotion = MutationPopulationPromotionLoader.load(tempDir),
+                evolutionRecords = MutationEvolutionLoader.load(tempDir),
             )
         } finally {
             tempDir.deleteRecursively()
+        }
+    }
+
+    private fun materializeOptional(
+        rootDir: File,
+        baseSha: String,
+        relPath: String,
+        qualityDir: File,
+    ) {
+        val result = runGit(rootDir, listOf("show", "$baseSha:$relPath"))
+        if (result.exitCode == 0) {
+            File(qualityDir, relPath.substringAfterLast('/')).writeText(result.output, Charsets.UTF_8)
         }
     }
 

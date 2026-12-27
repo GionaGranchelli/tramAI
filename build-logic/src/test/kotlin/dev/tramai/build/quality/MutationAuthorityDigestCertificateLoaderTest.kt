@@ -72,15 +72,17 @@ class MutationAuthorityDigestCertificateLoaderTest {
             "sorted identities joined with a newline and a trailing newline, SHA-256",
         )
 
-        val admissions = MutationPopulationAdmissionLoader.load(repositoryRoot()).admissions
-        if (admissions.isNotEmpty()) {
-            assertEquals(67, admissions.size, "the committed P1 authorization set")
-            assertEquals(
-                admissionSetDigest,
-                MutationAuthorityDigestCertificates.admissionSetDigest(admissions.map { it.identity }),
-                "sorted identities joined with a newline and a trailing newline, SHA-256",
-            )
-        }
+        // Pin historical P1 67-identity set digest against immutable P1M_MERGE so this assertion
+        // never silently skips or breaks when live repository authority is later retired or replaced.
+        val p1mAuthority =
+            MutationRatchetAuthorityLoader.load(repositoryRoot(), "9ebe7b4430760ac313874750e7c5ac9bbe56ef1e")
+        val admissions = p1mAuthority.admissions.admissions
+        assertEquals(67, admissions.size, "the historical P1 authorization set at P1M_MERGE")
+        assertEquals(
+            admissionSetDigest,
+            MutationAuthorityDigestCertificates.admissionSetDigest(admissions.map { it.identity }),
+            "sorted identities joined with a newline and a trailing newline, SHA-256",
+        )
     }
 
     @Test

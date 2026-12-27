@@ -6,18 +6,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Real-task custody transport for the certificate lifecycle (Step 3b, M44-M47).
+ * Real-task custody transport for the certificate lifecycle (Step 3b, M44-M47) and single-site
+ * authority invariants.
  *
- * The committed certificate ledger is loaded through the real loader and driven through the
- * certificate ceremony with the facts the verifier itself produces, so these are the real rules over
- * real base authority rather than fixtures. The last case is the one the whole ordering exists for:
- * a certificate may disappear only because a consumption was **independently proven** in the same
- * transition - never because it was absent.
+ * Historical P1M certificate assertions load immutable commit [P1M_MERGE] through
+ * [MutationRatchetAuthorityLoader] so they remain permanent proof of the real P1M artifact even
+ * after live repository authority is later retired or replaced. Separate tests verify live-tree
+ * loader transport and single-production-site wiring.
  */
 class CertificateCustodyTransportTest {
     private val repositoryRoot = repositoryRoot()
-    private val base = MutationAuthorityDigestCertificateLoader.load(repositoryRoot)
-    private val admissions = MutationPopulationAdmissionLoader.load(repositoryRoot)
+    private val p1mAuthority = MutationRatchetAuthorityLoader.load(repositoryRoot, P1M_MERGE)
+    private val base = p1mAuthority.certificates
+    private val admissions = p1mAuthority.admissions
     private val real = base.certificates.single()
 
     private fun checks(
@@ -174,6 +175,37 @@ class CertificateCustodyTransportTest {
             verifier.contains("validConsumptions = admissionAuthority.certifiedConsumptions"),
             "M44/M47 must consume the same local authority M34 was judged on",
         )
+        // Retirement authority (M48-M55) likewise has exactly one production site shared by M37/M47.
+        assertEquals(
+            1,
+            Regex("MutationAuthorityRetirementCeremony\\.evaluate\\(").findAll(verifier).count(),
+            "the transition must produce its retirement authority facts exactly once",
+        )
+        assertEquals(
+            0,
+            Regex("MutationAuthorityRetirementCeremony\\.evaluate\\(").findAll(ceremony).count(),
+            "the admission ceremony must not re-derive retirement authority",
+        )
+        assertTrue(
+            verifier.contains("validRetirements = retirementAuthority.validExecutions"),
+            "M47 must consume the same retirement authority facts M37 was judged on",
+        )
+    }
+
+    @Test
+    fun `live repository ledgers load through the real loaders and remain custody-consistent`() {
+        val liveCertificates = MutationAuthorityDigestCertificateLoader.load(repositoryRoot)
+        val liveAdmissions = MutationPopulationAdmissionLoader.load(repositoryRoot)
+        val liveRetirements = MutationAuthorityRetirementLoader.load(repositoryRoot)
+        val liveCertChecks =
+            MutationAuthorityDigestCertificateCeremony.checks(
+                base = liveCertificates,
+                candidate = liveCertificates,
+                baseSha = P1M_MERGE,
+            )
+        assertTrue(liveCertChecks.isEmpty(), liveCertChecks.joinToString { it.message })
+        assertTrue(liveAdmissions.schemaVersion == "1")
+        assertTrue(liveRetirements.schemaVersion == "1")
     }
 
     private val qualitySource = "build-logic/src/main/kotlin/dev/tramai/build/quality"
@@ -193,5 +225,10 @@ class CertificateCustodyTransportTest {
             "no repository root (gradlew marker) found above ${System.getProperty("user.dir")}"
         }
         return candidate
+    }
+
+    private companion object {
+        /** Immutable P1M merge commit carrying the historical 67 admissions and 1 certificate. */
+        const val P1M_MERGE = "9ebe7b4430760ac313874750e7c5ac9bbe56ef1e"
     }
 }
