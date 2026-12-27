@@ -7,6 +7,9 @@ import dev.tramai.core.model.ModelRequest
 import dev.tramai.core.observation.ProviderFailureDiagnosticEvent
 import dev.tramai.core.observation.ProviderFailureDiagnosticObserver
 import dev.tramai.core.provider.transport.parseRetryAfterMillis
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -15,17 +18,15 @@ import java.net.ConnectException
 import java.net.http.HttpRequest
 import java.net.http.HttpTimeoutException
 import java.time.Duration
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 
 /** Maximum number of provider error-body bytes retained for diagnostics. */
 const val PROVIDER_ERROR_BODY_LIMIT_BYTES = 8 * 1024
 
 /** Applies the normalized Tramai timeout, when present, to a provider HTTP request. */
-fun HttpRequest.Builder.applyTramaiTimeout(request: ModelRequest): HttpRequest.Builder = apply {
-    request.timeoutMillis?.let { timeout(Duration.ofMillis(it)) }
-}
+fun HttpRequest.Builder.applyTramaiTimeout(request: ModelRequest): HttpRequest.Builder =
+    apply {
+        request.timeoutMillis?.let { timeout(Duration.ofMillis(it)) }
+    }
 
 /**
  * Creates a safe provider failure whose [message] is emitted verbatim.
@@ -40,15 +41,16 @@ fun safeProviderFailure(
     statusCode: Int? = null,
     retryable: Boolean = false,
     retryAfterMillis: Long? = null,
-): ProviderException = ProviderException(
-    message = message,
-    statusCode = statusCode,
-    retryable = retryable,
-    retryAfterMillis = retryAfterMillis,
-).apply {
-    failureCode = code
-    safeFactoryTrusted = true
-}
+): ProviderException =
+    ProviderException(
+        message = message,
+        statusCode = statusCode,
+        retryable = retryable,
+        retryAfterMillis = retryAfterMillis,
+    ).apply {
+        failureCode = code
+        safeFactoryTrusted = true
+    }
 
 /**
  * Legacy ABI-compatible HTTP failure factory.
@@ -78,15 +80,16 @@ suspend fun providerHttpFailureObserved(
     bodyTruncated: Boolean = false,
     retryAfterHeader: String? = null,
     observer: ProviderFailureDiagnosticObserver,
-): ProviderException = providerHttpFailureObserved(
-    providerId = providerId,
-    providerAlias = null,
-    statusCode = statusCode,
-    body = body,
-    bodyTruncated = bodyTruncated,
-    retryAfterHeader = retryAfterHeader,
-    observer = observer,
-)
+): ProviderException =
+    providerHttpFailureObserved(
+        providerId = providerId,
+        providerAlias = null,
+        statusCode = statusCode,
+        body = body,
+        bodyTruncated = bodyTruncated,
+        retryAfterHeader = retryAfterHeader,
+        observer = observer,
+    )
 
 /** Observer-aware HTTP factory with a diagnostic-only caller alias. */
 suspend fun providerHttpFailureObserved(
@@ -100,9 +103,10 @@ suspend fun providerHttpFailureObserved(
 ): ProviderException {
     val retryable = isRetryableStatus(statusCode)
     val retryAfterMillis = parseRetryAfterMillis(retryAfterHeader)
-    val bounded = boundedBodyPreview(body).let {
-        if (bodyTruncated) it.copy(truncated = true) else it
-    }
+    val bounded =
+        boundedBodyPreview(body).let {
+            if (bodyTruncated) it.copy(truncated = true) else it
+        }
     deliver(
         observer,
         ProviderFailureDiagnosticEvent(
@@ -142,7 +146,10 @@ fun logProviderHttpFailureDebug(
 
 /** Legacy ABI-compatible transport failure factory without observer delivery. */
 @Suppress("UNUSED_PARAMETER")
-fun providerTransportFailure(providerName: String, error: Throwable): ProviderException {
+fun providerTransportFailure(
+    providerName: String,
+    error: Throwable,
+): ProviderException {
     error.rethrowIfCancellation()
     if (error is ProviderException && error.safeFactoryTrusted) return error
     return sanitizeTransportFailure(error)
@@ -153,12 +160,13 @@ suspend fun providerTransportFailureObserved(
     providerId: String,
     error: Throwable,
     observer: ProviderFailureDiagnosticObserver,
-): ProviderException = providerTransportFailureObserved(
-    providerId = providerId,
-    providerAlias = null,
-    error = error,
-    observer = observer,
-)
+): ProviderException =
+    providerTransportFailureObserved(
+        providerId = providerId,
+        providerAlias = null,
+        error = error,
+        observer = observer,
+    )
 
 /** Observer-aware transport factory with a diagnostic-only caller alias. */
 suspend fun providerTransportFailureObserved(
@@ -188,7 +196,10 @@ suspend fun providerTransportFailureObserved(
     return sanitized
 }
 
-private fun newHttpFailure(statusCode: Int, retryAfterHeader: String?): ProviderException =
+private fun newHttpFailure(
+    statusCode: Int,
+    retryAfterHeader: String?,
+): ProviderException =
     safeProviderFailure(
         message = "Provider request failed with HTTP $statusCode",
         code = ProviderFailureCode.HTTP_REJECTED,
@@ -204,11 +215,12 @@ private fun sanitizeTransportFailure(error: Throwable): ProviderException {
     }
 
     if (error is ProviderException) {
-        val code = if (error.statusCode != null) {
-            ProviderFailureCode.HTTP_REJECTED
-        } else {
-            ProviderFailureCode.UNEXPECTED_FAILURE
-        }
+        val code =
+            if (error.statusCode != null) {
+                ProviderFailureCode.HTTP_REJECTED
+            } else {
+                ProviderFailureCode.UNEXPECTED_FAILURE
+            }
         val message = error.statusCode?.let { "Provider request failed with HTTP $it" } ?: "Provider request failed"
         return safeProviderFailure(
             message = message,
@@ -220,18 +232,36 @@ private fun sanitizeTransportFailure(error: Throwable): ProviderException {
     }
 
     return when (error) {
-        is HttpTimeoutException -> safeProviderFailure(
-            "Provider request timed out", ProviderFailureCode.TIMEOUT, retryable = true,
-        )
-        is ConnectException -> safeProviderFailure(
-            "Provider connection failed", ProviderFailureCode.CONNECTION_FAILED, retryable = true,
-        )
-        is IOException -> safeProviderFailure(
-            "Provider transport failed", ProviderFailureCode.TRANSPORT_FAILED, retryable = true,
-        )
-        else -> safeProviderFailure(
-            "Provider request failed", ProviderFailureCode.UNEXPECTED_FAILURE,
-        )
+        is HttpTimeoutException -> {
+            safeProviderFailure(
+                "Provider request timed out",
+                ProviderFailureCode.TIMEOUT,
+                retryable = true,
+            )
+        }
+
+        is ConnectException -> {
+            safeProviderFailure(
+                "Provider connection failed",
+                ProviderFailureCode.CONNECTION_FAILED,
+                retryable = true,
+            )
+        }
+
+        is IOException -> {
+            safeProviderFailure(
+                "Provider transport failed",
+                ProviderFailureCode.TRANSPORT_FAILED,
+                retryable = true,
+            )
+        }
+
+        else -> {
+            safeProviderFailure(
+                "Provider request failed",
+                ProviderFailureCode.UNEXPECTED_FAILURE,
+            )
+        }
     }
 }
 
@@ -266,10 +296,16 @@ fun readErrorBodyPreview(
             }
         }
         val retained = minOf(read, limitBytes)
-        var text = String(bytes, 0, retained, Charsets.UTF_8)
-        while (text.toByteArray(Charsets.UTF_8).size > limitBytes) {
-            text = text.dropLast(1)
-        }
+        val text =
+            if (retained == 0) {
+                ""
+            } else {
+                var decoded = String(bytes, 0, retained, Charsets.UTF_8)
+                while (decoded.toByteArray(Charsets.UTF_8).size > limitBytes) {
+                    decoded = decoded.dropLast(1)
+                }
+                decoded
+            }
         BoundedProviderErrorBody(
             text = text,
             truncated = read == limitBytes + 1,
