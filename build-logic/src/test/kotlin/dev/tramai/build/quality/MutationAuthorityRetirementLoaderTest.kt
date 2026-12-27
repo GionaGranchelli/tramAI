@@ -211,4 +211,40 @@ class MutationAuthorityRetirementLoaderTest {
         val entryUnknown = assertFailsWith<GradleException> { MutationAuthorityRetirementLoader.load(tempDir) }
         assertTrue(entryUnknown.message!!.contains("unknown field"))
     }
+
+    @Test
+    fun `rejects duplicate withdrawal provenance tuples while allowing distinct multi-cycle withdrawals`() {
+        val sha3 = "3".repeat(40)
+        val sha4 = "4".repeat(40)
+        val withdrawalEntry = { propSha: String, withSha: String, reason: String ->
+            buildString {
+                appendLine("  - populationDigest: \"$digestA\"")
+                appendLine("    admissionCount: 3")
+                appendLine("    admissionSetDigest: \"$setDigest\"")
+                appendLine("    admissionPayloadDigest: \"$payloadDigest\"")
+                appendLine("    certificates: []")
+                appendLine("    proposedFromBaseSha: \"$propSha\"")
+                appendLine("    withdrawnFromBaseSha: \"$withSha\"")
+                appendLine("    reason: \"$reason\"")
+                appendLine("    authorizedBy: \"owner\"")
+                appendLine("    authorizedAt: \"2026-12-27T12:03:00Z\"")
+            }.trimEnd()
+        }
+
+        // Duplicate (digest, proposedFromBaseSha, withdrawnFromBaseSha) fails closed.
+        writeLedger(
+            "schemaVersion: \"1\"\nretirements: []\nwithdrawals:\n" +
+                "${withdrawalEntry(sha1, sha2, "first")}\n${withdrawalEntry(sha1, sha2, "second")}\n",
+        )
+        val dup = assertFailsWith<GradleException> { MutationAuthorityRetirementLoader.load(tempDir) }
+        assertTrue(dup.message!!.contains("duplicate"))
+
+        // Distinct multi-cycle withdrawals for the same populationDigest load cleanly.
+        writeLedger(
+            "schemaVersion: \"1\"\nretirements: []\nwithdrawals:\n" +
+                "${withdrawalEntry(sha1, sha2, "first")}\n${withdrawalEntry(sha3, sha4, "second")}\n",
+        )
+        val loaded = MutationAuthorityRetirementLoader.load(tempDir)
+        assertEquals(2, loaded.withdrawals.size)
+    }
 }

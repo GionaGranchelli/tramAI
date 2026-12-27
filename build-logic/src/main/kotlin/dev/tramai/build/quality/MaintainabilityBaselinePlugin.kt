@@ -933,6 +933,8 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                 val admissions = MutationPopulationAdmissionLoader.load(project.rootDir)
                 val certificates = MutationAuthorityDigestCertificateLoader.load(project.rootDir)
                 val retirements = MutationAuthorityRetirementLoader.load(project.rootDir)
+                val promotion = MutationPopulationPromotionLoader.load(project.rootDir)
+                val evolutionRecords = MutationEvolutionLoader.load(project.rootDir)
                 verifyTestQualityDiagnostics(
                     project,
                     "Release mutation",
@@ -947,6 +949,8 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                                 admissions = admissions,
                                 certificates = certificates,
                                 retirements = retirements,
+                                promotion = promotion,
+                                evolutionRecords = evolutionRecords,
                             ),
                         candidate =
                             MutationRatchetCandidate(
@@ -956,9 +960,11 @@ abstract class MaintainabilityBaselinePlugin : Plugin<Project> {
                                 enrollments = enrollments,
                                 admissions = admissions,
                                 certificates = certificates,
+                                promotion = promotion,
                                 retirements = retirements,
                             ),
                         executable = MutationPopulationAggregator.canonicalSemantics(),
+                        evolutionEvidence = MutationEvolutionEvidence(evolutionRecords, null),
                     ),
                 )
             }

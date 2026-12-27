@@ -4,10 +4,10 @@ package dev.tramai.build.quality
  * Base-authorized mutation authority retirement ceremony (R071-04B3B-1, M48-M55).
  *
  * Single production site for retirement evaluation per transition: [evaluate] inspects the base
- * and candidate retirement ledgers, verifies proposals (M49/M51/M52), pending retention & freeze
- * (M54), explicit audited withdrawal (M55), replay & promotion-resurrection prevention (M52), and
- * atomic execution (M48/M50/M51/M53), returning attributed [RetirementExecution.Valid] facts
- * consumed by M37 and M47.
+ * and candidate retirement ledgers, verifies proposals (M48/M49/M50/M51/M52/M54), pending
+ * retention & freeze (M54), explicit audited withdrawal (M55), replay & promotion-resurrection
+ * prevention (M52), and atomic execution (M48/M50/M51/M53), returning attributed
+ * [RetirementExecution.Valid] facts consumed by M37 and M47.
  */
 object MutationAuthorityRetirementCeremony {
     fun evaluate(context: RetirementTransitionContext): RetirementAuthority {
@@ -45,16 +45,15 @@ object MutationAuthorityRetirementCeremony {
                     )
             }
         }
-        val candWithdrawals =
-            candidate.retirements.withdrawals
-                .map { it.enforcedPayload() }
-                .toSet()
-        for (baseWithdrawal in base.retirements.withdrawals) {
-            if (baseWithdrawal.enforcedPayload() !in candWithdrawals) {
+        val baseCounts = RetirementReductionChecks.withdrawalCounts(base.retirements.withdrawals)
+        val candCounts = RetirementReductionChecks.withdrawalCounts(candidate.retirements.withdrawals)
+        for ((payload, baseCount) in baseCounts) {
+            if ((candCounts[payload] ?: 0) < baseCount) {
+                val digest = payload.first().toString()
                 diagnostics +=
                     retirementFailure(
-                        baseWithdrawal.populationDigest,
-                        "M55: withdrawal audit record for ${shortDigest(baseWithdrawal.populationDigest)} " +
+                        digest,
+                        "M55: withdrawal audit record for ${shortDigest(digest)} " +
                             "was removed or rewritten. Withdrawal history is immutable.",
                     )
             }
@@ -101,7 +100,7 @@ object MutationAuthorityRetirementCeremony {
         return diagnostics
     }
 
-    /** M48/M49/M51/M52: validate newly proposed pending retirements against trusted base authority. */
+    /** M48/M49/M50/M51/M52/M54: validate newly proposed pending retirements against trusted base authority. */
     private fun proposalChecks(context: RetirementTransitionContext): List<VerificationDiagnostic> {
         val diagnostics = mutableListOf<VerificationDiagnostic>()
         val base = context.base
@@ -129,6 +128,9 @@ object MutationAuthorityRetirementCeremony {
             }
             RetirementExecutionChecks.checkCohortBinding(proposal, base)?.let { diagnostics += it }
             diagnostics += sameTransitionProposalExecutionChecks(proposal, context)
+            RetirementReductionChecks
+                .proposalIsolationViolation(proposal, context)
+                ?.let { diagnostics += retirementFailure(digest, it) }
         }
         return diagnostics
     }
@@ -230,7 +232,7 @@ object MutationAuthorityRetirementCeremony {
         return diagnostics
     }
 
-    /** M48/M50/M51/M53/M55: classify every removed pending proposal and newly added executed/withdrawal record. */
+    /** M48/M50/M51/M53/M55: classify every removed pending proposal and every newly added history record. */
     private fun executionAndWithdrawalChecks(
         context: RetirementTransitionContext,
         diagnostics: MutableList<VerificationDiagnostic>,
@@ -245,22 +247,16 @@ object MutationAuthorityRetirementCeremony {
             context.candidate.retirements
                 .executedByPopulationDigest()
                 .filterKeys { it !in baseExecKeys }
-        val baseWithdrawalPayloads =
-            context.base.retirements.withdrawals
-                .map { it.enforcedPayload() }
-                .toSet()
-        val newWithdrawals =
-            context.candidate.retirements.withdrawals
-                .filter { it.enforcedPayload() !in baseWithdrawalPayloads }
+        val newWithdrawals = newWithdrawalRecords(context.base, context.candidate)
 
         diagnostics += orphanHistoryDiagnostics(basePending, candPending, newExecuted, newWithdrawals)
         val validExecutions = mutableSetOf<RetirementExecution.Valid>()
         for ((digest, proposal) in basePending) {
             if (digest in candPending) continue
-            val withdrawal = newWithdrawals.firstOrNull { it.populationDigest == digest }
+            val matchingWithdrawals = newWithdrawals.filter { it.populationDigest == digest }
             val hasExecuted = digest in newExecuted
             when {
-                withdrawal != null && hasExecuted -> {
+                matchingWithdrawals.isNotEmpty() && hasExecuted -> {
                     diagnostics +=
                         retirementFailure(
                             digest,
@@ -269,8 +265,8 @@ object MutationAuthorityRetirementCeremony {
                         )
                 }
 
-                withdrawal != null -> {
-                    validateWithdrawal(proposal, withdrawal, context)?.let { diagnostics += it }
+                matchingWithdrawals.isNotEmpty() -> {
+                    diagnostics += validateWithdrawalsForDigest(proposal, matchingWithdrawals, context)
                 }
 
                 hasExecuted -> {
@@ -291,6 +287,28 @@ object MutationAuthorityRetirementCeremony {
             }
         }
         return validExecutions
+    }
+
+    /** Multiset delta preserving exact multiplicity so duplicate historical or new withdrawals are never hidden. */
+    private fun newWithdrawalRecords(
+        base: MutationRatchetAuthority,
+        candidate: MutationRatchetCandidate,
+    ): List<MutationAuthorityRetirementWithdrawal> {
+        val remainingBase =
+            RetirementReductionChecks
+                .withdrawalCounts(base.retirements.withdrawals)
+                .toMutableMap()
+        val added = mutableListOf<MutationAuthorityRetirementWithdrawal>()
+        for (record in candidate.retirements.withdrawals) {
+            val payload = record.enforcedPayload()
+            val count = remainingBase[payload] ?: 0
+            if (count > 0) {
+                remainingBase[payload] = count - 1
+            } else {
+                added += record
+            }
+        }
+        return added
     }
 
     private fun orphanHistoryDiagnostics(
@@ -323,50 +341,39 @@ object MutationAuthorityRetirementCeremony {
         return diagnostics
     }
 
-    private fun validateWithdrawal(
+    /**
+     * M55: requires exact 1:1 cardinality for each withdrawn pending authorization and validates
+     * every new withdrawal record individually regardless of ordering.
+     */
+    private fun validateWithdrawalsForDigest(
         proposal: MutationAuthorityRetirement,
-        withdrawal: MutationAuthorityRetirementWithdrawal,
+        matchingWithdrawals: List<MutationAuthorityRetirementWithdrawal>,
         context: RetirementTransitionContext,
-    ): VerificationDiagnostic? {
-        val base = context.base
-        val candidate = context.candidate
+    ): List<VerificationDiagnostic> {
+        val diagnostics = mutableListOf<VerificationDiagnostic>()
         val digest = proposal.populationDigest
-        val anyAuthorityChanged =
-            listOf(
-                candidate.population != base.population,
-                candidate.classifications != base.classifications,
-                candidate.enrollments != base.enrollments,
-                candidate.targetFamilies != base.targetFamilies,
-                candidate.admissions != base.admissions,
-                candidate.certificates != base.certificates,
-                candidate.promotion != null,
-                context.evolution != MutationPopulationEvolution.FORBID,
-                context.evolutionEvidence.records.records
-                    .isNotEmpty(),
-                candidate.retirements.executed != base.retirements.executed,
-                (candidate.retirements.byPopulationDigest().keys - base.retirements.byPopulationDigest().keys)
-                    .isNotEmpty(),
-            ).any { it }
-        return when {
-            !withdrawal.matchesProposal(proposal, base.baseSha) -> {
+        val baseSha = context.base.baseSha
+        if (matchingWithdrawals.size != 1) {
+            diagnostics +=
                 retirementFailure(
                     digest,
-                    "M55: withdrawal record for ${shortDigest(digest)} does not match the pending base retirement " +
-                        "authorization and withdrawal base SHA '${base.baseSha}'.",
+                    "M55: expected exactly one new withdrawal record for ${shortDigest(digest)}, " +
+                        "but found ${matchingWithdrawals.size}.",
                 )
-            }
-
-            anyAuthorityChanged -> {
-                retirementFailure(
-                    digest,
-                    "M55: withdrawing pending retirement ${shortDigest(digest)} must leave all admissions, " +
-                        "certificates, baseline, classifications, enrollments, and other retirement records unchanged.",
-                )
-            }
-
-            else -> {
-                null
+        }
+        for (withdrawal in matchingWithdrawals) {
+            if (!withdrawal.matchesProposal(proposal, baseSha)) {
+                diagnostics +=
+                    retirementFailure(
+                        digest,
+                        "M55: withdrawal record for ${shortDigest(digest)} does not match the pending base " +
+                            "retirement authorization and withdrawal base SHA '$baseSha'.",
+                    )
             }
         }
+        RetirementReductionChecks.withdrawalIsolationViolation(context)?.let { violation ->
+            diagnostics += retirementFailure(digest, "M55: $violation")
+        }
+        return diagnostics
     }
 }

@@ -36,7 +36,10 @@ abstract class MutationAuthorityRetirementTestSupport : MutationRatchetTestSuppo
         val candidateCerts: List<MutationAuthorityDigestCertificate> = emptyList(),
         val baseRetirements: MutationAuthorityRetirements = MutationAuthorityRetirements.NONE,
         val candidateRetirements: MutationAuthorityRetirements = MutationAuthorityRetirements.NONE,
+        val basePromotion: MutationPopulationPromotion? = null,
         val promotion: MutationPopulationPromotion? = null,
+        val baseEvolutionRecords: MutationEvolutionRecords = MutationEvolutionRecords("1", emptyList()),
+        val candidateTargetFamilies: Map<String, TestQualityConfiguration.MutationTargetFamily>? = null,
         val evolution: MutationPopulationEvolution = MutationPopulationEvolution.FORBID,
         val evolutionEvidence: MutationEvolutionEvidence = MutationEvolutionEvidence(),
     )
@@ -145,12 +148,14 @@ abstract class MutationAuthorityRetirementTestSupport : MutationRatchetTestSuppo
                     admissions = MutationPopulationAdmissions("1", scenario.baseAdmissions),
                     certificates = MutationAuthorityDigestCertificates("1", scenario.baseCerts),
                     retirements = scenario.baseRetirements,
+                    promotion = scenario.basePromotion,
+                    evolutionRecords = scenario.baseEvolutionRecords,
                 ),
             candidate =
                 MutationRatchetCandidate(
                     population = scenario.candidatePopulation ?: basePop,
                     classifications = scenario.candidateClassifications ?: classifications(),
-                    targetFamilies = baseFamilies,
+                    targetFamilies = scenario.candidateTargetFamilies ?: baseFamilies,
                     enrollments = scenario.candidateEnrollments,
                     admissions = MutationPopulationAdmissions("1", scenario.candidateAdmissions),
                     certificates = MutationAuthorityDigestCertificates("1", scenario.candidateCerts),

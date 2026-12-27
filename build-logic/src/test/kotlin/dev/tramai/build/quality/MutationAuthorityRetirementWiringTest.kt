@@ -409,4 +409,97 @@ class MutationAuthorityRetirementWiringTest : MutationRatchetTestSupport() {
             "expected loader failure for unknown key:\n${failed.output}",
         )
     }
+
+    @Test
+    fun `inactive historical promotion declaration survives PROPOSE EXECUTE and WITHDRAW through real task`() {
+        val dir = fixture("historical-promotion")
+        write(dir, "config/quality/mutation-population-admissions.yml", admissionsYaml(cohortAdmissions))
+        write(dir, "config/quality/mutation-authority-digest-certificates.yml", certificatesYaml(present = true))
+        write(
+            dir,
+            MutationPopulationPromotionLoader.FILE_NAME,
+            buildString {
+                appendLine("schemaVersion: \"1\"")
+                appendLine("promotions:")
+                appendLine("  - promotionBase: \"$historicalSha\"")
+                appendLine("    populationDigest: \"$cohortDigest\"")
+                appendLine("    admissions: ${cohortAdmissions.size}")
+                appendLine("    certificates: 1")
+            },
+        )
+        val sha1 = initAndCommit(dir, "base with inactive historical promotion")
+
+        // PROPOSE passes while preserving inactive historical promotion.
+        write(dir, MutationAuthorityRetirementLoader.FILE_NAME, pendingRetirementYaml(fromBaseSha = sha1))
+        runner(dir, sha1).build()
+        val sha2 = initAndCommit(dir, "propose retirement")
+
+        // WITHDRAW passes while preserving inactive historical promotion.
+        write(
+            dir,
+            MutationAuthorityRetirementLoader.FILE_NAME,
+            withdrawalYaml(proposedFromBaseSha = sha1, withdrawnFromBaseSha = sha2),
+        )
+        runner(dir, sha2).build()
+
+        // EXECUTE passes while preserving inactive historical promotion.
+        write(dir, "config/quality/mutation-population-admissions.yml", admissionsYaml(emptyList()))
+        write(dir, "config/quality/mutation-authority-digest-certificates.yml", certificatesYaml(present = false))
+        write(
+            dir,
+            MutationAuthorityRetirementLoader.FILE_NAME,
+            executedRetirementYaml(proposedFromBaseSha = sha1, executedFromBaseSha = sha2),
+        )
+        runner(dir, sha2).build()
+    }
+
+    @Test
+    fun `PROPOSE with simultaneous SHA-bound admission mint fails M54 and duplicate withdrawal fails M55`() {
+        val dir = fixture("proposal-and-withdrawal-guards")
+        write(dir, "config/quality/mutation-population-admissions.yml", admissionsYaml(cohortAdmissions))
+        write(dir, "config/quality/mutation-authority-digest-certificates.yml", certificatesYaml(present = true))
+        val sha1 = initAndCommit(dir, "certified base cohort")
+
+        // PROPOSE + simultaneous SHA-bound admission mint alters M42 complete set -> M54.
+        val extraAdm =
+            MutationPopulationAdmission(
+                identity = identityOf("extra_m42", policyFamily, ":sample"),
+                status = "SURVIVED",
+                outcome = "NON_KILLED",
+                family = policyFamily,
+                module = ":sample",
+                analyzer = semantics,
+                fromBaseSha = sha1,
+                populationDigest = "c".repeat(64),
+                reason = "piggyback mint",
+                authorizedBy = "fixture",
+                authorizedAt = "2026-10-10T00:00:00Z",
+            )
+        write(dir, "config/quality/mutation-population-admissions.yml", admissionsYaml(cohortAdmissions + extraAdm))
+        write(dir, MutationAuthorityRetirementLoader.FILE_NAME, pendingRetirementYaml(fromBaseSha = sha1))
+        val proposeFail = runner(dir, sha1).buildAndFail()
+        assertTrue(proposeFail.output.contains("M54"), "expected M54 on PROPOSE + mint:\n${proposeFail.output}")
+
+        // Clean PROPOSE succeeds, then WITHDRAW with valid + invalid second record fails M55.
+        write(dir, "config/quality/mutation-population-admissions.yml", admissionsYaml(cohortAdmissions))
+        runner(dir, sha1).build()
+        val sha2 = initAndCommit(dir, "clean propose")
+        val twoWithdrawals =
+            withdrawalYaml(proposedFromBaseSha = sha1, withdrawnFromBaseSha = sha2) +
+                buildString {
+                    appendLine("  - populationDigest: \"$cohortDigest\"")
+                    appendLine("    admissionCount: ${cohortAdmissions.size}")
+                    appendLine("    admissionSetDigest: \"$admissionSetDigest\"")
+                    appendLine("    admissionPayloadDigest: \"$admissionPayloadDigest\"")
+                    appendCertificateBinding()
+                    appendLine("    proposedFromBaseSha: \"$sha1\"")
+                    appendLine("    withdrawnFromBaseSha: \"$wrongBaseSha\"")
+                    appendLine("    reason: \"bogus second withdrawal\"")
+                    appendLine("    authorizedBy: \"owner\"")
+                    appendLine("    authorizedAt: \"2026-10-11T00:00:00Z\"")
+                }
+        write(dir, MutationAuthorityRetirementLoader.FILE_NAME, twoWithdrawals)
+        val withdrawFail = runner(dir, sha2).buildAndFail()
+        assertTrue(withdrawFail.output.contains("M55"), "expected M55 on multi-withdrawal:\n${withdrawFail.output}")
+    }
 }

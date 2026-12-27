@@ -1,43 +1,145 @@
 package dev.tramai.build.quality
 
-/** M50 strict-authority-reduction checks split out to keep each file small and readable. */
+/**
+ * Shared authority-isolation and strict-reduction checks for PROPOSE, EXECUTE, and WITHDRAW
+ * transitions (R071-04B3B-1, M50/M54/M55).
+ */
 internal object RetirementReductionChecks {
     fun violation(
         proposal: MutationAuthorityRetirement,
         context: RetirementTransitionContext,
     ): String? =
-        unchangedAuthorityViolation(context)
+        unchangedSharedAuthorityViolation(context, "retirement execution")
             ?: simultaneousMintOrLedgerChangeViolation(context.base, context.candidate, proposal)
             ?: retainedRecordIntegrityViolation(context.base, context.candidate, proposal.populationDigest)
 
-    private fun unchangedAuthorityViolation(context: RetirementTransitionContext): String? {
+    /**
+     * Enforces isolated PROPOSE transitions: underlying baseline, topology, classifications,
+     * enrollments, admissions (including the complete M42-bound admission identity set),
+     * certificates, executed history, withdrawals, evolution, and promotion state must be preserved.
+     */
+    fun proposalIsolationViolation(
+        proposal: MutationAuthorityRetirement,
+        context: RetirementTransitionContext,
+    ): String? {
+        val base = context.base
+        val candidate = context.candidate
+        val admissionChanged = candidate.admissions != base.admissions
+        val certChanged = candidate.certificates != base.certificates
+        return when {
+            admissionChanged && proposal.certificates.isNotEmpty() -> {
+                "M54: retirement proposal must preserve the complete M42-bound admission set and " +
+                    "must not add, remove, or modify admissions during proposal creation."
+            }
+
+            admissionChanged -> {
+                "M50: retirement proposal must not simultaneously add, remove, or modify admissions."
+            }
+
+            certChanged -> {
+                "M50: retirement proposal must not simultaneously add, remove, or modify certificates."
+            }
+
+            candidate.retirements.executed != base.retirements.executed -> {
+                "M50: retirement proposal must not simultaneously modify executed retirement history."
+            }
+
+            withdrawalCounts(candidate.retirements.withdrawals) != withdrawalCounts(base.retirements.withdrawals) -> {
+                "M50: retirement proposal must not simultaneously add, remove, or duplicate withdrawal records."
+            }
+
+            else -> {
+                unchangedSharedAuthorityViolation(context, "retirement proposal")?.let { "M50: $it" }
+            }
+        }
+    }
+
+    /** Enforces isolated WITHDRAW transitions: all underlying authority must remain unchanged. */
+    fun withdrawalIsolationViolation(context: RetirementTransitionContext): String? {
+        val base = context.base
+        val candidate = context.candidate
+        val addedPending =
+            candidate.retirements.byPopulationDigest().keys - base.retirements.byPopulationDigest().keys
+        return when {
+            candidate.admissions != base.admissions -> {
+                "withdrawing pending retirement must leave all admissions unchanged."
+            }
+
+            candidate.certificates != base.certificates -> {
+                "withdrawing pending retirement must leave all certificates unchanged."
+            }
+
+            candidate.retirements.executed != base.retirements.executed -> {
+                "withdrawing pending retirement must leave executed retirement history unchanged."
+            }
+
+            addedPending.isNotEmpty() -> {
+                "withdrawing pending retirement must not simultaneously propose new retirement(s)."
+            }
+
+            else -> {
+                unchangedSharedAuthorityViolation(context, "withdrawing pending retirement")
+            }
+        }
+    }
+
+    fun withdrawalCounts(withdrawals: List<MutationAuthorityRetirementWithdrawal>): Map<List<Any?>, Int> {
+        val counts = withdrawals.groupingBy { it.enforcedPayload() }.eachCount()
+        return counts
+    }
+
+    private fun unchangedSharedAuthorityViolation(
+        context: RetirementTransitionContext,
+        operation: String,
+    ): String? {
         val base = context.base
         val candidate = context.candidate
         return when {
             candidate.population != base.population -> {
-                "retirement execution must not modify mutation-baseline.json (no simultaneous baseline refresh)."
+                "$operation must not modify mutation-baseline.json (no simultaneous baseline refresh)."
             }
 
             candidate.classifications != base.classifications -> {
-                "retirement execution must not modify survivor classifications."
+                "$operation must not modify survivor classifications."
             }
 
             candidate.enrollments != base.enrollments -> {
-                "retirement execution must not modify classification enrollments."
+                "$operation must not modify classification enrollments."
             }
 
             candidate.targetFamilies != base.targetFamilies -> {
-                "retirement execution must not modify mutation target topology."
+                "$operation must not modify mutation target topology."
             }
 
             context.evolution != MutationPopulationEvolution.FORBID ||
-                context.evolutionEvidence.records.records
-                    .isNotEmpty() -> {
-                "retirement execution must not run with population evolution records or RECORDED_EVOLUTION."
+                context.evolutionEvidence.records != base.evolutionRecords -> {
+                "$operation must not run under RECORDED_EVOLUTION or modify mutation-evolution.yml."
             }
 
-            candidate.promotion != null -> {
-                "retirement execution must not combine with a population promotion declaration."
+            else -> {
+                promotionViolation(base, candidate, operation)
+            }
+        }
+    }
+
+    /**
+     * Permits unchanged inactive historical promotion declarations already present on the base,
+     * while rejecting any addition, removal, rewrite, or active promotion targeting [base.baseSha].
+     */
+    private fun promotionViolation(
+        base: MutationRatchetAuthority,
+        candidate: MutationRatchetCandidate,
+        operation: String,
+    ): String? {
+        val activeForBase = candidate.promotion != null && candidate.promotion.promotionBase == base.baseSha
+        val carried = MutationPopulationPromotion.carried(base, candidate) != null
+        return when {
+            candidate.promotion != base.promotion -> {
+                "$operation must not add, remove, or rewrite population promotion declarations."
+            }
+
+            activeForBase || carried -> {
+                "$operation must not combine with an active population promotion targeting base '${base.baseSha}'."
             }
 
             else -> {
@@ -58,14 +160,8 @@ internal object RetirementReductionChecks {
         val addedExecuted =
             candidate.retirements.executedByPopulationDigest().keys -
                 base.retirements.executedByPopulationDigest().keys
-        val baseWithdrawalPayloads =
-            base.retirements.withdrawals
-                .map { it.enforcedPayload() }
-                .toSet()
-        val candidateWithdrawalPayloads =
-            candidate.retirements.withdrawals
-                .map { it.enforcedPayload() }
-                .toSet()
+        val withdrawalsChanged =
+            withdrawalCounts(candidate.retirements.withdrawals) != withdrawalCounts(base.retirements.withdrawals)
         return when {
             addedAdmissions.isNotEmpty() -> {
                 "retirement execution must not simultaneously mint replacement admission(s) " +
@@ -87,8 +183,8 @@ internal object RetirementReductionChecks {
                     "(found executed=${addedExecuted.sorted().map(::shortDigest)})."
             }
 
-            candidateWithdrawalPayloads != baseWithdrawalPayloads -> {
-                "retirement execution must not simultaneously withdraw another pending retirement."
+            withdrawalsChanged -> {
+                "retirement execution must not simultaneously add, remove, or duplicate withdrawal records."
             }
 
             else -> {

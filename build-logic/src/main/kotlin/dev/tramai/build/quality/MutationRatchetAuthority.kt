@@ -58,6 +58,19 @@ data class MutationRatchetAuthority(
      * ledger fails closed through [MutationAuthorityRetirementLoader].
      */
     val retirements: MutationAuthorityRetirements = MutationAuthorityRetirements.NONE,
+    /**
+     * Base-side historical promotion declaration (if committed on the base revision). Carried here
+     * so isolated retirement transitions (PROPOSE/EXECUTE/WITHDRAW) can distinguish unchanged
+     * inactive historical promotion declarations from newly added, modified, removed, or active
+     * promotions.
+     */
+    val promotion: MutationPopulationPromotion? = null,
+    /**
+     * Base-side historical evolution records (from `config/quality/mutation-evolution.yml` at
+     * [baseSha]). Carried so isolated retirement transitions can permit unchanged historical
+     * records while rejecting additions, removals, or rewrites.
+     */
+    val evolutionRecords: MutationEvolutionRecords = MutationEvolutionRecords("1", emptyList()),
 )
 
 /**
@@ -193,6 +206,8 @@ object MutationRatchetAuthorityLoader {
             materializeOptional(rootDir, baseSha, MutationPopulationAdmissionLoader.FILE_NAME, qualityDir)
             materializeOptional(rootDir, baseSha, MutationAuthorityDigestCertificateLoader.FILE_NAME, qualityDir)
             materializeOptional(rootDir, baseSha, MutationAuthorityRetirementLoader.FILE_NAME, qualityDir)
+            materializeOptional(rootDir, baseSha, MutationPopulationPromotionLoader.FILE_NAME, qualityDir)
+            materializeOptional(rootDir, baseSha, "config/quality/mutation-evolution.yml", qualityDir)
             return MutationRatchetAuthority(
                 baseSha = baseSha,
                 population = population,
@@ -202,6 +217,8 @@ object MutationRatchetAuthorityLoader {
                 admissions = MutationPopulationAdmissionLoader.load(tempDir),
                 certificates = MutationAuthorityDigestCertificateLoader.load(tempDir),
                 retirements = MutationAuthorityRetirementLoader.load(tempDir),
+                promotion = MutationPopulationPromotionLoader.load(tempDir),
+                evolutionRecords = MutationEvolutionLoader.load(tempDir),
             )
         } finally {
             tempDir.deleteRecursively()

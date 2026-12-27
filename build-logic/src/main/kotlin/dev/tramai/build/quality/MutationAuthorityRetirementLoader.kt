@@ -27,7 +27,7 @@ object MutationAuthorityRetirementLoader {
         val retirements = parseList(raw, "retirements", required = true).mapIndexed(::parsePending)
         val executed = parseList(raw, "executed", required = false).mapIndexed(::parseExecuted)
         val withdrawals = parseList(raw, "withdrawals", required = false).mapIndexed(::parseWithdrawal)
-        validateCrossSectionInvariants(retirements, executed)
+        validateCrossSectionInvariants(retirements, executed, withdrawals)
         return MutationAuthorityRetirements(
             schemaVersion = schemaVersion,
             retirements = retirements,
@@ -190,6 +190,7 @@ object MutationAuthorityRetirementLoader {
     private fun validateCrossSectionInvariants(
         retirements: List<MutationAuthorityRetirement>,
         executed: List<MutationAuthorityExecutedRetirement>,
+        withdrawals: List<MutationAuthorityRetirementWithdrawal>,
     ) {
         RetirementYamlFields.requireUniqueKeys(
             retirements.map { it.populationDigest },
@@ -200,6 +201,11 @@ object MutationAuthorityRetirementLoader {
             executed.map { it.populationDigest },
             "executed",
             "populationDigest",
+        )
+        RetirementYamlFields.requireUniqueKeys(
+            withdrawals.map { "${it.populationDigest}@${it.proposedFromBaseSha}->${it.withdrawnFromBaseSha}" },
+            "withdrawals",
+            "(populationDigest, proposedFromBaseSha, withdrawnFromBaseSha)",
         )
         val overlappingDigests =
             retirements.map { it.populationDigest }.toSet() intersect executed.map { it.populationDigest }.toSet()
