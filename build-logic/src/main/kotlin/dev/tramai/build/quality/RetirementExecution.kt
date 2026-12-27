@@ -69,20 +69,21 @@ internal object RetirementExecutionChecks {
         context: RetirementTransitionContext,
     ): VerificationDiagnostic? =
         checkBaseProvenance(proposal, context.base)
-            ?: checkCohortBinding(proposal, context.base)
+            ?: checkCohortBinding(proposal, context.base.admissions, context.base.certificates)
             ?: checkSingleUseAndExecutedRecord(proposal, context)
             ?: checkAtomicRemoval(proposal, context)
             ?: checkStrictAuthorityReduction(proposal, context)
 
     fun checkCohortBinding(
         proposal: MutationAuthorityRetirement,
-        base: MutationRatchetAuthority,
+        admissions: MutationPopulationAdmissions,
+        certificates: MutationAuthorityDigestCertificates,
     ): VerificationDiagnostic? {
-        val cohort = base.admissions.admissions.filter { it.populationDigest == proposal.populationDigest }
-        val baseCertsForDigest = base.certificates.certificates.filter { it.fromDigest == proposal.populationDigest }
+        val cohort = admissions.admissions.filter { it.populationDigest == proposal.populationDigest }
+        val certsForDigest = certificates.certificates.filter { it.fromDigest == proposal.populationDigest }
         return checkAdmissionCohort(proposal, cohort)
-            ?: checkBoundCertificates(proposal, baseCertsForDigest)
-            ?: checkUnboundCertificateM42Custody(proposal, cohort, base)
+            ?: checkBoundCertificates(proposal, certsForDigest)
+            ?: checkUnboundCertificateM42Custody(proposal, cohort, admissions, certificates)
     }
 
     private fun checkBaseProvenance(
@@ -217,23 +218,24 @@ internal object RetirementExecutionChecks {
     private fun checkUnboundCertificateM42Custody(
         proposal: MutationAuthorityRetirement,
         cohort: List<MutationPopulationAdmission>,
-        base: MutationRatchetAuthority,
+        admissions: MutationPopulationAdmissions,
+        certificates: MutationAuthorityDigestCertificates,
     ): VerificationDiagnostic? {
         val retiredCertDigests = proposal.certificates.map { it.fromDigest }.toSet()
-        val remainingCerts = base.certificates.certificates.filter { it.fromDigest !in retiredCertDigests }
+        val remainingCerts = certificates.certificates.filter { it.fromDigest !in retiredCertDigests }
         if (remainingCerts.isEmpty()) return null
-        val fullBaseSetDigest =
-            MutationAuthorityDigestCertificates.admissionSetDigest(base.admissions.admissions.map { it.identity })
+        val fullSetDigest =
+            MutationAuthorityDigestCertificates.admissionSetDigest(admissions.admissions.map { it.identity })
         val cohortIds = cohort.map { it.identity }.toSet()
         val remainingSetDigest =
             MutationAuthorityDigestCertificates.admissionSetDigest(
-                base.admissions.admissions
+                admissions.admissions
                     .filter { it.identity !in cohortIds }
                     .map { it.identity },
             )
         val broken =
             remainingCerts.firstOrNull { cert ->
-                cert.admissionSetDigest == fullBaseSetDigest && cert.admissionSetDigest != remainingSetDigest
+                cert.admissionSetDigest == fullSetDigest && cert.admissionSetDigest != remainingSetDigest
             }
         return broken?.let { cert ->
             retirementFailure(

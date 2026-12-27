@@ -424,4 +424,104 @@ class MutationAuthorityRetirementHardeningTest : MutationAuthorityRetirementTest
         passes(verifyTransition(certifiedScenario(shaBase5, lW2, lP3)))
         passes(verifyTransition(certifiedScenario(shaBase6, lP3, lE3, removed = true)))
     }
+
+    // ── Round 3 P2: RETAIN binding consistency (Cases A, B, C, D) ──
+
+    @Test
+    fun `H10 RETAIN rejects adding a new SHA-bound admission under the same pending digest`() {
+        val admB = cohortB()
+        val propB = proposalFor(admB, fromBaseSha = shaBase1)
+        val extraB = admission("beta3", populationDigest = digestB, fromBaseSha = shaBase2)
+        val pending = MutationAuthorityRetirements("1", retirements = listOf(propB))
+
+        val diagnostics =
+            verifyTransition(
+                RetirementScenario(
+                    baseSha = shaBase2,
+                    baseAdmissions = admB,
+                    candidateAdmissions = admB + extraB,
+                    baseRetirements = pending,
+                    candidateRetirements = pending,
+                ),
+            )
+        assertAuthorityRule(diagnostics, "M54")
+    }
+
+    @Test
+    fun `H11 RETAIN rejects minting a new certificate for the pending uncertified population digest`() {
+        val admB = cohortB()
+        val propB = proposalFor(admB, fromBaseSha = shaBase1)
+        val newCertB = certFor(digestB, digestBTarget, admB, fromBaseSha = shaBase2)
+        val pending = MutationAuthorityRetirements("1", retirements = listOf(propB))
+
+        val diagnostics =
+            verifyTransition(
+                RetirementScenario(
+                    baseSha = shaBase2,
+                    baseAdmissions = admB,
+                    candidateAdmissions = admB,
+                    candidateCerts = listOf(newCertB),
+                    baseRetirements = pending,
+                    candidateRetirements = pending,
+                ),
+            )
+        assertAuthorityRule(diagnostics, "M54")
+    }
+
+    @Test
+    fun `H12 RETAIN rejects minting another certificate whose M42 set binds the pending retirement cohort`() {
+        val admA = cohortA()
+        val admB = cohortB()
+        val allAdm = admA + admB
+        val certA = certFor(digestA, digestATarget, allAdm)
+        val propA = proposalFor(admA, listOf(certA), fromBaseSha = shaBase1)
+        val newCertB = certFor(digestB, digestBTarget, allAdm, fromBaseSha = shaBase2)
+        val pending = MutationAuthorityRetirements("1", retirements = listOf(propA))
+
+        val diagnostics =
+            verifyTransition(
+                RetirementScenario(
+                    baseSha = shaBase2,
+                    baseAdmissions = allAdm,
+                    candidateAdmissions = allAdm,
+                    baseCerts = listOf(certA),
+                    candidateCerts = listOf(certA, newCertB),
+                    baseRetirements = pending,
+                    candidateRetirements = pending,
+                ),
+            )
+        assertAuthorityRule(diagnostics, "M54")
+    }
+
+    @Test
+    fun `H13 RETAIN allows genuinely unrelated admission under another digest and subsequent EXECUTE passes`() {
+        val admB = cohortB()
+        val propB = proposalFor(admB, fromBaseSha = shaBase1)
+        val unrelatedA = admission("alpha_unrelated", populationDigest = digestA, fromBaseSha = shaBase2)
+        val pending = MutationAuthorityRetirements("1", retirements = listOf(propB))
+        val executed = MutationAuthorityRetirements("1", executed = listOf(executedOf(propB, shaBase3)))
+
+        passes(
+            verifyTransition(
+                RetirementScenario(
+                    baseSha = shaBase2,
+                    baseAdmissions = admB,
+                    candidateAdmissions = admB + unrelatedA,
+                    baseRetirements = pending,
+                    candidateRetirements = pending,
+                ),
+            ),
+        )
+        passes(
+            verifyTransition(
+                RetirementScenario(
+                    baseSha = shaBase3,
+                    baseAdmissions = admB + unrelatedA,
+                    candidateAdmissions = listOf(unrelatedA),
+                    baseRetirements = pending,
+                    candidateRetirements = executed,
+                ),
+            ),
+        )
+    }
 }

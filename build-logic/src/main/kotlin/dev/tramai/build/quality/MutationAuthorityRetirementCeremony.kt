@@ -126,7 +126,9 @@ object MutationAuthorityRetirementCeremony {
                         "M52: population digest ${shortDigest(digest)} was already retired and cannot be re-proposed.",
                     )
             }
-            RetirementExecutionChecks.checkCohortBinding(proposal, base)?.let { diagnostics += it }
+            RetirementExecutionChecks
+                .checkCohortBinding(proposal, base.admissions, base.certificates)
+                ?.let { diagnostics += it }
             diagnostics += sameTransitionProposalExecutionChecks(proposal, context)
             RetirementReductionChecks
                 .proposalIsolationViolation(proposal, context)
@@ -170,20 +172,18 @@ object MutationAuthorityRetirementCeremony {
     }
 
     /**
-     * M54: pending retirement immutability and freeze of affected authority (including the complete
-     * M42-bound admission set when any certificate is bound to the pending retirement).
+     * M54: pending retirement immutability and binding-consistency freeze against the candidate's
+     * complete admissions and certificates (including exact cohort membership/payloads, bound
+     * certificates, and M42 custody of both existing and newly introduced certificates).
      */
     private fun pendingRetentionAndFreezeChecks(context: RetirementTransitionContext): List<VerificationDiagnostic> {
         val diagnostics = mutableListOf<VerificationDiagnostic>()
         val base = context.base
         val candidate = context.candidate
         val candPending = candidate.retirements.byPopulationDigest()
-        val baseAdmById = base.admissions.byIdentity()
-        val candAdmById = candidate.admissions.byIdentity()
-        val baseCertByFrom = base.certificates.byFromDigest()
-        val candCertByFrom = candidate.certificates.byFromDigest()
-        val baseSetDigest = MutationAuthorityDigestCertificates.admissionSetDigest(baseAdmById.keys)
-        val candSetDigest = MutationAuthorityDigestCertificates.admissionSetDigest(candAdmById.keys)
+        val baseSetDigest = MutationAuthorityDigestCertificates.admissionSetDigest(base.admissions.byIdentity().keys)
+        val candSetDigest =
+            MutationAuthorityDigestCertificates.admissionSetDigest(candidate.admissions.byIdentity().keys)
 
         for ((digest, baseProposal) in base.retirements.byPopulationDigest()) {
             val candProposal = candPending[digest] ?: continue
@@ -203,29 +203,21 @@ object MutationAuthorityRetirementCeremony {
                             "retirements and executed history. Retirement authorizations are single-use.",
                     )
             }
-            val cohortIds =
-                base.admissions.admissions
-                    .filter { it.populationDigest == digest }
-                    .map { it.identity }
-            val cohortMutated =
-                cohortIds.any { id ->
-                    val cand = candAdmById[id]
-                    cand == null || cand.enforcedPayload() != baseAdmById.getValue(id).enforcedPayload()
-                }
-            val certMutated =
-                baseProposal.certificates.any { binding ->
-                    val cand = candCertByFrom[binding.fromDigest]
-                    val baseCert = baseCertByFrom[binding.fromDigest]
-                    cand == null || baseCert == null || cand.enforcedPayload() != baseCert.enforcedPayload()
-                }
+            val candidateBindingFailure =
+                RetirementExecutionChecks.checkCohortBinding(
+                    baseProposal,
+                    candidate.admissions,
+                    candidate.certificates,
+                )
             val m42FrozenSetBroken = baseProposal.certificates.isNotEmpty() && candSetDigest != baseSetDigest
-            if (cohortMutated || certMutated || m42FrozenSetBroken) {
+            if (candidateBindingFailure != null || m42FrozenSetBroken) {
+                val detail = candidateBindingFailure?.let { " (${it.message})" }.orEmpty()
                 diagnostics +=
                     retirementFailure(
                         digest,
-                        "M54: authority bound by pending retirement ${shortDigest(digest)} (including any M42-bound " +
-                            "admission set) was modified while retirement is pending. Execute or explicitly " +
-                            "withdraw the pending retirement first.",
+                        "M54: authority bound by pending retirement ${shortDigest(digest)} (including M42 " +
+                            "admission-set or certificate custody) was invalidated while pending$detail. " +
+                            "Execute or explicitly withdraw the pending retirement first.",
                     )
             }
         }

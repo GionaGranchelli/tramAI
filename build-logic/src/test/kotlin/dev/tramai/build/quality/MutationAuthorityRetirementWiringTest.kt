@@ -502,4 +502,71 @@ class MutationAuthorityRetirementWiringTest : MutationRatchetTestSupport() {
         val withdrawFail = runner(dir, sha2).buildAndFail()
         assertTrue(withdrawFail.output.contains("M55"), "expected M55 on multi-withdrawal:\n${withdrawFail.output}")
     }
+
+    @Test
+    fun `RETAIN rejects same-digest admission or cert invalidation while permitting unrelated digest admission`() {
+        val dir = fixture("retain-binding-consistency")
+        val twoAdm = cohortAdmissions.take(2)
+        val twoSetDigest = MutationAuthorityDigestCertificates.admissionSetDigest(twoAdm.map { it.identity })
+        val twoPayloadDigest = MutationAuthorityRetirements.admissionPayloadDigest(twoAdm)
+        val uncertifiedPendingYaml = { baseSha: String ->
+            buildString {
+                appendLine("schemaVersion: \"1\"")
+                appendLine("retirements:")
+                appendLine("  - populationDigest: \"$cohortDigest\"")
+                appendLine("    admissionCount: ${twoAdm.size}")
+                appendLine("    admissionSetDigest: \"$twoSetDigest\"")
+                appendLine("    admissionPayloadDigest: \"$twoPayloadDigest\"")
+                appendLine("    certificates: []")
+                appendLine("    fromBaseSha: \"$baseSha\"")
+                appendLine("    reason: \"retire 2-admission uncertified cohort\"")
+                appendLine("    authorizedBy: \"owner\"")
+                appendLine("    authorizedAt: \"2026-10-10T00:00:00Z\"")
+            }
+        }
+        write(dir, "config/quality/mutation-population-admissions.yml", admissionsYaml(twoAdm))
+        val sha1 = initAndCommit(dir, "uncertified 2-admission base")
+
+        write(dir, MutationAuthorityRetirementLoader.FILE_NAME, uncertifiedPendingYaml(sha1))
+        runner(dir, sha1).build()
+        val sha2 = initAndCommit(dir, "propose uncertified retirement")
+
+        // Case A at real task boundary: 3rd SHA-bound admission under SAME cohortDigest fails M54.
+        val sameDigestThird = cohortAdmissions[2].copy(fromBaseSha = sha2)
+        write(dir, "config/quality/mutation-population-admissions.yml", admissionsYaml(twoAdm + sameDigestThird))
+        val caseAFail = runner(dir, sha2).buildAndFail()
+        assertTrue(caseAFail.output.contains("M54"), "expected M54 for Case A:\n${caseAFail.output}")
+
+        // Case B at real task boundary: newly minted cert for SAME cohortDigest fails M54.
+        write(dir, "config/quality/mutation-population-admissions.yml", admissionsYaml(twoAdm))
+        write(
+            dir,
+            "config/quality/mutation-authority-digest-certificates.yml",
+            buildString {
+                appendLine("schemaVersion: \"1\"")
+                appendLine("certificates:")
+                appendLine("  - fromAlgorithm: \"raw-v1\"")
+                appendLine("    fromDigest: \"$cohortDigest\"")
+                appendLine("    toAlgorithm: \"authority-v2\"")
+                appendLine("    toDigest: \"$certToDigest\"")
+                appendLine("    admissionSetDigest: \"$twoSetDigest\"")
+                appendLine("    fromBaseSha: \"$sha2\"")
+                appendLine("    reason: \"new cert on pending digest\"")
+                appendLine("    authorizedBy: \"fixture\"")
+                appendLine("    authorizedAt: \"2026-10-11T00:00:00Z\"")
+            },
+        )
+        val caseBFail = runner(dir, sha2).buildAndFail()
+        assertTrue(caseBFail.output.contains("M54"), "expected M54 for Case B:\n${caseBFail.output}")
+
+        // Case D at real task boundary: genuinely unrelated SHA-bound admission under ANOTHER digest passes RETAIN.
+        File(dir, "config/quality/mutation-authority-digest-certificates.yml").delete()
+        val unrelated =
+            sameDigestThird.copy(
+                identity = identityOf("unrelated_d", policyFamily, ":sample"),
+                populationDigest = "c".repeat(64),
+            )
+        write(dir, "config/quality/mutation-population-admissions.yml", admissionsYaml(twoAdm + unrelated))
+        runner(dir, sha2).build()
+    }
 }
