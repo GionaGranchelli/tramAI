@@ -527,19 +527,31 @@ class ProviderFailuresTest {
         // An InputStream whose bulk read temporarily reports 0 (count == 0 path)
         // must still drain via single-byte reads without losing or duplicating bytes.
         // Includes a NUL byte (0x00) so a wrong EOF comparison on the single-byte
-        // fallback cannot treat real data as end-of-stream.
+        // fallback cannot treat real data as end-of-stream. Each zero-length bulk
+        // read requires a single-byte fallback before another bulk read so a caller
+        // that ignores count == 0 fails immediately instead of spinning without progress.
         val data = byteArrayOf('a'.code.toByte(), 0, 'c'.code.toByte(), 'd'.code.toByte(), 'e'.code.toByte())
         val stream =
             object : InputStream() {
                 private var position = 0
+                private var awaitingSingleByteRead = false
 
-                override fun read(): Int = if (position < data.size) data[position++].toInt() and 0xFF else -1
+                override fun read(): Int {
+                    awaitingSingleByteRead = false
+                    return if (position < data.size) data[position++].toInt() and 0xFF else -1
+                }
 
                 override fun read(
                     target: ByteArray,
                     offset: Int,
                     length: Int,
-                ): Int = 0 // always report zero bulk reads
+                ): Int {
+                    assertThat(awaitingSingleByteRead)
+                        .withFailMessage("Repeated zero-length bulk read without single-byte fallback progress")
+                        .isFalse()
+                    awaitingSingleByteRead = true
+                    return 0 // always report zero bulk reads
+                }
             }
 
         val preview = readErrorBodyPreview(stream, limitBytes = 10)
