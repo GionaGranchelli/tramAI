@@ -1388,29 +1388,43 @@ class ApprovalResumeCoordinatorTest {
     @Test
     fun `governed resume records exact diagnostic category for executor failure, cancellation, and timeout`() =
         runTest {
-            suspend fun captureCategory(error: Throwable): WorkflowEvidenceDiagnosticCategory {
-                var captured: WorkflowEvidenceDiagnosticCategory? = null
+            suspend fun captureCategory(expectedError: Throwable): WorkflowEvidenceDiagnosticCategory {
+                var dispatchedCalls = 0
+                var completedCalls = 0
+                val uncertainCalls = mutableListOf<Pair<Throwable, WorkflowEvidenceDiagnosticCategory>>()
                 val handle =
                     object : ApprovalResumeEvidenceHandle {
-                        override suspend fun recordDispatched() = Unit
+                        override suspend fun recordDispatched() {
+                            dispatchedCalls++
+                        }
 
-                        override suspend fun recordCompleted() = Unit
+                        override suspend fun recordCompleted() {
+                            completedCalls++
+                        }
 
                         override suspend fun recordUncertain(
                             error: Throwable,
                             category: WorkflowEvidenceDiagnosticCategory,
                         ) {
-                            captured = category
+                            uncertainCalls += error to category
                         }
                     }
                 val h =
                     governedHarness(
                         SuspensionBindingProvenance.WORKFLOW_BOUND,
                         evidenceHandle = handle,
-                        executorThrowWith = error,
+                        executorThrowWith = expectedError,
                     )
-                runCatching { h.coordinator.resume(command) }
-                return captured ?: error("expected recordUncertain to be called")
+                val thrown = runCatching { h.coordinator.resume(command) }.exceptionOrNull()
+                assertThat(thrown).isNotNull()
+                val expectedRoot = generateSequence(expectedError) { it.cause }.last()
+                assertThat(generateSequence(thrown) { it.cause }.any { it === expectedRoot }).isTrue()
+                assertThat(dispatchedCalls).isEqualTo(0)
+                assertThat(completedCalls).isEqualTo(0)
+                assertThat(h.events).doesNotContain("continuation.complete")
+                assertThat(uncertainCalls).hasSize(1)
+                assertThat(uncertainCalls.single().first).isSameAs(expectedError)
+                return uncertainCalls.single().second
             }
 
             assertThat(captureCategory(IllegalStateException("boom")))
