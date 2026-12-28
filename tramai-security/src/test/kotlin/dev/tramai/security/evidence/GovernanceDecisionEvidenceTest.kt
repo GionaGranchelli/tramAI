@@ -459,4 +459,96 @@ class GovernanceDecisionEvidenceTest {
         assertNotEquals(otherZoneCategory, plain, "trust zone category must change the subject digest")
         assertEquals(plain, CandidateSubjectDigest.of(candidate()), "digest must be deterministic")
     }
+
+    @Test
+    fun `candidate digest varies independently with provider, model, and deployment provider`() {
+        val base = candidate()
+        val baseDigest = CandidateSubjectDigest.of(base)
+
+        val otherProvider = base.copy(providerId = "provider-b")
+        val otherModel = base.copy(modelId = "model-b")
+        val otherDeploymentProvider = base.copy(deployment = base.deployment.copy(providerId = "provider-c"))
+
+        assertNotEquals(baseDigest, CandidateSubjectDigest.of(otherProvider), "providerId must affect subject digest")
+        assertNotEquals(baseDigest, CandidateSubjectDigest.of(otherModel), "modelId must affect subject digest")
+        assertNotEquals(
+            baseDigest,
+            CandidateSubjectDigest.of(otherDeploymentProvider),
+            "deploymentProviderId must affect subject digest",
+        )
+        assertEquals(baseDigest, CandidateSubjectDigest.of(base.copy()), "identical semantic inputs must stabilize")
+    }
+
+    @Test
+    fun `envelope properties preserve supplied context`() {
+        val baseSubject = CandidateSubjectDigest.of(candidate())
+        val wfDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        val env =
+            GovernanceDecisionEnvelope<Any>(
+                identity = identity(),
+                correlationId = "correlation-1",
+                policyVersion = "policy-7",
+                eventId = "event-1",
+                subjectDigest = baseSubject,
+                decision = CandidateAuthorizationDecision.NotAuthorized(AuthorizationRefusal.ZONE_PAIR_NOT_ALLOWED),
+                workflowDigest = wfDigest,
+            )
+
+        assertEquals("correlation-1", env.correlationId)
+        assertEquals("policy-7", env.policyVersion)
+        assertEquals("event-1", env.eventId)
+        assertEquals(baseSubject, env.subjectDigest)
+        assertEquals(wfDigest, env.workflowDigest)
+    }
+
+    @Test
+    fun `payload digest varies independently across canonical inputs`() {
+        val baseCandidate = candidate()
+        val env =
+            GovernanceDecisionEnvelope<Any>(
+                identity = identity(),
+                correlationId = "correlation-1",
+                policyVersion = "policy-7",
+                eventId = "event-1",
+                subjectDigest = CandidateSubjectDigest.of(baseCandidate),
+                decision = CandidateAuthorizationDecision.NotAuthorized(AuthorizationRefusal.ZONE_PAIR_NOT_ALLOWED),
+                workflowDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            )
+        val baseDigest = env.toRuntimeEvidenceRecord(at).digests.payloadDigest
+        assertEquals(baseDigest, env.toRuntimeEvidenceRecord(at).digests.payloadDigest)
+
+        val variants =
+            listOf(
+                env.copy(correlationId = "correlation-2"),
+                env.copy(policyVersion = "policy-8"),
+                env.copy(workflowDigest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+                env.copy(workflowDigest = null),
+                env.copy(decision = CandidateAuthorizationDecision.Authorized),
+                env.copy(decision = CandidateViabilityDecision.NotViable(ViabilityRefusal.AVAILABILITY)),
+                env.copy(identity = identity(workload = "workload-b")),
+            )
+        variants.forEach { variant ->
+            assertNotEquals(baseDigest, variant.toRuntimeEvidenceRecord(at).digests.payloadDigest)
+        }
+
+        val authorizedDigest =
+            env
+                .copy(
+                    decision = CandidateAuthorizationDecision.Authorized,
+                ).toRuntimeEvidenceRecord(at)
+                .digests.payloadDigest
+        val viableDigest =
+            env
+                .copy(decision = CandidateViabilityDecision.Viable)
+                .toRuntimeEvidenceRecord(at)
+                .digests.payloadDigest
+        val selectedDigest =
+            env
+                .copy(decision = CandidateSelectionDecision.Selected(baseCandidate))
+                .toRuntimeEvidenceRecord(at)
+                .digests.payloadDigest
+        assertNotEquals(authorizedDigest, viableDigest)
+        assertNotEquals(authorizedDigest, selectedDigest)
+        assertNotEquals(viableDigest, selectedDigest)
+    }
 }
