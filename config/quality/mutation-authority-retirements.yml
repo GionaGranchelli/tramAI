@@ -1,0 +1,51 @@
+# Base-authorized mutation authority retirement ledger (R071-04B3B-1 / R071-04B3B-2, M48-M55).
+#
+# Two-phase strictly authority-reducing lifecycle:
+#   PROPOSE  -> commit pending retirement bound to exact base SHA, cohort digests, and bound certs
+#   RETAIN   -> pending proposal immutable; bound cohort and M42-bound admission set frozen (M54)
+#   WITHDRAW -> audited cancellation leaving underlying authority intact (M55)
+#   EXECUTE  -> separate later transition removes exact cohort + bound certs into `executed:` (M48-M53)
+#
+# Reference: docs/reference/mutation-authority-retirement.md
+#
+# R071-04B3B-2 (PROPOSE only): authorizes future atomic removal of the superseded historical
+# 67-admission + 1-certificate P1/P1M cohort. All 67 admissions, the bound certificate,
+# mutation-baseline.json, classifications, and historical promotion records remain unchanged
+# in this transition. Retirement grants no acceptance to any current or future survivor.
+schemaVersion: "1"
+
+retirements:
+  - populationDigest: "9aebd3202288c82ff006f2db33c95cac0772746fa3c3061569167cd3f45df9b0"
+    admissionCount: 67
+    admissionSetDigest: "98a9587a1068ec0cd7158a05ba6909c61c522308c272e7fa9cb27d5edd93a79c"
+    admissionPayloadDigest: "886c09a5ac816c1ceecb4d29d08cc3e3ffec1d6fc55d0a6103f91b12c8cfe7a6"
+    certificates:
+      - fromAlgorithm: "raw-v1"
+        fromDigest: "9aebd3202288c82ff006f2db33c95cac0772746fa3c3061569167cd3f45df9b0"
+        toAlgorithm: "authority-v2"
+        toDigest: "e6ad01dc1d2966894a6555304bc8ca9a04c8174e3c83ae88760fcfebf1464dad"
+        admissionSetDigest: "98a9587a1068ec0cd7158a05ba6909c61c522308c272e7fa9cb27d5edd93a79c"
+        fromBaseSha: "64d05450c285ecd9cf3635ca2935da816f649856"
+        reason: >-
+          Bounds the semantic migration of the P1 whole-population authority digest from raw-v1 to
+          authority-v2, per C7: raw PIT status is diagnostic evidence and not authority. The 67 P1
+          population admissions are unchanged and remain bound to their historical raw-v1 digest
+          (fromDigest); this certificate states that the same frozen unrestricted measurement, whose
+          canonical authority-v2 projection was byte-identical across all four preserved campaigns,
+          projects to toDigest. It authorizes a later transition to consume that pre-existing
+          population-context authority; it does not upgrade, rewrite, re-mint or re-adjudicate any
+          admission, and it changes no mutation outcome.
+    fromBaseSha: "2edc78ae90d78161642c2f24abdf4bd73634250a"
+    reason: >-
+      The historical 67-admission and 1-certificate P1/P1M mutation population authority was
+      superseded by subsequent source, test, bytecode, and mutation population evolution and
+      cannot be consumed through the current exact-set measurement. This proposal authorizes
+      atomic removal of the obsolete pending authority through a later independent execution
+      transition and grants no acceptance to any current or future survivor.
+    targetPhase: "0.7.1"
+    authorizedBy: "GionaGranchelli (owner authorization for R071-04B3B-2)"
+    authorizedAt: "2026-12-28T10:02:00Z"
+
+executed: []
+
+withdrawals: []
