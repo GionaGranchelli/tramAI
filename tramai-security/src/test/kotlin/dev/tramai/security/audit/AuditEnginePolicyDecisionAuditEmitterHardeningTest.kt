@@ -35,24 +35,26 @@ class AuditEnginePolicyDecisionAuditEmitterHardeningTest {
             dataClassification = DataClassification.PUBLIC,
         )
 
+    private class SuspendingAuditStore(
+        private val delegate: AuditStore,
+    ) : AuditStore {
+        override suspend fun appendNext(
+            auditStreamId: String,
+            eventFactory: (latest: AuditEvent?) -> AuditEvent,
+        ): AuditEvent {
+            yield()
+            return delegate.appendNext(auditStreamId, eventFactory)
+        }
+
+        override suspend fun readStream(auditStreamId: String): List<AuditEvent> = delegate.readStream(auditStreamId)
+
+        override suspend fun latestEvent(auditStreamId: String): AuditEvent? = delegate.latestEvent(auditStreamId)
+    }
+
     @Test
     fun `emit completes reliably when underlying audit store suspends`() =
         runTest {
-            val delegate = InMemoryAuditStore()
-            val suspendingStore =
-                object : AuditStore {
-                    override suspend fun appendNext(
-                        auditStreamId: String,
-                        eventFactory: (latest: AuditEvent?) -> AuditEvent,
-                    ): AuditEvent {
-                        yield()
-                        return delegate.appendNext(auditStreamId, eventFactory)
-                    }
-
-                    override suspend fun readStream(id: String): List<AuditEvent> = delegate.readStream(id)
-
-                    override suspend fun latestEvent(id: String): AuditEvent? = delegate.latestEvent(id)
-                }
+            val suspendingStore = SuspendingAuditStore(InMemoryAuditStore())
             val emitter = AuditEnginePolicyDecisionAuditEmitter(AuditEngine(suspendingStore, clock = fixedClock))
             emitter.emit(EnforcementPoint.BEFORE_PROVIDER_INVOCATION, baseCtx, PolicyDecision.Allow)
 
