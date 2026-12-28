@@ -923,6 +923,7 @@ class ApprovalResumeCoordinatorTest {
         suspendedOverride: ((MutableList<String>) -> SuspendedInvocationStore)? = null,
         evidenceHandle: ApprovalResumeEvidenceHandle? = null,
         executorThrowWith: Throwable? = null,
+        evidenceRequired: Boolean = false,
     ): GovernedHarness {
         val events = mutableListOf<String>()
         val store = RecordingContinuationStore(events, continuation())
@@ -964,6 +965,7 @@ class ApprovalResumeCoordinatorTest {
                 authorizationService = ReplayAuthorizationService(gate, suspended, audit, policy, observer),
                 approvalResumeAdmission = recordingAdmission,
                 approvalRecoveryCoordinator = recordingRecovery,
+                evidenceRequired = evidenceRequired,
             )
         return GovernedHarness(coordinator, events, executor, recordingAdmission, recordingRecovery, store)
     }
@@ -1328,6 +1330,140 @@ class ApprovalResumeCoordinatorTest {
             assertThat(fullDiagnosticString).doesNotContain("SUPER_SECRET_PASSWORD")
             assertThat(fullDiagnosticString).doesNotContain("secrets_vault")
             assertThat(fullDiagnosticString).doesNotContain(sensitiveSecret)
+        }
+
+    @Test
+    fun `governed resume records dispatched and completed on evidence handle`() =
+        runTest {
+            val handleCalls = mutableListOf<String>()
+            val handle =
+                object : ApprovalResumeEvidenceHandle {
+                    override suspend fun recordDispatched() {
+                        handleCalls += "dispatched"
+                    }
+
+                    override suspend fun recordCompleted() {
+                        handleCalls += "completed"
+                    }
+
+                    override suspend fun recordUncertain(
+                        error: Throwable,
+                        category: WorkflowEvidenceDiagnosticCategory,
+                    ) {
+                        handleCalls += "uncertain:${category.name}"
+                    }
+                }
+            val h = governedHarness(SuspensionBindingProvenance.WORKFLOW_BOUND, evidenceHandle = handle)
+            assertThat(h.coordinator.resume(command)).isEqualTo("executed")
+            assertThat(handleCalls).containsExactly("dispatched", "completed")
+        }
+
+    @Test
+    fun `governed resume records PERSISTENCE_FAILED when recordCompleted throws`() =
+        runTest {
+            val handleCalls = mutableListOf<String>()
+            val dbError = IllegalStateException("db down")
+            val handle =
+                object : ApprovalResumeEvidenceHandle {
+                    override suspend fun recordDispatched() {
+                        handleCalls += "dispatched"
+                    }
+
+                    override suspend fun recordCompleted(): Unit = throw dbError
+
+                    override suspend fun recordUncertain(
+                        error: Throwable,
+                        category: WorkflowEvidenceDiagnosticCategory,
+                    ) {
+                        handleCalls += "uncertain:${category.name}:${error === dbError}"
+                    }
+                }
+            val h = governedHarness(SuspensionBindingProvenance.WORKFLOW_BOUND, evidenceHandle = handle)
+            val thrown = runCatching { h.coordinator.resume(command) }.exceptionOrNull()
+            val unwrapped = if (thrown?.cause === dbError) thrown.cause else thrown
+            assertThat(unwrapped).isSameAs(dbError)
+            assertThat(handleCalls).containsExactly("dispatched", "uncertain:PERSISTENCE_FAILED:true")
+        }
+
+    @Test
+    fun `governed resume records exact diagnostic category for executor failure, cancellation, and timeout`() =
+        runTest {
+            suspend fun captureCategory(error: Throwable): WorkflowEvidenceDiagnosticCategory {
+                var captured: WorkflowEvidenceDiagnosticCategory? = null
+                val handle =
+                    object : ApprovalResumeEvidenceHandle {
+                        override suspend fun recordDispatched() = Unit
+
+                        override suspend fun recordCompleted() = Unit
+
+                        override suspend fun recordUncertain(
+                            error: Throwable,
+                            category: WorkflowEvidenceDiagnosticCategory,
+                        ) {
+                            captured = category
+                        }
+                    }
+                val h =
+                    governedHarness(
+                        SuspensionBindingProvenance.WORKFLOW_BOUND,
+                        evidenceHandle = handle,
+                        executorThrowWith = error,
+                    )
+                runCatching { h.coordinator.resume(command) }
+                return captured ?: error("expected recordUncertain to be called")
+            }
+
+            assertThat(captureCategory(IllegalStateException("boom")))
+                .isEqualTo(WorkflowEvidenceDiagnosticCategory.TOOL_EXECUTION_FAILED)
+            assertThat(captureCategory(CancellationException("cancelled")))
+                .isEqualTo(WorkflowEvidenceDiagnosticCategory.TOOL_EXECUTION_CANCELLED)
+            val timeoutEx = runCatching { kotlinx.coroutines.withTimeout(1) { kotlinx.coroutines.delay(50) } }.exceptionOrNull()!!
+            assertThat(captureCategory(timeoutEx))
+                .isEqualTo(WorkflowEvidenceDiagnosticCategory.TOOL_EXECUTION_TIMEOUT)
+        }
+
+    @Test
+    fun `non-cancellation primary error preserves suppressed secondary evidence error`() =
+        runTest {
+            val primary = IllegalStateException("tool boom")
+            val secondary = IllegalArgumentException("evidence write boom")
+            val handle =
+                object : ApprovalResumeEvidenceHandle {
+                    override suspend fun recordDispatched() = Unit
+
+                    override suspend fun recordCompleted() = Unit
+
+                    override suspend fun recordUncertain(
+                        error: Throwable,
+                        category: WorkflowEvidenceDiagnosticCategory,
+                    ): Unit = throw secondary
+                }
+            val h =
+                governedHarness(
+                    SuspensionBindingProvenance.WORKFLOW_BOUND,
+                    evidenceHandle = handle,
+                    executorThrowWith = primary,
+                )
+            val thrown = runCatching { h.coordinator.resume(command) }.exceptionOrNull()
+            val unwrapped = if (thrown?.cause === primary) thrown.cause else thrown
+            assertThat(unwrapped).isSameAs(primary)
+            assertThat(primary.suppressedExceptions).contains(secondary)
+        }
+
+    @Test
+    fun `evidenceRequired fails closed when admission permit lacks evidenceHandle`() =
+        runTest {
+            val h =
+                governedHarness(
+                    SuspensionBindingProvenance.WORKFLOW_BOUND,
+                    evidenceHandle = null,
+                    evidenceRequired = true,
+                )
+
+            assertThatThrownBy { kotlinx.coroutines.runBlocking { h.coordinator.resume(command) } }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("requires durable evidence tracking")
+            assertThat(h.executor.calls).isEqualTo(0)
         }
 
     class RecordingSuspendedStore(
