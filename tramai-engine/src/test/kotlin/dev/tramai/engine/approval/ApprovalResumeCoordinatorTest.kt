@@ -1417,8 +1417,8 @@ class ApprovalResumeCoordinatorTest {
                     )
                 val thrown = runCatching { h.coordinator.resume(command) }.exceptionOrNull()
                 assertThat(thrown).isNotNull()
-                val expectedRoot = generateSequence(expectedError) { it.cause }.last()
-                assertThat(generateSequence(thrown) { it.cause }.any { it === expectedRoot }).isTrue()
+                assertThat(thrown!!.javaClass).isEqualTo(expectedError.javaClass)
+                assertThat(generateSequence(thrown) { it.cause }.any { it === expectedError }).isTrue()
                 assertThat(dispatchedCalls).isEqualTo(0)
                 assertThat(completedCalls).isEqualTo(0)
                 assertThat(h.events).doesNotContain("continuation.complete")
@@ -1431,7 +1431,10 @@ class ApprovalResumeCoordinatorTest {
                 .isEqualTo(WorkflowEvidenceDiagnosticCategory.TOOL_EXECUTION_FAILED)
             assertThat(captureCategory(CancellationException("cancelled")))
                 .isEqualTo(WorkflowEvidenceDiagnosticCategory.TOOL_EXECUTION_CANCELLED)
-            val timeoutEx = runCatching { kotlinx.coroutines.withTimeout(1) { kotlinx.coroutines.delay(50) } }.exceptionOrNull()!!
+            val timeoutEx =
+                runCatching { kotlinx.coroutines.withTimeout(1) { kotlinx.coroutines.delay(50) } }
+                    .exceptionOrNull()!!
+                    .let { it.cause ?: it }
             assertThat(captureCategory(timeoutEx))
                 .isEqualTo(WorkflowEvidenceDiagnosticCategory.TOOL_EXECUTION_TIMEOUT)
         }
