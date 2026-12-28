@@ -575,4 +575,13 @@ class ToolPermissionRuntimeEvidenceExporterTest {
             toolPermissionPayloadDigest(baseAttributed.copy(metadata = changedMeta)),
         )
     }
+
+    @Test
+    fun `canonical payload digest matches fixed vector for execution deny event`() {
+        val exported = exporter.export(listOf(executionDenyEvent)).single()
+        assertEquals(
+            "sha256:c08586ca7fa41053f64c787f3e2cd2afe5f7a292e2f1efa0468a08b8e862f36c",
+            exported.digests.payloadDigest,
+        )
+    }
 }

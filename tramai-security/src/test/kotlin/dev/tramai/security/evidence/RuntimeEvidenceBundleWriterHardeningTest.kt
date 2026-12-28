@@ -1,5 +1,7 @@
 package dev.tramai.security.evidence
 
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -90,6 +92,14 @@ class RuntimeEvidenceBundleWriterHardeningTest {
             }
         assertTrue(ex.message!!.contains("Ambiguous runtime-evidence recovery state"))
         assertTrue(Files.exists(backupDir))
+        assertEquals(backupJson, Files.readString(backupDir.resolve("policy-decisions.jsonl")))
+        assertEquals("garbage", Files.readString(evidenceDir.resolve("corrupt.txt")))
+        assertFalse(Files.exists(evidenceDir.resolve("approval-decisions.jsonl")))
+        val targetFiles =
+            Files.list(evidenceDir).use { stream ->
+                stream.map { it.fileName.toString() }.toList()
+            }
+        assertEquals(listOf("corrupt.txt"), targetFiles)
         val leftoverTempDirs =
             Files.list(isolatedBundle.parent).use { stream ->
                 stream.filter { it.fileName.toString().startsWith(".runtime-evidence-") }.toList()

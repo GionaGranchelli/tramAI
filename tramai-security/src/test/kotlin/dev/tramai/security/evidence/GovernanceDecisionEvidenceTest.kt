@@ -551,4 +551,13 @@ class GovernanceDecisionEvidenceTest {
         assertNotEquals(authorizedDigest, selectedDigest)
         assertNotEquals(viableDigest, selectedDigest)
     }
+
+    @Test
+    fun `canonical payload digest matches fixed vector for authorized decision`() {
+        val actual = record(CandidateAuthorizationDecision.Authorized).digests.payloadDigest
+        assertEquals(
+            "sha256:68a54eeb5e888a699b709019e0f91be58fd72184bfd93d898e87b5041ba2692b",
+            actual,
+        )
+    }
 }
