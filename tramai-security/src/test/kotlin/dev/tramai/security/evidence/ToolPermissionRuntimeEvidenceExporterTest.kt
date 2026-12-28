@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test
 import java.time.Instant
 
 class ToolPermissionRuntimeEvidenceExporterTest {
-
     private val exporter = ToolPermissionRuntimeEvidenceExporter()
     private val digestRegex = Regex("^sha256:[0-9a-f]{64}$")
 
@@ -20,98 +19,106 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     // ─── Base tool events for each enforcement point ────────────────────
 
-    private val exposureAllowEvent = AuditEvent(
-        schemaVersion = 1,
-        hashAlgorithm = AuditHashAlgorithm.SHA_256,
-        auditStreamId = "run-123",
-        eventId = "evt-exposure-allow-001",
-        sequenceNumber = 1L,
-        workflowRunId = "wf-run-001",
-        correlationId = "corr-001",
-        actor = "policy-engine",
-        enforcementPoint = "BEFORE_TOOL_EXPOSURE",
-        decision = "ALLOW",
-        policyVersion = "v1",
-        workflowDigest = "digest-abc",
-        previousEventHash = null,
-        eventHash = "hash-001",
-        timestamp = fixedTimestamp,
-        reasonCode = "tool_allowed",
-        metadata = mapOf(
-            "toolName" to "weather-tool",
-            "riskLevel" to "LOW",
-        ),
-    )
+    private val exposureAllowEvent =
+        AuditEvent(
+            schemaVersion = 1,
+            hashAlgorithm = AuditHashAlgorithm.SHA_256,
+            auditStreamId = "run-123",
+            eventId = "evt-exposure-allow-001",
+            sequenceNumber = 1L,
+            workflowRunId = "wf-run-001",
+            correlationId = "corr-001",
+            actor = "policy-engine",
+            enforcementPoint = "BEFORE_TOOL_EXPOSURE",
+            decision = "ALLOW",
+            policyVersion = "v1",
+            workflowDigest = "digest-abc",
+            previousEventHash = null,
+            eventHash = "hash-001",
+            timestamp = fixedTimestamp,
+            reasonCode = "tool_allowed",
+            metadata =
+                mapOf(
+                    "toolName" to "weather-tool",
+                    "riskLevel" to "LOW",
+                ),
+        )
 
-    private val executionDenyEvent = AuditEvent(
-        schemaVersion = 1,
-        hashAlgorithm = AuditHashAlgorithm.SHA_256,
-        auditStreamId = "run-123",
-        eventId = "evt-execution-deny-001",
-        sequenceNumber = 2L,
-        workflowRunId = "wf-run-001",
-        correlationId = "corr-001",
-        actor = "policy-engine",
-        enforcementPoint = "BEFORE_TOOL_EXECUTION",
-        decision = "DENY",
-        policyVersion = "v2",
-        workflowDigest = "digest-abc",
-        previousEventHash = "hash-001",
-        eventHash = "hash-002",
-        timestamp = fixedTimestamp.plusSeconds(1),
-        reasonCode = "tool_denied",
-        metadata = mapOf(
-            "toolName" to "payment-tool",
-            "riskLevel" to "HIGH",
-            "classification" to "RESTRICTED",
-        ),
-    )
+    private val executionDenyEvent =
+        AuditEvent(
+            schemaVersion = 1,
+            hashAlgorithm = AuditHashAlgorithm.SHA_256,
+            auditStreamId = "run-123",
+            eventId = "evt-execution-deny-001",
+            sequenceNumber = 2L,
+            workflowRunId = "wf-run-001",
+            correlationId = "corr-001",
+            actor = "policy-engine",
+            enforcementPoint = "BEFORE_TOOL_EXECUTION",
+            decision = "DENY",
+            policyVersion = "v2",
+            workflowDigest = "digest-abc",
+            previousEventHash = "hash-001",
+            eventHash = "hash-002",
+            timestamp = fixedTimestamp.plusSeconds(1),
+            reasonCode = "tool_denied",
+            metadata =
+                mapOf(
+                    "toolName" to "payment-tool",
+                    "riskLevel" to "HIGH",
+                    "classification" to "RESTRICTED",
+                ),
+        )
 
-    private val executionRequireApprovalEvent = AuditEvent(
-        schemaVersion = 1,
-        hashAlgorithm = AuditHashAlgorithm.SHA_256,
-        auditStreamId = "run-123",
-        eventId = "evt-execution-approval-001",
-        sequenceNumber = 3L,
-        workflowRunId = "wf-run-001",
-        correlationId = "corr-001",
-        actor = "policy-engine",
-        enforcementPoint = "BEFORE_TOOL_EXECUTION",
-        decision = "REQUIRE_APPROVAL",
-        policyVersion = "v3",
-        workflowDigest = "digest-abc",
-        previousEventHash = "hash-002",
-        eventHash = "hash-003",
-        timestamp = fixedTimestamp.plusSeconds(2),
-        reasonCode = "tool_requires_approval",
-        metadata = mapOf(
-            "toolName" to "code-execution-tool",
-            "riskLevel" to "CRITICAL",
-        ),
-    )
+    private val executionRequireApprovalEvent =
+        AuditEvent(
+            schemaVersion = 1,
+            hashAlgorithm = AuditHashAlgorithm.SHA_256,
+            auditStreamId = "run-123",
+            eventId = "evt-execution-approval-001",
+            sequenceNumber = 3L,
+            workflowRunId = "wf-run-001",
+            correlationId = "corr-001",
+            actor = "policy-engine",
+            enforcementPoint = "BEFORE_TOOL_EXECUTION",
+            decision = "REQUIRE_APPROVAL",
+            policyVersion = "v3",
+            workflowDigest = "digest-abc",
+            previousEventHash = "hash-002",
+            eventHash = "hash-003",
+            timestamp = fixedTimestamp.plusSeconds(2),
+            reasonCode = "tool_requires_approval",
+            metadata =
+                mapOf(
+                    "toolName" to "code-execution-tool",
+                    "riskLevel" to "CRITICAL",
+                ),
+        )
 
-    private val reinjectionAllowEvent = AuditEvent(
-        schemaVersion = 1,
-        hashAlgorithm = AuditHashAlgorithm.SHA_256,
-        auditStreamId = "run-123",
-        eventId = "evt-reinjection-allow-001",
-        sequenceNumber = 4L,
-        workflowRunId = "wf-run-001",
-        correlationId = "corr-001",
-        actor = "policy-engine",
-        enforcementPoint = "BEFORE_TOOL_RESULT_REINJECTION",
-        decision = "ALLOW",
-        policyVersion = "v1",
-        workflowDigest = "digest-abc",
-        previousEventHash = "hash-003",
-        eventHash = "hash-004",
-        timestamp = fixedTimestamp.plusSeconds(3),
-        reasonCode = "reinjection_allowed",
-        metadata = mapOf(
-            "toolName" to "database-query-tool",
-            "riskLevel" to "MEDIUM",
-        ),
-    )
+    private val reinjectionAllowEvent =
+        AuditEvent(
+            schemaVersion = 1,
+            hashAlgorithm = AuditHashAlgorithm.SHA_256,
+            auditStreamId = "run-123",
+            eventId = "evt-reinjection-allow-001",
+            sequenceNumber = 4L,
+            workflowRunId = "wf-run-001",
+            correlationId = "corr-001",
+            actor = "policy-engine",
+            enforcementPoint = "BEFORE_TOOL_RESULT_REINJECTION",
+            decision = "ALLOW",
+            policyVersion = "v1",
+            workflowDigest = "digest-abc",
+            previousEventHash = "hash-003",
+            eventHash = "hash-004",
+            timestamp = fixedTimestamp.plusSeconds(3),
+            reasonCode = "reinjection_allowed",
+            metadata =
+                mapOf(
+                    "toolName" to "database-query-tool",
+                    "riskLevel" to "MEDIUM",
+                ),
+        )
 
     // ─── 1. Exposure ALLOW exports as tool.permission ───────────────────
 
@@ -170,10 +177,11 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     @Test
     fun `non-tool enforcement events are ignored`() {
-        val nonToolEvent = exposureAllowEvent.copy(
-            eventId = "evt-non-tool-001",
-            enforcementPoint = "BEFORE_PROVIDER_INVOCATION",
-        )
+        val nonToolEvent =
+            exposureAllowEvent.copy(
+                eventId = "evt-non-tool-001",
+                enforcementPoint = "BEFORE_PROVIDER_INVOCATION",
+            )
         val results = exporter.export(listOf(nonToolEvent))
         assertTrue(results.isEmpty(), "Non-tool enforcement events should be skipped")
     }
@@ -219,14 +227,16 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     @Test
     fun `enforcement point is enriched from top-level audit field`() {
-        val event = exposureAllowEvent.copy(
-            eventId = "evt-enrich-001",
-            metadata = mapOf(
-                "toolName" to "weather-tool",
-                "riskLevel" to "LOW",
-            ),
-            // enforcementPoint is a top-level field, not in metadata
-        )
+        val event =
+            exposureAllowEvent.copy(
+                eventId = "evt-enrich-001",
+                metadata =
+                    mapOf(
+                        "toolName" to "weather-tool",
+                        "riskLevel" to "LOW",
+                    ),
+                // enforcementPoint is a top-level field, not in metadata
+            )
         val record = exporter.export(listOf(event)).single()
         // Exporter must enrich enforcementPoint from the top-level audit field
         assertEquals("BEFORE_TOOL_EXPOSURE", record.metadata["enforcementPoint"])
@@ -253,10 +263,11 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     @Test
     fun `missing toolName throws IllegalArgumentException`() {
-        val event = exposureAllowEvent.copy(
-            eventId = "evt-no-tool-001",
-            metadata = emptyMap(),
-        )
+        val event =
+            exposureAllowEvent.copy(
+                eventId = "evt-no-tool-001",
+                metadata = emptyMap(),
+            )
         assertThrows(IllegalArgumentException::class.java) {
             exporter.export(listOf(event))
         }
@@ -264,10 +275,11 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     @Test
     fun `blank toolName throws IllegalArgumentException`() {
-        val event = exposureAllowEvent.copy(
-            eventId = "evt-blank-tool-001",
-            metadata = mapOf("toolName" to "   "),
-        )
+        val event =
+            exposureAllowEvent.copy(
+                eventId = "evt-blank-tool-001",
+                metadata = mapOf("toolName" to "   "),
+            )
         assertThrows(IllegalArgumentException::class.java) {
             exporter.export(listOf(event))
         }
@@ -277,15 +289,17 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     @Test
     fun `raw arguments are absent from metadata`() {
-        val event = executionDenyEvent.copy(
-            eventId = "evt-args-001",
-            metadata = mapOf(
-                "toolName" to "payment-tool",
-                "riskLevel" to "HIGH",
-                "toolArguments" to """{"amount": 100, "currency": "USD"}""",
-                "rawArguments" to "sensitive-data",
-            ),
-        )
+        val event =
+            executionDenyEvent.copy(
+                eventId = "evt-args-001",
+                metadata =
+                    mapOf(
+                        "toolName" to "payment-tool",
+                        "riskLevel" to "HIGH",
+                        "toolArguments" to """{"amount": 100, "currency": "USD"}""",
+                        "rawArguments" to "sensitive-data",
+                    ),
+            )
         val record = exporter.export(listOf(event)).single()
         assertFalse(record.metadata.containsKey("toolArguments"))
         assertFalse(record.metadata.containsKey("rawArguments"))
@@ -295,17 +309,19 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     @Test
     fun `unknown metadata is excluded`() {
-        val event = exposureAllowEvent.copy(
-            eventId = "evt-unknown-meta-001",
-            metadata = mapOf(
-                "toolName" to "weather-tool",
-                "riskLevel" to "LOW",
-                "prompt" to "what is the weather",
-                "secretApiKey" to "sk-123456",
-                "internalRouting" to "true",
-                "classificationSource" to "user-input",
-            ),
-        )
+        val event =
+            exposureAllowEvent.copy(
+                eventId = "evt-unknown-meta-001",
+                metadata =
+                    mapOf(
+                        "toolName" to "weather-tool",
+                        "riskLevel" to "LOW",
+                        "prompt" to "what is the weather",
+                        "secretApiKey" to "sk-123456",
+                        "internalRouting" to "true",
+                        "classificationSource" to "user-input",
+                    ),
+            )
         val record = exporter.export(listOf(event)).single()
 
         // Allowed keys are preserved
@@ -389,20 +405,22 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     @Test
     fun `invalid decision kind REDACT_RESULT is filtered out`() {
-        val event = exposureAllowEvent.copy(
-            eventId = "evt-invalid-decision-001",
-            decision = "REDACT_RESULT",
-        )
+        val event =
+            exposureAllowEvent.copy(
+                eventId = "evt-invalid-decision-001",
+                decision = "REDACT_RESULT",
+            )
         val results = exporter.export(listOf(event))
         assertTrue(results.isEmpty(), "REDACT_RESULT is not a valid tool.permission decision")
     }
 
     @Test
     fun `invalid decision kind ALLOW_INTERNAL_ONLY is filtered out`() {
-        val event = exposureAllowEvent.copy(
-            eventId = "evt-invalid-decision-002",
-            decision = "ALLOW_INTERNAL_ONLY",
-        )
+        val event =
+            exposureAllowEvent.copy(
+                eventId = "evt-invalid-decision-002",
+                decision = "ALLOW_INTERNAL_ONLY",
+            )
         val results = exporter.export(listOf(event))
         assertTrue(results.isEmpty(), "ALLOW_INTERNAL_ONLY is not a valid tool.permission decision")
     }
@@ -419,16 +437,18 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     @Test
     fun `all allowed metadata keys are preserved when present`() {
-        val event = exposureAllowEvent.copy(
-            eventId = "evt-all-meta-001",
-            metadata = mapOf(
-                "toolName" to "full-tool",
-                "enforcementPoint" to "BEFORE_TOOL_EXPOSURE",
-                "riskLevel" to "LOW",
-                "classification" to "PUBLIC",
-                "classificationSource" to "system",
-            ),
-        )
+        val event =
+            exposureAllowEvent.copy(
+                eventId = "evt-all-meta-001",
+                metadata =
+                    mapOf(
+                        "toolName" to "full-tool",
+                        "enforcementPoint" to "BEFORE_TOOL_EXPOSURE",
+                        "riskLevel" to "LOW",
+                        "classification" to "PUBLIC",
+                        "classificationSource" to "system",
+                    ),
+            )
         val record = exporter.export(listOf(event)).single()
 
         assertEquals("full-tool", record.metadata["toolName"])
@@ -442,12 +462,15 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     @Test
     fun `export handles multiple tool enforcement events`() {
-        val results = exporter.export(listOf(
-            exposureAllowEvent,
-            executionDenyEvent,
-            executionRequireApprovalEvent,
-            reinjectionAllowEvent,
-        ))
+        val results =
+            exporter.export(
+                listOf(
+                    exposureAllowEvent,
+                    executionDenyEvent,
+                    executionRequireApprovalEvent,
+                    reinjectionAllowEvent,
+                ),
+            )
         assertEquals(4, results.size)
 
         assertEquals("tool.permission", results[0].eventType)
@@ -471,13 +494,94 @@ class ToolPermissionRuntimeEvidenceExporterTest {
 
     @Test
     fun `mixed tool and non-tool events filter correctly`() {
-        val nonToolEvent = exposureAllowEvent.copy(
-            eventId = "evt-non-tool-002",
-            enforcementPoint = "BEFORE_PROVIDER_INVOCATION",
-            metadata = mapOf("providerName" to "ollama"),
-        )
+        val nonToolEvent =
+            exposureAllowEvent.copy(
+                eventId = "evt-non-tool-002",
+                enforcementPoint = "BEFORE_PROVIDER_INVOCATION",
+                metadata = mapOf("providerName" to "ollama"),
+            )
         val results = exporter.export(listOf(nonToolEvent, exposureAllowEvent))
         assertEquals(1, results.size)
         assertEquals("evt-exposure-allow-001", results[0].eventId)
+    }
+
+    private fun toolPermissionPayloadDigest(event: AuditEvent): String =
+        exporter
+            .export(listOf(event))
+            .single()
+            .digests.payloadDigest
+
+    @Test
+    fun `payload digest is stable across equivalent map insertion orders and legacy run ids`() {
+        val identityAttrs =
+            mapOf(
+                "identity.workloadId" to "wl-1",
+                "identity.configurationId" to "cfg-1",
+                "identity.configurationVersion" to "1",
+                "identity.environmentId" to "prod",
+                "identity.deploymentId" to "dep-1",
+            )
+        val baseAttributed =
+            executionDenyEvent.copy(
+                metadata = mapOf("toolName" to "payment-tool", "riskLevel" to "HIGH") + identityAttrs,
+            )
+        val baseDigest = toolPermissionPayloadDigest(baseAttributed)
+
+        val reordered =
+            executionDenyEvent.copy(
+                metadata =
+                    linkedMapOf(
+                        "identity.deploymentId" to "dep-1",
+                        "riskLevel" to "HIGH",
+                        "identity.environmentId" to "prod",
+                        "toolName" to "payment-tool",
+                        "identity.configurationVersion" to "1",
+                        "identity.configurationId" to "cfg-1",
+                        "identity.workloadId" to "wl-1",
+                    ),
+            )
+        assertEquals(baseDigest, toolPermissionPayloadDigest(reordered))
+
+        val legacyBase = toolPermissionPayloadDigest(executionDenyEvent)
+        val legacyOtherRun = toolPermissionPayloadDigest(executionDenyEvent.copy(workflowRunId = "wf-run-999"))
+        assertEquals(legacyBase, legacyOtherRun, "legacy record digest must not depend on workflowRunId")
+    }
+
+    @Test
+    fun `payload digest varies independently across canonical fields`() {
+        val identityAttrs =
+            mapOf(
+                "identity.workloadId" to "wl-1",
+                "identity.configurationId" to "cfg-1",
+                "identity.configurationVersion" to "1",
+                "identity.environmentId" to "prod",
+                "identity.deploymentId" to "dep-1",
+            )
+        val baseAttributed =
+            executionDenyEvent.copy(
+                metadata = mapOf("toolName" to "payment-tool", "riskLevel" to "HIGH") + identityAttrs,
+            )
+        val baseDigest = toolPermissionPayloadDigest(baseAttributed)
+
+        assertNotEquals(baseDigest, toolPermissionPayloadDigest(baseAttributed.copy(decision = "ALLOW")))
+        assertNotEquals(baseDigest, toolPermissionPayloadDigest(baseAttributed.copy(reasonCode = "other_reason")))
+        assertNotEquals(baseDigest, toolPermissionPayloadDigest(baseAttributed.copy(reasonCode = null)))
+        assertNotEquals(baseDigest, toolPermissionPayloadDigest(baseAttributed.copy(policyVersion = "v99")))
+        assertNotEquals(baseDigest, toolPermissionPayloadDigest(baseAttributed.copy(policyVersion = null)))
+        assertNotEquals(baseDigest, toolPermissionPayloadDigest(baseAttributed.copy(workflowRunId = "wf-run-999")))
+        val changedMeta = mapOf("toolName" to "other-tool", "riskLevel" to "HIGH") + identityAttrs
+        assertNotEquals(
+            baseDigest,
+            toolPermissionPayloadDigest(baseAttributed.copy(metadata = changedMeta)),
+        )
+    }
+
+    @Test
+    fun `canonical payload digest matches fixed vector for execution deny event`() {
+        val exported = exporter.export(listOf(executionDenyEvent)).single()
+        assertEquals(
+            "sha256:c08586ca7fa41053f64c787f3e2cd2afe5f7a292e2f1efa0468a08b8e862f36c",
+            exported.digests.payloadDigest,
+        )
     }
 }

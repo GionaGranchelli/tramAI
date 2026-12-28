@@ -434,6 +434,17 @@ class ToolPermissionBoundaryProvenanceTest {
         return store.last ?: error("the production audit engine recorded no event")
     }
 
+    @Test
+    fun `registered boundary contract and closed provenance vocabularies expose expected values`() {
+        val boundary = RuntimeBoundaryProvenance.resolve(BOUNDARY_ID, ENFORCEMENT_POINT)
+        assertEquals(RuntimeBoundaryProvenance.AUTHORITATIVE, boundary.strength)
+        assertTrue(boundary.contract.isNotBlank())
+        assertTrue(boundary.preventionProof.isNotBlank())
+        assertTrue(RuntimeBoundaryProvenance.DECLARED in RuntimeBoundaryProvenance.strengths)
+        assertTrue(RuntimeBoundaryProvenance.ORIGIN_DECLARED in RuntimeBoundaryProvenance.origins)
+        assertTrue(RuntimeBoundaryProvenance.ORIGIN_ATTESTED in RuntimeBoundaryProvenance.origins)
+    }
+
     private class CapturingAuditStore(
         private val delegate: AuditStore = InMemoryAuditStore(),
     ) : AuditStore {
