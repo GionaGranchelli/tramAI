@@ -24,7 +24,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/dagre": "^0.7.54",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.2",
     "jsdom": "28.1.0",
     "tailwindcss": "^4.3.5",
