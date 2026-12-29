@@ -1004,6 +1004,7 @@ class ApprovalResumeCoordinatorTest {
 
             assertThatThrownBy { kotlinx.coroutines.runBlocking { h.coordinator.resume(command) } }
                 .isInstanceOf(dev.tramai.core.exception.ApprovalResumeAdmissionRefusedException::class.java)
+                .hasMessageContaining("refused by test")
 
             assertThat(h.executor.calls).isEqualTo(0)
             assertThat(h.events).contains("recovery.force-cancel")
