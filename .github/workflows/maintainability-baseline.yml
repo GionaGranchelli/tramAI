@@ -124,8 +124,8 @@ jobs:
   # lane additions = 297, measured through this lane's own 20 filters after merging master in.
   # RC4d/RC5 reconciliation: release-sovereign updated to 198 (matching master: +3 TramaiTestFixturesPublicationTest,
   # +13 PublishedFixtureLeakVerifierTest, +2 TramaiDocsGuardsPluginTest) and policy-maintainability to 448.
-  # R071-05: +2 PublishWorkflowConsumerVersionTest in release-sovereign = 198 -> 200.
-  # Counts: 8 + 71 + 75 + 25 (quality) + 200 + 448 + 297 = 1124.
+  # R071-05: +6 PublishWorkflowConsumerVersionTest in release-sovereign = 198 -> 204.
+  # Counts: 8 + 71 + 75 + 25 (quality) + 204 + 448 + 297 = 1128.
   build-logic-tests:
     name: build-logic (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -161,7 +161,7 @@ jobs:
               --tests 'dev.tramai.build.docs.*'
               --tests 'dev.tramai.build.conventions.*'
               --tests 'dev.tramai.build.quality.BuildLogicTestInputInvalidationTest'
-            expected: 200
+            expected: 204
           - name: policy-maintainability
             test-filter: >-
               --tests 'dev.tramai.build.quality.ChangePolicy*Test'

@@ -122,6 +122,18 @@ tasks.test {
     inputs.file(repositoryRoot.resolve(".github/workflows/publish.yml"))
         .withPropertyName("publishWorkflow")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(repositoryRoot.resolve(".github/workflows/ci.yml"))
+        .withPropertyName("ciWorkflow")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(repositoryRoot.resolve("examples/kotlin-springboot-example/build.gradle.kts"))
+        .withPropertyName("kotlinSpringbootExampleBuildScript")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(repositoryRoot.resolve("examples/kotlin-springboot-example/settings.gradle.kts"))
+        .withPropertyName("kotlinSpringbootExampleSettingsScript")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(repositoryRoot.resolve("examples/sovereign-runtime-consumer-smoke/build.gradle.kts"))
+        .withPropertyName("sovereignRuntimeConsumerSmokeBuildScript")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // CrossModuleCoverageTest copies fixture jars from this explicit set.
     // Declare them as task inputs (not just doFirst-resolved side state) so
     // up-to-date checks and build-cache keys track the jar CONTENTS, not the

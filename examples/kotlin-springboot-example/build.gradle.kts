@@ -1,3 +1,4 @@
+import org.gradle.api.GradleException
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.testing.Test
@@ -16,20 +17,28 @@ springBoot {
 group = "dev.tramai.examples"
 
 val rootGradleProperties = file("../../gradle.properties")
-val defaultTramaiVersion =
-    if (rootGradleProperties.isFile) {
-        rootGradleProperties
-            .readLines()
-            .firstOrNull { it.startsWith("tramaiVersion=") }
-            ?.substringAfter("=")
-            ?.trim()
-            ?: "0.7.1-SNAPSHOT"
-    } else {
-        "0.7.1-SNAPSHOT"
-    }
-val tramaiConsumerVersion = providers
-    .gradleProperty("tramaiVersion")
-    .orElse(defaultTramaiVersion)
+val resolvedTramaiVersion =
+    providers
+        .gradleProperty("tramaiVersion")
+        .orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: if (rootGradleProperties.isFile) {
+            rootGradleProperties
+                .readLines()
+                .firstOrNull { it.startsWith("tramaiVersion=") }
+                ?.substringAfter("=")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        ?: throw GradleException(
+            "Unable to resolve TramAI version: pass -PtramaiVersion=<version> or run within a checkout containing ../../gradle.properties.",
+        )
+val tramaiConsumerVersion = providers.provider { resolvedTramaiVersion }
+val usePublishedArtifacts =
+    providers.gradleProperty("tramaiUsePublished").map { it.toBoolean() }.getOrElse(false)
 
 version = tramaiConsumerVersion.get()
 
@@ -48,7 +57,15 @@ kotlin {
 
 repositories {
     mavenLocal()
-    mavenCentral()
+    if (usePublishedArtifacts) {
+        mavenCentral {
+            content {
+                excludeGroup("dev.tramai")
+            }
+        }
+    } else {
+        mavenCentral()
+    }
 }
 
 dependencies {

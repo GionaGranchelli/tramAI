@@ -1,18 +1,27 @@
+import org.gradle.api.GradleException
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 val rootGradleProperties = file("../../gradle.properties")
-val defaultTramaiVersion =
-    if (rootGradleProperties.isFile) {
-        rootGradleProperties
-            .readLines()
-            .firstOrNull { it.startsWith("tramaiVersion=") }
-            ?.substringAfter("=")
-            ?.trim()
-            ?: "0.7.1-SNAPSHOT"
-    } else {
-        "0.7.1-SNAPSHOT"
-    }
-val tramaiVersion = providers.gradleProperty("tramaiVersion").orElse(defaultTramaiVersion)
+val resolvedTramaiVersion =
+    providers
+        .gradleProperty("tramaiVersion")
+        .orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: if (rootGradleProperties.isFile) {
+            rootGradleProperties
+                .readLines()
+                .firstOrNull { it.startsWith("tramaiVersion=") }
+                ?.substringAfter("=")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        ?: throw GradleException(
+            "Unable to resolve TramAI version: pass -PtramaiVersion=<version> or run within a checkout containing ../../gradle.properties.",
+        )
+val tramaiVersion = providers.provider { resolvedTramaiVersion }
 val sovereignRuntimeVerificationRepo = providers
     .gradleProperty("sovereignRuntimeVerificationRepo")
     .orNull

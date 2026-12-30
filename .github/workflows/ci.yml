@@ -330,7 +330,8 @@ jobs:
           TRAMAI_VERSION="$(grep '^tramaiVersion=' gradle.properties | cut -d= -f2)"
           echo "Smoke test version: ${TRAMAI_VERSION}"
           ./gradlew -p examples/kotlin-springboot-example test \
-            -PtramaiVersion="${TRAMAI_VERSION}"
+            -PtramaiVersion="${TRAMAI_VERSION}" \
+            -PtramaiUsePublished=true
 
       - name: Upload test reports
         if: failure()
