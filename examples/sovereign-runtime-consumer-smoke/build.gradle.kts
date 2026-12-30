@@ -1,6 +1,18 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-val tramaiVersion = providers.gradleProperty("tramaiVersion").orElse("0.6.0")
+val rootGradleProperties = file("../../gradle.properties")
+val defaultTramaiVersion =
+    if (rootGradleProperties.isFile) {
+        rootGradleProperties
+            .readLines()
+            .firstOrNull { it.startsWith("tramaiVersion=") }
+            ?.substringAfter("=")
+            ?.trim()
+            ?: "0.7.1-SNAPSHOT"
+    } else {
+        "0.7.1-SNAPSHOT"
+    }
+val tramaiVersion = providers.gradleProperty("tramaiVersion").orElse(defaultTramaiVersion)
 val sovereignRuntimeVerificationRepo = providers
     .gradleProperty("sovereignRuntimeVerificationRepo")
     .orNull

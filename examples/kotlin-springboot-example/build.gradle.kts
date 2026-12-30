@@ -15,9 +15,21 @@ springBoot {
 
 group = "dev.tramai.examples"
 
+val rootGradleProperties = file("../../gradle.properties")
+val defaultTramaiVersion =
+    if (rootGradleProperties.isFile) {
+        rootGradleProperties
+            .readLines()
+            .firstOrNull { it.startsWith("tramaiVersion=") }
+            ?.substringAfter("=")
+            ?.trim()
+            ?: "0.7.1-SNAPSHOT"
+    } else {
+        "0.7.1-SNAPSHOT"
+    }
 val tramaiConsumerVersion = providers
     .gradleProperty("tramaiVersion")
-    .orElse("0.6.0")
+    .orElse(defaultTramaiVersion)
 
 version = tramaiConsumerVersion.get()
 

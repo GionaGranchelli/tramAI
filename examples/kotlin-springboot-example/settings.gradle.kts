@@ -1,3 +1,5 @@
 rootProject.name = "kotlin-springboot-example"
 
-includeBuild("../..")
+if (!providers.gradleProperty("tramaiUsePublished").map { it.toBoolean() }.getOrElse(false)) {
+    includeBuild("../..")
+}
