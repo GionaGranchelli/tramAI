@@ -44,11 +44,11 @@ class MutationRatchetAuthorityTest {
     fun `load reads the certified authority at head`() {
         val authority = MutationRatchetAuthorityLoader.load(repoRoot, headSha)
         assertEquals(headSha, authority.baseSha)
-        // Certified 10.3c2 population: 2384 mutants, 1595 KILLED, 789 NON_KILLED.
-        assertEquals(2384, authority.population.mutants.size)
-        assertEquals(1595, authority.population.mutants.count { it.outcome == "KILLED" })
-        assertEquals(789, authority.population.mutants.count { it.outcome == "NON_KILLED" })
-        assertEquals("5856530e0fa4a9538b0828b89d730812f4cc5cac", authority.population.measuredCommit)
+        // Certified C3C population: 2769 mutants, 2002 KILLED, 767 NON_KILLED.
+        assertEquals(2769, authority.population.mutants.size)
+        assertEquals(2002, authority.population.mutants.count { it.outcome == "KILLED" })
+        assertEquals(767, authority.population.mutants.count { it.outcome == "NON_KILLED" })
+        assertEquals("6544299115f0142395d2669c4868c811c0a73d8f", authority.population.measuredCommit)
         assertEquals("2", authority.population.identitySchemaVersion)
         assertEquals(7, authority.population.byFamily.size)
         assertEquals(7, authority.targetFamilies.size)
@@ -58,8 +58,8 @@ class MutationRatchetAuthorityTest {
         assertEquals(11, authority.population.analyzer.mutators.size)
         assertEquals(4_000, authority.population.analyzer.timeoutConst)
         assertEquals(1.25, authority.population.analyzer.timeoutFactor)
-        // 23 adjudicated classifications, all referencing NON_KILLED mutants.
-        assertEquals(23, authority.classifications.classifications.size)
+        // 16 adjudicated classifications, all referencing NON_KILLED mutants.
+        assertEquals(16, authority.classifications.classifications.size)
         assertTrue(
             authority.classifications.classifications.all {
                 authority.population.mutants.any { m -> m.identity == it.id && m.outcome == "NON_KILLED" }
