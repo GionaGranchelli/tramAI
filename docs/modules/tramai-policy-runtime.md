@@ -99,8 +99,16 @@ Installation requirements and cautions:
 - Do not claim rule-level refusal attribution or policy-digest-to-enforcement-outcome attribution; the existing evidence carries no such fields.
 - Do not add production dependencies from `tramai-engine`, `tramai-security` or `tramai-core` to this module.
 
+### Experimental Status & Limitations (`0.7.1`)
+
+Enrolled for `0.7.1` publication and `tramai-bom` inclusion with `maturity: experimental` and `apiStability: experimental` per accepted [ADR-023](../adr/adr-023-policy-as-code-071-preview-publication.md). No production-readiness or `stable` binary-compatibility claims apply:
+- Host-managed tenant scope only (no tenant/workload identity in `ProviderMinimizationPolicy.resolve`).
+- Coarse refusal attribution (`MinimizationRequirement.MissingOrDenied` -> `ReleaseRefusal.MISSING_RELEASE_POLICY`); no policy digest or rule-level runtime attribution.
+- Explicit governed topology required and `ProviderRoutingConfiguration.copy(...)` does not preserve installed minimization state.
+
 ### Related architecture
 
+- [ADR-023: Preview/Experimental Publication Scope for Policy-as-Code in 0.7.1](../adr/adr-023-policy-as-code-071-preview-publication.md)
 - [PAC-4 integration plan](../design/POLICY-AS-CODE-PAC-4-INTEGRATION-PLAN.md)
 - [Runtime integration contract](../design/POLICY-AS-CODE-INTEGRATION.md)
 - [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md)

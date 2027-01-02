@@ -17,8 +17,8 @@
 | **R071-03** | Release documentation integrity | P0 (if reproduced) | R071-01 | PR review/merge (or verified closure) | ⚪ Planned |
 | **R071-04** | Mutation release authority reconciliation | P0 | R071-01 | PR review/merge | ⚪ Planned |
 | **R071-05** | Signing, publication and consumer continuity | P0 | R071-02, R071-03, R071-04 | PR review/merge (if changes needed) | ⚪ Planned |
-| **R071-06** | Policy as Code qualification | P0 | R071-01 | Produces GO/NO-GO recommendation only | ⚪ Planned |
-| **R071-07** | Policy artifact publication enrollment | P0 | R071-02, R071-06, **Explicit Owner PAC Approval** | **Mandatory Owner PAC Approval** | ⚪ Planned |
+| **R071-06** | Policy as Code qualification | P0 | R071-01 | Produces GO/NO-GO recommendation only | ✅ Complete (`#703` -> `802ec678`) |
+| **R071-07** | Policy artifact publication enrollment | P0 | R071-02, R071-06, **Explicit Owner PAC Approval** | **Mandatory Owner PAC Approval** | 🟡 In Progress (PAC approval + `ADR-023` accepted) |
 | **R071-08** | External consumer reference experience | P0 | R071-07 | PR review/merge | ⚪ Planned |
 | **R071-09** | Integrated release qualification | P0 | R071-05, R071-08 | Produces Release GO/NO-GO recommendation only | ⚪ Planned |
 | **R071-10** | Publish and independently verify `0.7.1` | P0 | R071-09, **Explicit Owner Release Approval** | **Mandatory Owner Release Approval** | ⚪ Planned |

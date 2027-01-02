@@ -263,27 +263,27 @@ modules:
     apiStability: preview
 
   - path: ":tramai-policy"
-    description: "Standalone canonical policy model and declarative governance constraints."
+    description: "Standalone canonical policy model, Kotlin DSL, semantic validator, deterministic evaluator, and canonical JSON codec."
     maturity: preview
-    visibility: internal
+    visibility: public
     owner: security
     dependencyPolicy: policy-foundation
-    releaseInclusion: internal_only
-    rationale: "Independent policy-as-code model foundation targeted for TramAI 0.8; excluded from 0.7 artifacts and BOM."
+    releaseInclusion: included
+    rationale: "PAC-1 through PAC-3 standalone Policy-as-Code foundation; enrolled as preview in 0.7.1 publication and tramai-bom per accepted ADR-023."
     layer: governance-security
-    publishability: internal
+    publishability: published
     apiStability: preview
 
   - path: ":tramai-policy-runtime"
     description: "Thin experimental adapter mapping validated provider-input policies onto the existing provider-input release path."
     maturity: experimental
-    visibility: internal
+    visibility: public
     owner: security
     dependencyPolicy: policy-runtime
-    releaseInclusion: internal_only
-    rationale: "PAC-4 experimental provider-input runtime integration; excluded from 0.7 artifacts, publication and BOM."
+    releaseInclusion: included
+    rationale: "PAC-4 experimental provider-input runtime integration; enrolled as experimental in 0.7.1 publication and tramai-bom per accepted ADR-023."
     layer: governance-security
-    publishability: internal
+    publishability: published
     apiStability: experimental
 
   - path: ":tramai-rag"

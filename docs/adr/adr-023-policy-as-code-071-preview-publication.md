@@ -1,8 +1,8 @@
 # ADR-023: Authorize Preview/Experimental Publication Scope for Policy-as-Code in TramAI 0.7.1
 
-- **Status:** **PROPOSED** (pending explicit owner PAC publication approval in `R071-07`)
+- **Status:** **ACCEPTED** (explicit owner PAC publication approval granted for `R071-07`)
 - **Date:** 2027-01-02
-- **Task:** `R071-06` / `R071-06A` (prerequisite for `R071-07`)
+- **Task:** `R071-06` / `R071-07`
 - **Amends:** [ADR-022](./adr-022-policy-as-code-constraint-library.md)
 - **Related:** [0.7.1 Release Scope](../roadmap/releases/0.7.1/RELEASE-SCOPE.md), [Release Compatibility Policy](../reference/release-compatibility-policy.md), [R071-06 Qualification Report](../roadmap/releases/0.7.1/POLICY-AS-CODE-QUALIFICATION.md)
 
@@ -12,22 +12,22 @@
 
 [ADR-022](./adr-022-policy-as-code-constraint-library.md) established `:tramai-policy` (PAC-1–PAC-3) and `:tramai-policy-runtime` (PAC-4) as `internal_only` modules excluded from publication and `tramai-bom` during the `0.7.0` release line.
 
-The `0.7.1`–`0.8.0` incremental roadmap (`R071-01`) designates Policy as Code for declarative provider-input governance as the primary new consumer capability in `0.7.1`, subject to technical qualification (`R071-06`) and explicit owner PAC publication approval (`R071-07`). `R071-06` / `R071-06A` has completed technical qualification on `54b5111382b31611bfe13070a3f4d2f71f1d98b3` with a **GO (Option A)** recommendation.
+The `0.7.1`–`0.8.0` incremental roadmap (`R071-01`) designates Policy as Code for declarative provider-input governance as the primary new consumer capability in `0.7.1`, subject to technical qualification (`R071-06`) and explicit owner PAC publication approval (`R071-07`). `R071-06` / `R071-06A` / `R071-06B` completed technical qualification on `54b5111382b31611bfe13070a3f4d2f71f1d98b3` (merged via PR #703 at `802ec6787d93966d40b0f03953d692769244e577`) with a **GO (Option A)** recommendation. On 2027-01-02, the repository owner explicitly accepted Option A and authorized `ADR-023` and `R071-07` publication/BOM enrollment.
 
 Historical acceptance records in `ADR-022` remain untouched.
 
-## Current Classification vs. Proposed `0.7.1` Enrollment
+## Approved Classification & `0.7.1` Enrollment
 
-| Module | Current Catalog (`master`) | Proposed Visibility / Publishability / Release (`R071-07`) | Proposed Derived BOM Enrollment |
+| Module | Prior Catalog (`ADR-022`) | Approved `0.7.1` Enrollment (`R071-07`) | Derived BOM Enrollment |
 | :--- | :--- | :--- | :--- |
-| `:tramai-policy` | `maturity: preview`, `apiStability: preview`, `internal_only` | `public` / `published` / `included` | Enrolled in `tramai-bom` (`preview`) |
-| `:tramai-policy-runtime` | `maturity: experimental`, `apiStability: experimental`, `internal_only` | `public` / `published` / `included` | Enrolled in `tramai-bom` (`experimental`) |
+| `:tramai-policy` | `maturity: preview`, `apiStability: preview`, `internal_only` | `public` / `published` / `included` (`preview`) | Enrolled in `tramai-bom` (`preview`) |
+| `:tramai-policy-runtime` | `maturity: experimental`, `apiStability: experimental`, `internal_only` | `public` / `published` / `included` (`experimental`) | Enrolled in `tramai-bom` (`experimental`) |
 
-No publication, BOM enrollment, or catalog change occurs until this ADR is accepted alongside explicit owner PAC publication approval in `R071-07`.
+This ADR authorizes publication eligibility and `tramai-bom` enrollment in `R071-07`; remote Maven Central release publication remains separately gated by `R071-08` (consumer experience), `R071-09` (integrated qualification), and explicit owner release approval in `R071-10`.
 
-## Proposed Decision
+## Decision
 
-Subject to explicit owner PAC publication approval in `R071-07`:
+Pursuant to explicit owner PAC publication approval in `R071-07`:
 
 1. **Supported public API (`105` + `6` BCV `.api` types):**
    - **`:tramai-policy` (`105` BCV types in `tramai-policy/api/tramai-policy.api`):**
@@ -43,7 +43,7 @@ Subject to explicit owner PAC publication approval in `R071-07`:
 
 2. **Kotlin and Java support boundaries & unsupported JVM-visible implementation details:**
    - **Kotlin consumers:** Compiler-enforced `internal` visibility blocks access to `59` `internal` types/file facades (`18` `*Kt` file facades + `41` internal types) in `:tramai-policy` and `3` `internal` types/file facades (`1` `*Kt` file facade + `2` internal types) in `:tramai-policy-runtime`, as well as `fromValidation` and `*$tramai_policy` builder members.
-   - **Java consumers:** `PolicySchemaFactory.create(...)` is `@JvmStatic`; `ProviderInputPolicyInstallationKt.installProviderInputPolicy(...)` and `.INSTANCE` singletons (`ProviderInputRuntimeSchema.INSTANCE`, `ProviderInputRuntimeMapping.INSTANCE`) are used from Java. `ValidatedPolicy` 3-arg constructor is `private`, the 4-arg `DefaultConstructorMarker` constructor is `ACC_SYNTHETIC` (rejected by `javac`), and `ValidatedPolicy.Companion.fromValidation$tramai_policy` is `@JvmSynthetic` (not resolved by `javac`).
+   - **Java consumers:** `PolicySchemaFactory.create(...)` and `TrustedFactSnapshot.fromAuthenticatedHost(...)` are `@JvmStatic` and are invoked directly on the class from Java. `ProviderInputPolicyInstallationKt.installProviderInputPolicy(...)` and object `.INSTANCE` singletons (`ProviderInputRuntimeSchema.INSTANCE`, `ProviderInputRuntimeMapping.INSTANCE`) are accessed via standard Kotlin JVM entry points. `ValidatedPolicy` 3-arg constructor is `private`, the 4-arg `DefaultConstructorMarker` constructor is `ACC_SYNTHETIC` (rejected by `javac`), and `ValidatedPolicy.Companion.fromValidation$tramai_policy` is `@JvmSynthetic` (not resolved by `javac`).
    - **Explicitly unsupported JVM-visible implementation details:** Kotlin compiles `internal` declarations to `public` JVM classes/members (`dev.tramai.policy.internal.*`, `evaluation`/`serialization`/`validation` internal helpers, `ProviderInputCapabilityViewFactory*`, `ProviderInputRuntimeFactSnapshotFactory`, and mangled `*$tramai_policy` DSL builder getters). Java source can reference these at the JVM level, but they are excluded from `.api` dumps and carry **zero** compatibility guarantees.
    - **Trusted-invariant boundaries:** `TrustedFactSnapshot`'s 4-arg public constructor leaves `authenticatedFactIds` empty (`isSourceAuthenticated == false`); only `fromAuthenticatedHost(...)` authenticates fact sources.
 
@@ -69,5 +69,6 @@ Subject to explicit owner PAC publication approval in `R071-07`:
 ## Consequences
 
 - Preserves backward compatibility for `0.7.0` consumers who do not adopt Policy as Code.
-- Enables `R071-07` enrollment and `R071-08` published-artifact consumer verification once the owner grants explicit approval.
-- Remains **PROPOSED**; does **not** authorize `0.7.1` publication on its own (`R071-07` and `R071-10` remain separate mandatory gates).
+- Enrolls `:tramai-policy` (`preview`) and `:tramai-policy-runtime` (`experimental`) for `0.7.1` publication and `tramai-bom` inclusion in `R071-07`, unblocking `R071-08` published-artifact consumer verification.
+- Does **not** authorize remote Maven Central release publication or tagging on its own; `R071-08`, `R071-09`, and explicit owner release approval (`R071-10`) remain separate mandatory gates.
+- Makes no production-readiness or `stable` binary-compatibility claims for either module in `0.7.1`.
