@@ -1,55 +1,80 @@
 # Module: `tramai-policy`
 
-> **One-liner:** Standalone canonical policy model and declarative governance constraints.
+> **One-liner:** Standalone canonical policy model, Kotlin DSL, semantic validator, deterministic evaluator, and canonical JSON codec.
 > **Classification / maturity / publishability / release:** see [`config/quality/module-catalog.yml`](../../config/quality/module-catalog.yml) and the [module matrix](../../docs/reference/module-matrix.md)
+
+## Status Notice
+
+- **Current repository status (`master`):** `internal_only` in [`config/quality/module-catalog.yml`](../../config/quality/module-catalog.yml) with `maturity: preview` and `apiStability: preview` (per [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md)).
+- **Proposed `0.7.1` status:** Proposed for Maven Central publication and `tramai-bom` enrollment as **`preview`** in [`ADR-023`](../adr/adr-023-policy-as-code-071-preview-publication.md) (pending explicit owner PAC publication approval in `R071-07`). No publication has occurred.
 
 ## Architecture
 
 ### Responsibility
 
-Owns the independent, declarative policy model and its structural vocabulary. PAC-1 contains model data only; policy authoring, validation, evaluation, serialization and runtime integration are later milestones.
+Owns the standalone, framework-free Policy-as-Code foundation across PAC-1 through PAC-3:
+
+- **Canonical policy model & identity (`dev.tramai.policy.model`, `dev.tramai.policy.identity`):** immutable `PolicyDefinition`, `PolicyRule`, `PolicyConstraint`, `PolicyScopeRef`, `ArtifactDigest`, and typed identifiers.
+- **Kotlin DSL (`dev.tramai.policy.dsl`):** declarative `policy(...)` builder with zero retained executable lambdas (`PolicyIdentityRef`, `factRef`, `literal`, `eq`, `allOf`, etc.).
+- **Schema & fact definitions (`dev.tramai.policy.schema`, `dev.tramai.policy.facts`):** `PolicySchema`, `PolicySchemaFactory`, `PolicyType`, `PolicyEnumValue`, `FactObservation`, and `TrustedFactSnapshot`.
+- **Structural & semantic validation (`dev.tramai.policy.validation`):** `TrustedSchemaPolicyValidator` producing `PolicyValidationResult` and `ValidatedPolicy` (bound to schema identity and SHA-256 `ArtifactDigest`).
+- **Deterministic evaluation (`dev.tramai.policy.evaluation`):** `TrustedPolicyEvaluator` evaluating `ValidatedPolicy` against `TrustedFactSnapshot` under bounded expression/resource budgets (`PolicyEvaluationResult`).
+- **Canonical JSON & SHA-256 digests (`dev.tramai.policy.serialization`):** `PolicyJsonCodec` for deterministic canonical JSON serialization (`encodePolicy`, `encodeSchema`, `decodePolicy`, `decodeSchema`).
 
 ### Public entry points
 
-- Preview canonical model under `dev.tramai.policy.model`, `dev.tramai.policy.schema` and `dev.tramai.policy.expression`.
-- Public signatures are preview and are not release-frozen.
+- **Application developer API (`preview`):** `dev.tramai.policy.model.*`, `dev.tramai.policy.identity.*`, `dev.tramai.policy.expression.*`, `dev.tramai.policy.dsl.*`, `dev.tramai.policy.serialization.PolicyJsonCodec`, and `dev.tramai.policy.evaluation.PolicyEvaluationResult` / `ResolvedPolicyConstraint`.
+- **Host / runtime integration API (`preview`):** `dev.tramai.policy.schema.*`, `dev.tramai.policy.facts.TrustedFactSnapshot` (`fromAuthenticatedHost(...)`), `dev.tramai.policy.validation.TrustedSchemaPolicyValidator`, `TrustedSchemaResolver`, `TrustedCapabilityView`, `ValidatedPolicy`, and `dev.tramai.policy.evaluation.TrustedPolicyEvaluator`.
+- All public declarations are tracked in [`tramai-policy/api/tramai-policy.api`](../../tramai-policy/api/tramai-policy.api) (`105` public/protected types). Signatures are `preview` and not release-frozen.
 
 ### Internal extension points
 
-- Internal defensive-copy utilities and constructor invariant helpers.
+- Internal canonicalization (`PolicyCanonicalization`), resource-accounting (`PolicyResourceAccounting`, `ExpressionBudgetKt`, `SchemaBudgetKt`), defensive collection (`ImmutableCollectionsKt`, `StrictUtf8Kt`), and decoding helpers (`PolicyDecoder`, `StrictJsonReader`).
+- `dev.tramai.policy.internal.*` packages and Kotlin `internal` types/file facades are hidden from Kotlin source consumers, though emitted as `public` in JVM bytecode per Kotlin compilation rules.
+- `@JvmSynthetic` compiler bridges (`ValidatedPolicy.Companion.fromValidation$tramai_policy`), synthetic `DefaultConstructorMarker` overloads, and Kotlin `internal` mangled JVM methods (`rules$tramai_policy`, `constraints$tramai_policy`, `obligations$tramai_policy`, `arguments$tramai_policy`).
+
+### Relationship with `tramai-policy-runtime`
+
+`tramai-policy` owns pure policy definition, validation, evaluation, and canonical serialization with zero TramAI dependencies. [`tramai-policy-runtime`](./tramai-policy-runtime.md) depends on `tramai-policy` via `api` and adapts validated policies onto `tramai-security`'s `ProviderMinimizationPolicy` SPI using `ProviderInputRuntimeSchema` and `ProviderInputRuntimeMapping`.
 
 ### Significant dependencies
 
-- No production dependency on another TramAI project or external runtime library.
-- Kotlin/JVM and Java library conventions supply the platform and test configuration.
-- The catalogue requires a nonempty `allowedLayers` set, so its policy is not the zero-dependency authority. `verifyTramaiPolicyDependencyIsolation` is the stricter guard: it checks production compile/runtime classpaths and is wired into both `check` and `test`, which are included in required verification paths.
+- **Production `runtimeClasspath`:** `org.jetbrains.kotlin:kotlin-stdlib` only (zero dependencies on other TramAI modules or external runtime libraries).
+- `:tramai-policy:verifyTramaiPolicyDependencyIsolation` enforces this boundary in both `check` and `test`.
 
 ### Lifecycle ownership
 
-- Owns no process, provider, persistence, filesystem, network or clock resources.
+- Owns no process, provider, persistence, filesystem, network, or clock resources.
 
 ### Thread-safety and concurrency
 
-- Policy values are immutable data; the module owns no shared mutable runtime state.
+- Policy definitions, schemas, validated policies, and fact snapshots are immutable data; evaluation and serialization own no shared mutable state.
 
 ### Failure semantics
 
-- Local identity and structural construction errors fail explicitly. Policy evaluation and enforcement failures are outside this module's PAC-1 scope.
+- Construction, decoding, validation, and resource-budget violations fail explicitly and deterministically (`PolicyValidationResult`, `PolicyEvaluationResult.Failed` / `Indeterminate`, `IllegalArgumentException`).
+- `TrustedFactSnapshot` constructed via its 4-argument public constructor marks all facts unauthenticated (`isSourceAuthenticated == false`); only `TrustedFactSnapshot.fromAuthenticatedHost(...)` authenticates fact sources.
+- `PolicyJsonCodec.decodePolicy` / `decodeSchema` expect canonical envelope JSON including `contentDigest` and verify digest integrity on decode.
 
 ### Contract tests / TCKs
 
-- Focused PAC model contract and adversarial immutability tests.
-- `:tramai-policy:verifyTramaiPolicyDependencyIsolation` proves no project dependency enters production classpaths.
-
-Capability references are currently schema-scoped. PAC-1 does not model independent capability versions; the host-owned schema identity and revision define the compatibility snapshot. Independent capability versioning must be resolved before runtime integration if that milestone requires it.
+- `:tramai-policy:test` (`216` tests across `21` suites covering model immutability, DSL, schema/fact validation, canonicalization, JSON codec, expression/resource budgets, and evaluator determinism).
+- `:tramai-policy:verifyTramaiPolicyDependencyIsolation` proves zero project or third-party dependencies enter production classpaths.
 
 ### Do not
 
-- Do not add a DSL, evaluator, semantic validator, codec, PDP/PEP integration or generic obligation handler in PAC-1.
-- Do not add dependencies on TramAI runtime, security, provider, persistence, control-plane or Spring modules.
+- Do not depend on `dev.tramai.policy.internal.*`, `@JvmSynthetic` bridges, or `*$tramai_policy` mangled JVM members from external code.
+- Do not add dependencies on TramAI runtime, security, provider, persistence, control-plane, or Spring modules.
+- Do not add runtime provider enforcement, minimization projection, approval workflows, or evidence emission here — those belong to [`tramai-policy-runtime`](./tramai-policy-runtime.md), `tramai-security`, and `tramai-engine`.
+
+### Historical PAC-1 boundary
+
+Historical PAC-1 design records in [ADR-022](../adr/adr-022-policy-as-code-constraint-library.md), [PAC-1 implementation boundary](../design/POLICY-AS-CODE-PAC-1-BOUNDARY.md), and [PAC-1 canonical model contract](../design/POLICY-AS-CODE-PAC-1-MODEL-CONTRACT.md) are preserved for auditability. Subsequent PAC-2 and PAC-3 milestones delivered the DSL, validation, evaluation, and canonical JSON capabilities documented above.
 
 ### Related architecture
 
+- [ADR-022: Policy-as-Code Constraint Library](../adr/adr-022-policy-as-code-constraint-library.md)
+- [ADR-023 (Proposed): Preview/Experimental Publication Scope for Policy-as-Code in 0.7.1](../adr/adr-023-policy-as-code-071-preview-publication.md)
 - [PAC-1 implementation boundary](../design/POLICY-AS-CODE-PAC-1-BOUNDARY.md)
 - [PAC-1 canonical model contract](../design/POLICY-AS-CODE-PAC-1-MODEL-CONTRACT.md)
 - [ARCHITECTURE.md](../../ARCHITECTURE.md)

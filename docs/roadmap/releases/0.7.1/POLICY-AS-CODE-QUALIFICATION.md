@@ -1,24 +1,24 @@
-# TramAI 0.7.1 — Policy as Code External Developer Qualification (`R071-06`)
+# TramAI 0.7.1 — Policy as Code External Developer Qualification (`R071-06` / `R071-06A`)
 
-> **Status:** Technical qualification complete (`R071-06`)
-> **Qualified SHA:** `54b5111382b31611bfe13070a3f4d2f71f1d98b3` (`master`, post-PR #702)
+> **Status:** Technical qualification complete (`R071-06A` reconciled)
+> **Qualified Implementation SHA:** `54b5111382b31611bfe13070a3f4d2f71f1d98b3` (`master`, post-PR #702)
 > **Environment:** Linux, Temurin/OpenJDK 21 (`JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`), clean `env -i` UTF-8
 > **Scope:** Technical qualification of `:tramai-policy` (PAC-3) and `:tramai-policy-runtime` (PAC-4) for potential external developer consumption in TramAI `0.7.1`
-> **Authority:** Read-only qualification. Does **not** authorize publication (`R071-07`) or release (`R071-10`).
+> **Authority:** Read-only technical qualification. Does **not** authorize publication (`R071-07`) or release (`R071-10`).
 
 ---
 
 ## 1. Executive Recommendation
 
-**Combined `R071-06` Technical Verdict: `GO` (Option A — Include both modules: `:tramai-policy` as `preview` and `:tramai-policy-runtime` as `experimental`)**
+With `F-01` (`docs/modules/tramai-policy.md`) resolved directly in this PR, **zero unresolved qualification-blocking P0/P1 technical findings remain**. `F-02` (`ADR-023` acceptance) is an explicit owner approval gate in `R071-07`, not an unresolved technical defect.
 
-| Target | Recommended Maturity | Verdict | Conditions Before Enrollment (`R071-07`) |
-| :--- | :--- | :--- | :--- |
-| `:tramai-policy` | `preview` (`apiStability: preview`) | **GO** | Update stale PAC-1 module card (`docs/modules/tramai-policy.md`); owner PAC approval; `ADR-023` acceptance |
-| `:tramai-policy-runtime` | `experimental` (`apiStability: experimental`) | **GO** | Disclose PAC-4 limitations (`D04` coarse refusal, no per-tenant isolation in SPI); owner PAC approval; `ADR-023` acceptance |
-| **Combined `R071-06`** | `preview` + `experimental` | **GO** | Complete `R071-07` enrollment + `R071-08` published-artifact consumer proof before `R071-09` |
+| Target | Recommended Maturity | Technical Verdict | `R071-07` Gate Prerequisites |
+| :--- | :--- | :---: | :--- |
+| `:tramai-policy` | `preview` (`apiStability: preview`) | **GO** | Explicit owner PAC publication approval; accept `ADR-023` |
+| `:tramai-policy-runtime` | `experimental` (`apiStability: experimental`) | **GO** | Explicit owner PAC publication approval; accept `ADR-023`; disclose `D04` coarse refusal & host-managed tenant scope |
+| **Combined `R071-06`** | `preview` + `experimental` (**Option A**) | **GO** | Complete `R071-07` enrollment + `R071-08` published-artifact consumer proof before `R071-09` |
 
-A positive technical recommendation does **not** authorize publication. Both modules remain `internal_only` in `config/quality/module-catalog.yml` until explicit owner PAC publication approval is granted in `R071-07`.
+Both modules remain `internal_only` in `config/quality/module-catalog.yml` until explicit owner PAC publication approval is granted in `R071-07`.
 
 ---
 
@@ -44,56 +44,95 @@ tramai-engine (production code has 0 deps on policy modules)
 | Structural & semantic validation | `:tramai-policy` | `TrustedSchemaPolicyValidator`, `ValidatedPolicy`, `PolicyValidationResult` |
 | Deterministic evaluation | `:tramai-policy` | `TrustedPolicyEvaluator`, `PolicyEvaluationResult`, `ExpressionBudget` |
 | Canonical JSON & SHA-256 digests | `:tramai-policy` | `PolicyJsonCodec`, `PolicyCanonicalization` (internal) |
-| Fixed host schema & mapping | `:tramai-policy-runtime` | `ProviderInputRuntimeSchema`, `ProviderInputRuntimeMapping` |
+| Fixed host schema & mapping | `:tramai-policy-runtime` | `ProviderInputRuntimeSchema`, `ProviderInputRuntimeMapping`, `ProviderInputRuntimeMapping.ObligationCatalogueEntry` |
 | Runtime binding & restrictive composition | `:tramai-policy-runtime` | `PolicyBackedProviderMinimizationPolicy`, `PolicyBindingException` |
 | Supported host installation | `:tramai-policy-runtime` | `installProviderInputPolicy(...)` |
 | Minimization, projection, transport & evidence | `:tramai-security` / `:tramai-engine` | `ProviderInputRelease`, `ProviderInputProjector`, `ProviderInputTransportGate` |
 
-### 2.2 Documentation Drift Reconciled
+### 2.2 Documentation Drift Resolved (`F-01`)
 
-- `docs/modules/tramai-policy.md` still describes the historical **PAC-1** boundary (`"PAC-1 contains model data only; policy authoring, validation, evaluation, serialization and runtime integration are later milestones"` and `"Do not add a DSL, evaluator, semantic validator, codec..."`). In reality, `:tramai-policy` already delivers PAC-2/PAC-3 DSL, validation, evaluation, canonicalization, and JSON codec. Updating this module card is a **P1 prerequisite** before `R071-07` publication enrollment.
+`docs/modules/tramai-policy.md` previously described only the historical PAC-1 boundary. It has been updated in this PR to document PAC-3 capabilities, supported developer/integration APIs, unsupported internal/synthetic surfaces, relationship with `tramai-policy-runtime`, current `internal_only` status, and proposed `preview` maturity while preserving historical PAC-1 and `ADR-022` records.
 
 ---
 
 ## 3. Public API & JVM Bytecode Exposure Audit
 
-### 3.1 Inventory Summary
+### 3.1 Reconciled Class-Level Inventory
 
-| Module | JAR `.class` files | Public JVM classes (`javap -public`) | BCV `.api` public types | `dev.tramai.policy.internal.*` in `.api` | Inline / `reified` functions |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `:tramai-policy` | `178` | `170` | `105` | `0` | `0` |
-| `:tramai-policy-runtime` | `11` | `10` | `5` | N/A | `0` |
+Reconciled against `tramai-policy/build/libs/tramai-policy-0.7.1-SNAPSHOT.jar`, `tramai-policy-runtime/build/libs/tramai-policy-runtime-0.7.1-SNAPSHOT.jar`, `javap -public`, JVM class `access_flags`, and committed BCV `.api` dumps:
 
-### 3.2 Exposure Classification
+| Inventory Layer | `:tramai-policy` | `:tramai-policy-runtime` |
+| :--- | :---: | :---: |
+| Total `.class` files in JAR (excl. `META-INF/`) | `178` | `11` |
+| JVM non-public (`JAR - PUB_JVM`, private / package-private) | `8` | `1` |
+| JVM `public`/`protected` (`PUB_JVM`, `javap -public`) | `170` | `10` |
+| BCV `.api` public/protected types (`BCV_API`) | `105` | `6` |
+| `PUB_JVM - BCV_API` (JVM-public, excluded by BCV) | `65` | `4` |
+| Exact reconciliation (`BCV_API + (PUB_JVM - BCV_API) + (JAR - PUB_JVM)`) | `105 + 65 + 8 = 178` | `6 + 4 + 1 = 11` |
 
-- **Category A (Intentional supported developer API — `:tramai-policy`):** `PolicyDefinition`, `PolicyRule`, `PolicyScopeRef`, `PolicySchema`, `PolicySchemaFactory`, `TrustedSchemaPolicyValidator`, `ValidatedPolicy`, `TrustedPolicyEvaluator`, `TrustedFactSnapshot`, `PolicyJsonCodec`, and `dev.tramai.policy.dsl.*`.
-- **Category B (Intentional experimental integration API — `:tramai-policy-runtime`):** `PolicyBackedProviderMinimizationPolicy`, `PolicyBindingException`, `ProviderInputPolicyInstallationKt.installProviderInputPolicy`, `ProviderInputRuntimeSchema`, `ProviderInputRuntimeMapping`.
-- **Category C (Compiler-generated / `@JvmSynthetic` bridges with justified risk):**
-  - `ValidatedPolicy.Companion.fromValidation$tramai_policy` is annotated `@JvmSynthetic` (`PolicyValidationContract.kt:46`), making it `ACC_SYNTHETIC` in bytecode so neither Kotlin nor Java source can invoke it (`ValidatedPolicyConstructionBoundaryTest` verifies `Method::isSynthetic`).
-  - `obligations$tramai_policy()`, `arguments$tramai_policy()`, `rules$tramai_policy()`, `constraints$tramai_policy()`, `readNumber$tramai_policy()`, `diagnostic$tramai_policy(...)`, and `DefaultConstructorMarker` bridges are standard Kotlin `internal` / default-arg bytecode.
-- **Category E (Internal implementation hidden from Kotlin & `.api`, `public` in JVM bytecode):** `dev.tramai.policy.internal.*` classes (`CanonicalJsonKt`, `PolicyCanonicalization`, `PolicyResourceAccounting`, `ExpressionBudgetKt`, `SchemaBudgetKt`, `StrictUtf8Kt`) are Kotlin `internal` (excluded from `tramai-policy.api`), though JVM bytecode visibility is `public` because Kotlin compiles `internal` classes to `public` JVM classes.
-- **Category D (Accidental exposure requiring remediation):** **None** identified that breaks trusted binding or validation invariants.
+#### Set-Difference Breakdown
+
+- **`:tramai-policy` (`8` non-public + `65` JVM-public/BCV-excluded = `73` non-API classes):**
+  - *JVM non-public (`8`):* `TrustedPolicyEvaluator$Companion`, `JsonStringScanner$Companion`, `TrustedSchemaPolicyValidator$Companion` (private companions); `SnapshotNumericAccounting`, `ExpansionAccounting`, `LimitedByteArrayOutputStream`, `Visit` (private classes); `CanonicalScalarEncodingKt$sortedStrings$sorted$1` (anonymous local comparator).
+  - *Incidental compiler-generated `ACC_SYNTHETIC` (`4`):* `PolicyConditionEvaluator$WhenMappings`, `PolicyConstraintResolver$WhenMappings`, `PolicyScalarOrderingKt$WhenMappings`, `PolicyValidationDiagnostic$WhenMappings`.
+  - *Incidental compiler-generated `$$inlined$` comparators (`2`):* `ResolvedConstraintOrdering$sort$$inlined$compareBy$1`, `CanonicalScalarEncodingKt$sortCanonicalValues$$inlined$sortedBy$1`.
+  - *Kotlin `internal` file facades `*Kt` (`17`):* `PolicyScalarOrderingKt`, `TrustedFactSnapshotKt`, `PolicyIdentitiesKt`, `ExpressionBudgetKt`, `SchemaBudgetKt`, `CanonicalDocumentEncodingKt`, `CanonicalExpressionEncodingKt`, `CanonicalJsonKt`, `CanonicalOrderKeyKt`, `CanonicalScalarEncodingKt`, `ImmutableCollectionsKt`, `StrictUtf8Kt`, `PolicyResourceAccountingKt`, `ResourceIdentifiersKt`, `PolicySchemaKt`, `PolicySchemaFactoryKt`, `JsonDecodingKt`, `StrictJsonKt`.
+  - *Kotlin `internal` types, nested sealed variants & companions (`42`):* `EvaluationContext`, `FactValueAcceptance`, `ObservationResolution` (`+ Absent/Present/Unresolved`), `PolicyConditionEvaluator`, `PolicyConstraintResolver`, `PolicyFactResolver`, `PolicyScalarOrdering`, `ResolvedConstraintOrdering`, `CanonicalJsonValue` (`+ Array/BooleanValue/Integer/Object/Text`), `CanonicalOrderKey`, `PolicyCanonicalization`, `PolicyScalarSemantics`, `PolicyResourceAccounting`, `PolicyResourceLimitCode`, `PolicyResourceLimitException`, `PolicyResourceLimits`, `BoundedDecodeBudget` (`+ Companion`), `JsonNumberScanner`, `JsonStringScanner`, `PolicyDecoder`, `PolicyScalarDecoder`, `StrictJsonReader` (`+ Value + 6 subtypes`), `PolicyExpressionValidation` (`+ Companion`), `ValidationState`.
+- **`:tramai-policy-runtime` (`1` non-public + `4` JVM-public/BCV-excluded = `5` non-API classes):**
+  - *JVM non-public (`1`):* `PolicyBackedProviderMinimizationPolicy$MappedConstraints` (private data class).
+  - *Incidental compiler-generated `ACC_SYNTHETIC` (`1`):* `ProviderInputRuntimeMapping$WhenMappings`.
+  - *Kotlin `internal` file facade (`1`):* `ProviderInputCapabilityViewFactoryKt`.
+  - *Kotlin `internal` types (`2`):* `ProviderInputCapabilityViewFactory`, `ProviderInputRuntimeFactSnapshotFactory`.
+  - *BCV `.api` (`6` types):* `PolicyBackedProviderMinimizationPolicy`, `PolicyBindingException`, `ProviderInputPolicyInstallationKt`, `ProviderInputRuntimeMapping`, `ProviderInputRuntimeMapping$ObligationCatalogueEntry`, `ProviderInputRuntimeSchema`.
+
+### 3.2 API Classification & Trusted-Invariant Surfaces
+
+1. **Supported application developer API (`:tramai-policy`):** `dev.tramai.policy.model.*`, `dev.tramai.policy.identity.*`, `dev.tramai.policy.expression.*`, `dev.tramai.policy.dsl.*`, `PolicyJsonCodec`, `PolicyEvaluationResult`, and `ResolvedPolicyConstraint` variants.
+2. **Supported integration & extension API (`:tramai-policy`):** `PolicySchema`, `PolicySchemaFactory`, `TrustedFactSnapshot` (`fromAuthenticatedHost`), `FactObservation`, `PolicyFactValue`, `TrustedSchemaPolicyValidator`, `ValidatedPolicy`, `TrustedSchemaResolver`, `TrustedCapabilityView`, and `TrustedPolicyEvaluator`.
+3. **Experimental runtime integration (`:tramai-policy-runtime`, all `6` `.api` types):** `PolicyBackedProviderMinimizationPolicy`, `PolicyBindingException`, `ProviderInputPolicyInstallationKt.installProviderInputPolicy`, `ProviderInputRuntimeSchema`, `ProviderInputRuntimeMapping`, `ProviderInputRuntimeMapping.ObligationCatalogueEntry`.
+4. **Incidental compiler-generated exposure:** `$WhenMappings` (`4` + `1`), `$$inlined$` comparators (`2`), `DefaultConstructorMarker` constructor on `ValidatedPolicy`, `copy$default` on data classes (`ArtifactDigest`, `ObligationCatalogueEntry`, etc.), and `5` mangled `*$tramai_policy` methods on `.api` classes (`MinimizationBuilder.obligations$tramai_policy`, `ObligationBuilder.arguments$tramai_policy`, `PolicyDefinitionBuilder.rules$tramai_policy`, `PolicyRuleBuilder.constraints$tramai_policy`, `ValidatedPolicy.Companion.fromValidation$tramai_policy`).
+5. **Unsupported implementation details:** All `17 + 42` (`:tramai-policy`) and `1 + 2` (`:tramai-policy-runtime`) Kotlin `internal` classes/facades.
+6. **Accidental exposure requiring remediation:** **None** that breaks trusted invariants:
+   - `ValidatedPolicy`: 3-arg constructor is `private`; 4-arg `DefaultConstructorMarker` constructor is `ACC_SYNTHETIC`; `fromValidation$tramai_policy` is `@JvmSynthetic` (`PolicyValidationContract.kt:46`).
+   - `TrustedFactSnapshot`: 4-arg public constructor leaves `authenticatedFactIds = emptySet()` (`isSourceAuthenticated(factId)` returns `false`); only `fromAuthenticatedHost(...)` authenticates fact sources.
+   - `PolicyBackedProviderMinimizationPolicy`: direct constructor is public (for host integration); unsupported misuse with a mismatched minimizer map is explicitly outside the `installProviderInputPolicy` guarantee.
+   - `ProviderRoutingConfiguration.copy(...)`: does **not** preserve `minimizationPolicy` or `minimizers` installed via `withMinimization`.
+
+### 3.3 Isolated Kotlin & Java Compilation Boundary Probes
+
+Executed without `-Xfriend-paths` or project substitution using `javac` (JDK 21) and `org.jetbrains.kotlin.cli.jvm.K2JVMCompiler` (`2.3.0`) directly against the built JARs (`tramai-policy-0.7.1-SNAPSHOT.jar`, `tramai-policy-runtime-0.7.1-SNAPSHOT.jar`, `tramai-security-0.7.1-SNAPSHOT.jar`, `tramai-core-0.7.1-SNAPSHOT.jar`):
+
+| Probe Target | Kotlin (`K2JVMCompiler 2.3.0`) | Java (`javac`) | Invariant Impact |
+| :--- | :--- | :--- | :--- |
+| Positive control (`ProviderInputRuntimeMapping` + `ObligationCatalogueEntry`) | **PASS** (`exit=0`) | **PASS** (`exit=0`) | Supported `.api` contract |
+| `ValidatedPolicy(def, schema, digest)` (3-arg) | **REJECTED** (`exit=1`: `it is private in 'ValidatedPolicy'`) | **REJECTED** (`exit=1`: `has private access in ValidatedPolicy`) | Trusted validation intact |
+| `ValidatedPolicy(..., null)` (4-arg `DefaultConstructorMarker`) | N/A | **REJECTED** (`exit=1`: `cannot be applied to given types`) | Trusted validation intact |
+| `ValidatedPolicy.Companion.fromValidation` / `fromValidation$tramai_policy` | **REJECTED** (`exit=1`: `it is internal in 'ValidatedPolicy.Companion'`) | **REJECTED** (`exit=1`: `cannot find symbol`) | `@JvmSynthetic` blocks Java |
+| `PolicyCanonicalization` (`internal object`) | **REJECTED** (`exit=1`: `it is internal in file`) | **COMPILES** (`exit=0`) | Unsupported internal utility |
+| `PolicyResourceLimitCode` (`internal enum`) | **REJECTED** (`exit=1`: `it is internal in file`) | **COMPILES** (`exit=0`) | Unsupported internal enum |
+| `ImmutableCollectionsKt` (`internal` facade) | **REJECTED** (`exit=1`: `unresolved reference`) | **COMPILES** (`exit=0`) | Unsupported internal helper |
+| `PolicyDefinitionBuilder.rules$tramai_policy()` | **REJECTED** (`exit=1`: `unresolved reference`) | **COMPILES** (`exit=0`) | Unvalidated DSL builder only |
+| `ProviderInputCapabilityViewFactory` (`internal object`) | **REJECTED** (`exit=1`: `it is internal in file`) | **COMPILES** (`exit=0`) | Read-only helper; no bypass |
+
+**Note on `ValidatedPolicyConstructionBoundaryTest.java`:** That existing test uses JVM reflection (`getDeclaredConstructors()`, `getDeclaredMethods()`) rather than source compilation, and uses `allMatch` after `filter(...)` (which would pass vacuously if the filter matched zero members, though currently 1 synthetic constructor and 1 synthetic `fromValidation$tramai_policy` method are present). The isolated `javac` and `K2JVMCompiler` probes above provide the actual source-compilation proof.
 
 ---
 
 ## 4. Dependency Isolation & Compatibility Evidence
 
 - `./gradlew --no-daemon :tramai-policy:verifyTramaiPolicyDependencyIsolation` — **PASSED** (**VERIFIED**).
-- `:tramai-policy` `runtimeClasspath` contains **only** `org.jetbrains.kotlin:kotlin-stdlib:2.3.0` (zero TramAI runtime or third-party dependencies) (**VERIFIED**).
-- `:tramai-policy-runtime` `compileClasspath` depends only on `:tramai-policy` and `:tramai-security` (`:tramai-core`) (**VERIFIED**).
+- `:tramai-policy` `runtimeClasspath` contains **only** `org.jetbrains.kotlin:kotlin-stdlib:2.3.0` (zero TramAI or third-party runtime dependencies) (**VERIFIED**).
 - `:tramai-core`, `:tramai-security`, and `:tramai-engine` `runtimeClasspath` contain **zero** references to `tramai-policy` or `tramai-policy-runtime` (**VERIFIED**).
-- `./gradlew --no-daemon verify060Architecture` — **PASSED** (`229` tasks executed in `1m 19s`) (**VERIFIED**).
-- Neither policy module is enrolled in `tramai-bom` (`46` entries) or `verifySovereignRuntimeSignedBundle` (`22` modules) (**VERIFIED**).
+- `./gradlew --no-daemon verify060Architecture` — **PASSED** (`229` tasks in `1m 19s`) (**VERIFIED**).
+- Neither module is enrolled in `tramai-bom` (`46` entries) or `verifySovereignRuntimeSignedBundle` (`22` modules) (**VERIFIED**).
 
 ---
 
 ## 5. Determinism, Canonicalization & Fail-Closed Semantics
 
-- **Executed fresh module tests (`--rerun-tasks`):**
-  - `:tramai-policy:test`: `216` tests, `0` failures, `0` errors, `0` skipped (`21` suites) (**VERIFIED**).
-  - `:tramai-policy-runtime:test`: `51` tests, `0` failures, `0` errors, `0` skipped (`5` suites) (**VERIFIED**).
-- **Determinism & canonicalization:** No executable lambdas retained; `PolicyJsonCodec` round-trips canonical JSON and preserves `ArtifactDigest`; `ExpressionBudget`, `SchemaBudget`, and `StrictUtf8` enforce resource bounds.
-- **Fail-closed semantics:** `Indeterminate`, `Failed`, and unexpected ordinary exceptions map to `MinimizationRequirement.MissingOrDenied`; `InterruptedException` (preserving interrupt flag) and `CancellationException` propagate (`R03-A..F`).
+- `:tramai-policy:test` (`--rerun-tasks`): `216` tests, `0` failures, `0` errors, `0` skipped (`21` suites) (**VERIFIED**).
+- `:tramai-policy-runtime:test` (`--rerun-tasks`): `51` tests, `0` failures, `0` errors, `0` skipped (`5` suites) (**VERIFIED**).
+- No executable lambdas retained; `PolicyJsonCodec` round-trips canonical JSON and verifies `contentDigest`; `ExpressionBudget`, `SchemaBudget`, and `StrictUtf8` enforce resource bounds.
 
 ---
 
@@ -103,52 +142,54 @@ Reconciled against fresh (`--rerun-tasks`) execution on `54b5111382b31611bfe1307
 - `PolicyRuntimeEnforcementTest`: `22` tests, `0` failures, `0` errors, `0` skipped (**VERIFIED**).
 - `PolicyStreamingRuntimeEnforcementTest`: `4` tests, `0` failures, `0` errors, `0` skipped (**VERIFIED**).
 
-| Invariant | Production Authority | Test Evidence | Result | Residual Risk |
-| :--- | :--- | :--- | :--- | :--- |
-| Sync & streaming PAC denial -> 0 provider calls | `ProviderInputTransportGate` | `PolicyRuntimeEnforcementTest` (`22`), `PolicyStreamingRuntimeEnforcementTest` (`4`) | **PASS** | Low |
-| Minimization before provider exposure | `ProviderInputProjector` | `PolicyRuntimeEnforcementTest` (`D04`, `R04`) | **PASS** | Low |
-| Restrictive-only composition | `PolicyBackedProviderMinimizationPolicy.compose` | `PolicyAdapterCompositionTest` (`A01`–`A10`) | **PASS** | Low |
-| Indeterminate / out-of-bounds fails closed | `TrustedPolicyEvaluator`, adapter `resolve` | `A11`, `R01`, `A12` | **PASS** | Low |
-| Interruption / cancellation never swallowed | `PolicyBackedProviderMinimizationPolicy.resolve` | `R03-A`..`R03-F` | **PASS** | Low |
-| Retry reevaluation & fallback isolation | `TramaiInvocationHandler`, `ProviderInputProjector` | `D05`, `D07`, `D09` | **PASS** | Low |
-| Supported installation refuses incomplete topology | `installProviderInputPolicy` | `R05-A`..`R05-E` | **PASS** | Host must not mutate routing after install |
-| Non-PAC behavior preserved | `ProviderRoutingConfiguration` | `D11` | **PASS** | None |
+| Requirement / Invariant | Test Class & Exact Method Name(s) | Result |
+| :--- | :--- | :---: |
+| **Zero-transport denial (sync & streaming)** | `PolicyRuntimeEnforcementTest`: `D01 synchronous invocation denied by PAC produces zero provider transport calls`, `D07 fallback deployment denied by PAC receives zero calls`; `PolicyStreamingRuntimeEnforcementTest`: `D02 streaming invocation denied by PAC produces zero provider transport calls including lazy collection` | **PASS** |
+| **Synchronous projection & minimization (`D03`)** | `PolicyRuntimeEnforcementTest`: `D03 synchronous invocation with existing and PAC obligations sends only projected request`, `D12 engine configuration carries adapter and minimizers through existing path` | **PASS** |
+| **Streaming projection & minimization (`D04` test)** | `PolicyStreamingRuntimeEnforcementTest`: `D04 streaming invocation with PAC obligation sends only projected request` *(distinct from PAC-4 architecture decision `D04`)* | **PASS** |
+| **Retry & fallback isolation** | `PolicyRuntimeEnforcementTest`: `D05 retry reevaluates the release boundary on every attempt`, `D06 fallback reevaluates its own deployment independently`, `D08 independently permitted fallback receives its own projected request`, `D09 projected request is not reused across deployments` | **PASS** |
+| **Missing minimizers / invalid binding** | `PolicyAdapterCompositionTest`: `A15 missing minimizer handler prevents binding`; `ProviderInputPolicyInstallationTest`: `R05-B missing required handler refuses installation before modification`; `PolicyRuntimeEnforcementTest`: `D10 invalid policy binding cannot silently enable a raw provider invocation` | **PASS** |
+| **Deployment identity & routing mismatches** | `PolicyRuntimeEnforcementTest`: `C01 deployment identity mismatch refuses before invoking the adapter`, `C02 missing workload zone or classification refuses before the adapter`, `C03 incompatible trust zone pair refuses before the adapter`, `C04 classification zone prohibition refuses before the adapter`, `C05 permissive PAC result cannot override an existing release refusal`, `R01 out-of-bounds deployment identifier fails closed with denied evidence` | **PASS** |
+| **Cancellation & interruption preservation** | `PolicyAdapterCompositionTest`: `R03-A base cancellation propagates unchanged`, `R03-B base interruption propagates with interrupt flag preserved`, `R03-C ordinary base failure fails closed`, `R03-D clock cancellation propagates unchanged`, `R03-E clock interruption propagates with interrupt flag preserved`, `R03-F ordinary clock failure fails closed` | **PASS** |
+| **Evidence generation** | `PolicyRuntimeEnforcementTest`: `E01 PAC denial produces DENIED evidence with MISSING_RELEASE_POLICY reason`, `E02 successful minimization produces MINIMIZED evidence with correct redaction count`, `E03 raw release remains RAW_PERMITTED when PAC is neutral`, `E04 projection refusal produces the existing refusal evidence`; `PolicyStreamingRuntimeEnforcementTest`: `E05 streaming denial records evidence for the selected deployment and attempt` | **PASS** |
+| **DSL / JSON equivalence** | `PolicyEndToEndExampleTest`: `dsl policy binds to one immutable revision and digest`, `json route round-trips and revalidates through the same construction path`; `PolicyRuntimeEnforcementTest`: `R04 DSL and JSON policy routes produce equivalent runtime enforcement` | **PASS** |
+| **Supported installation (`R05-A`..`R05-E`)** | `ProviderInputPolicyInstallationTest`: `R05-A missing governed topology refuses installation`, `R05-B missing required handler refuses installation before modification`, `R05-C mutable registry is captured defensively`, `R05-D unknown capability refuses installation without partial modification`, `installation returns the configured routing instance`; `PolicyRuntimeEnforcementTest`: `R05-E supported installation drives engine enforcement with configured minimizers` | **PASS** |
+| **Non-PAC preservation** | `PolicyRuntimeEnforcementTest`: `D11 existing non-PAC configuration retains prior behaviour`; `PolicyStreamingRuntimeEnforcementTest`: `D11 streaming non-PAC configuration retains prior behaviour` | **PASS** |
 
 ---
 
 ## 7. Governance & Evidence Limitations (Accepted for Experimental `0.7.1`)
 
-- **PAC-4 Integration Decision `D04` (distinct from enforcement test `D04`):** `MinimizationRequirement.MissingOrDenied` maps to `ReleaseRefusal.MISSING_RELEASE_POLICY`. Runtime evidence cannot distinguish a PAC policy denial, an indeterminate evaluation, an evaluation failure, or a missing minimization policy, and emits no policy ID, digest, or rule-level attribution.
-- **No per-tenant adapter isolation:** `ProviderMinimizationPolicy.resolve(DataClassification, ProviderDeployment)` receives no workload/tenant identity; hosts must install the adapter only on the configuration matching the policy's `PolicyScopeRef`.
-- **Documentation constraints:** Documentation must **not** claim rule-level refusal attribution, dynamic policy reload, or multi-tenant policy selection for `0.7.1`.
+- **PAC-4 Decision `D04` (distinct from streaming enforcement test `D04`):** `MinimizationRequirement.MissingOrDenied` maps to `ReleaseRefusal.MISSING_RELEASE_POLICY`. Runtime evidence cannot distinguish a PAC policy denial, an indeterminate evaluation, an evaluation failure, or a missing minimization policy, and emits no policy ID, digest, or rule-level attribution.
+- **No per-tenant adapter isolation:** `ProviderMinimizationPolicy.resolve(DataClassification, ProviderDeployment)` receives no workload or tenant identity; hosts must install each adapter only on the routing configuration matching its `PolicyScopeRef`.
+- **Configuration copy lifecycle:** `ProviderRoutingConfiguration.withMinimization` mutates in place, and `ProviderRoutingConfiguration.copy(...)` does **not** preserve `minimizationPolicy` or `minimizers`. Hosts must perform any `.copy(...)` calls before `installProviderInputPolicy(...)`.
 
 ---
 
-## 8. External Developer Usability Rehearsal (Phase 7)
+## 8. External Consumer Rehearsal Scope & Reproducibility
 
-Executed an isolated standalone Gradle project (`/tmp/r071-06-usability-rehearsal`, outside the monorepo) compiling and running both Kotlin (`KotlinConsumerRehearsalTest`) and Java (`JavaConsumerRehearsalTest`) against the built JARs (`BUILD SUCCESSFUL in 9s`, **VERIFIED**).
+### 8.1 What the Isolated Rehearsal Executed
 
-- **Kotlin journey:** DSL policy definition -> `PolicyJsonCodec` round-trip -> `TrustedSchemaPolicyValidator` -> `installProviderInputPolicy` -> `RawPermitted` / `Required(REDACT_PII)` / `MissingOrDenied` + 71-char `sha256:...` digest all worked cleanly.
-- **Java interop:** Works without internal access, with ergonomic friction (P3): `ProviderInputPolicyInstallationKt.installProviderInputPolicy(...)`, `ProviderInputRuntimeSchema.INSTANCE`, no `@JvmStatic` helpers, and `PolicyJsonCodec.decode` requires `"contentDigest"` in raw JSON envelopes.
+An isolated standalone Gradle project (built outside the monorepo against `tramai-policy-0.7.1-SNAPSHOT.jar`, `tramai-policy-runtime-0.7.1-SNAPSHOT.jar`, `tramai-security-0.7.1-SNAPSHOT.jar`, and `tramai-core-0.7.1-SNAPSHOT.jar`, `BUILD SUCCESSFUL in 9s`) executed both Kotlin (`KotlinConsumerRehearsalTest`) and Java (`JavaConsumerRehearsalTest`) journeys covering:
+1. Constructing policies via Kotlin DSL (`policy(...)`) and decoding canonical JSON (`PolicyJsonCodec`).
+2. Validating against `ProviderInputRuntimeSchema` (`TrustedSchemaPolicyValidator`) and verifying `ArtifactDigest`.
+3. Installing the adapter onto a governed `ProviderRoutingConfiguration` via `installProviderInputPolicy(...)`.
+4. Calling `resolve(classification, deployment)` directly on the installed `PolicyBackedProviderMinimizationPolicy` to observe `RawPermitted`, `Required(setOf(REDACT_PII))`, and `MissingOrDenied`.
 
----
+**What the rehearsal did NOT execute:** End-to-end `Tramai` proxy/engine provider transport, `ProviderInputProjector` payload redaction, or `RuntimeEvidenceBundle` emission. Resolving `Required(REDACT_PII)` from `resolve(...)` proves obligation selection only, **not** that provider transport received redacted data; outbound redaction and transport enforcement are proven by `PolicyRuntimeEnforcementTest` (`D03`, `E02`, `R05-E`) and `PolicyStreamingRuntimeEnforcementTest` (`D04`), and full published-artifact consumer execution belongs to `R071-08`.
 
-## 9. Prioritized Findings & Remediation Plan
+### 8.2 Reproducible Standalone Fixture Setup
 
-| ID | Severity | Finding | Affected Module / File | Minimum Remediation |
-| :--- | :---: | :--- | :--- | :--- |
-| **F-01** | **P1** | `docs/modules/tramai-policy.md` still describes PAC-1 model-only boundary and forbids DSL/validator/evaluator/codec | `docs/modules/tramai-policy.md` | Rewrite module card to reflect PAC-3 capabilities and `preview` API surface before `R071-07` |
-| **F-02** | **P1** | `ADR-022` still marks both policy modules `internal-only` and excluded from publication/BOM | `docs/adr/adr-022-policy-as-code-constraint-library.md` | Accept proposed `ADR-023` alongside owner PAC approval in `R071-07` |
-| **F-03** | **P2** | `:tramai-policy` and `:tramai-policy-runtime` are not yet enrolled in `config/quality/test-quality.yml` mutation families | `config/quality/test-quality.yml` | Decide during `R071-07` whether to enroll or defer to `0.7.2` |
-| **F-04** | **P2** | Coarse refusal attribution (`MISSING_RELEASE_POLICY`) and host-managed tenant scope | `:tramai-policy-runtime` | Disclose explicitly in `0.7.1` release notes; address in `0.7.2` |
-| **F-05** | **P3** | Java ergonomics (`ProviderInputPolicyInstallationKt`, `INSTANCE` without `@JvmStatic`, JSON `contentDigest` documentation) | `:tramai-policy`, `:tramai-policy-runtime` | Document JSON envelope in `tramai-policy.md`; defer `@JvmName`/`@JvmStatic` convenience wrappers to `0.7.2` |
+To reproduce without monorepo project substitution, build the four JARs (`./gradlew :tramai-policy:jar :tramai-policy-runtime:jar :tramai-security:jar :tramai-core:jar`) and point a standalone Gradle Kotlin/JVM project's `implementation(files(...))` at those four `build/libs/*-0.7.1-SNAPSHOT.jar` files (plus `kotlinx-coroutines-core` and JUnit 5).
 
 ---
 
-## 10. `R071-07` Enrollment Prerequisites (Not Implemented Here)
+## 9. Findings & Disposition
 
-1. Explicit owner PAC publication approval.
-2. Acceptance of proposed [`ADR-023`](../../../adr/adr-023-policy-as-code-071-preview-publication.md) and update of `docs/modules/tramai-policy.md`.
-3. Update `config/quality/module-catalog.yml` (`tramai-policy`: `published` / `preview`; `tramai-policy-runtime`: `published` / `experimental`), `tramai-bom`, and `docs/reference/module-matrix.md`.
-4. Add exact hash-bound `ACTIVE` `0.7.1` entries to `config/quality/api-migrations.yml` for any subsequent `preview`/`experimental` API dump changes.
-5. Verify `verifySovereignRuntimePublication`, `verifySovereignRuntimeSignedBundle`, and `R071-08` standalone published-artifact consumer example.
+| ID | Severity | Finding | Disposition in `R071-06A` |
+| :--- | :---: | :--- | :--- |
+| **F-01** | **P1** | `docs/modules/tramai-policy.md` described only PAC-1 and forbade DSL/validator/evaluator/codec | **RESOLVED** in PR #703 (`docs/modules/tramai-policy.md` updated for PAC-3 & `preview`) |
+| **F-02** | **P1 (Gate)** | `ADR-022` marks both modules `internal_only` | **OPEN GATE** for `R071-07`: accept proposed `ADR-023` with explicit owner PAC approval |
+| **F-03** | **P2** | Policy modules not enrolled in `config/quality/test-quality.yml` mutation families | **DEFERRED** to `R071-07` enrollment decision / `0.7.2` |
+| **F-04** | **P2** | Coarse refusal attribution (`MISSING_RELEASE_POLICY`) and host-managed tenant scope | **ACCEPTED** for experimental `0.7.1`; disclosed in `ADR-023` & module docs |
+| **F-05** | **P3** | Java ergonomics (`ProviderInputPolicyInstallationKt`, `INSTANCE`, JSON `contentDigest` requirement) | **DOCUMENTED** in `tramai-policy.md`; convenience wrappers deferred to `0.7.2` |
