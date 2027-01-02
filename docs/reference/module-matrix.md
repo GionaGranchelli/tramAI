@@ -36,8 +36,8 @@
 | tramai-persistence-file | persistence | preview | preview | Yes | persistence | included |
 | tramai-persistence-jdbc | persistence | preview | preview | Yes | persistence | included |
 | tramai-platform | operations-observability | preview | preview | Yes | observability | included |
-| tramai-policy | governance-security | preview | preview | No | security | internal_only |
-| tramai-policy-runtime | governance-security | experimental | experimental | No | security | internal_only |
+| tramai-policy | governance-security | preview | preview | Yes | security | included |
+| tramai-policy-runtime | governance-security | experimental | experimental | Yes | security | included |
 | tramai-rag | higher-capabilities | preview | preview | Yes | capabilities | included |
 | tramai-scheduler | higher-capabilities | preview | preview | Yes | capabilities | included |
 | tramai-security | governance-security | preview | preview | Yes | security | included |
